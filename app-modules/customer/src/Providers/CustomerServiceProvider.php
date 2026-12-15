@@ -6,8 +6,8 @@ namespace Lahatre\Customer\Providers;
 
 use Illuminate\Support\ServiceProvider;
 use Lahatre\Catalog\Contracts\PriceLevelUsageInterface;
-use Lahatre\Customer\Contracts\CustomerUsageInterface;
 use Lahatre\Customer\Contracts\CustomerInterface;
+use Lahatre\Customer\Contracts\CustomerUsageInterface;
 use Lahatre\Customer\Services\CombinedCustomerUsage;
 use Lahatre\Customer\Services\CustomerPriceLevelUsage;
 use Lahatre\Customer\Services\CustomerService;

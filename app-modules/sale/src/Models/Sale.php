@@ -34,6 +34,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property int $total
  * @property CarbonImmutable|null $confirmed_at
  * @property CarbonImmutable|null $cancelled_at
+ * @property string|null $created_by_member_id
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  *
@@ -71,6 +72,7 @@ class Sale extends Model
         'total',
         'confirmed_at',
         'cancelled_at',
+        'created_by_member_id',
     ];
 
     protected $casts = [
@@ -92,6 +94,7 @@ class Sale extends Model
         'total'                    => 'integer',
         'confirmed_at'             => 'immutable_datetime',
         'cancelled_at'             => 'immutable_datetime',
+        'created_by_member_id'     => 'string',
         'created_at'               => 'immutable_datetime',
         'updated_at'               => 'immutable_datetime',
     ];

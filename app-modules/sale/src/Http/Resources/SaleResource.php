@@ -40,6 +40,7 @@ class SaleResource extends ApiResource
             ->field('total', columns: ['total', 'currency_code'], computedBy: fn (Model $sale): string => self::decimal($sale, 'total'))
             ->field('confirmed_at')
             ->field('cancelled_at')
+            ->field('created_by_member_id')
             ->field('created_at')
             ->field('updated_at')
             // a sale holds at most 250 lines, all rendered

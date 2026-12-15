@@ -138,7 +138,8 @@ it('creates a draft for the walk-in customer, numbered, at version 1, with its c
         ->assertJsonPath('data.transitions.0.event', 'create')
         ->assertJsonPath('data.transitions.0.from_status', null)
         ->assertJsonPath('data.transitions.0.to_status', 'draft')
-        ->assertJsonPath('data.transitions.0.member_id', $memberId);
+        ->assertJsonPath('data.transitions.0.member_id', $memberId)
+        ->assertJsonPath('data.created_by_member_id', $memberId);
 
     postSaleDraft()->assertCreated()->assertJsonPath('data.number', "S-{$year}-000002");
 });
@@ -587,6 +588,22 @@ describe('replacing a draft', function (): void {
         $this->putJson("/v1/sale/sales/{$saleId}", saleDraftPayload(['version' => 1]))
             ->assertUnprocessable()
             ->assertJsonPath('message', __('sale::exceptions.not_draft', ['number' => $number, 'status' => 'approved']));
+    });
+
+    it('refuses a member who did not create the draft, who can still abandon it', function (): void {
+        $saleId = postSaleDraft()->json('data.id');
+        $number = Sale::query()->whereKey($saleId)->value('number');
+
+        $this->authenticateTaxMember(SALE_DRAFT_PERMISSIONS);
+        app('auth')->forgetGuards();
+
+        $this->putJson("/v1/sale/sales/{$saleId}", saleDraftPayload(['version' => 1]))
+            ->assertUnprocessable()
+            ->assertJsonPath('message', __('sale::exceptions.draft_of_another_member', ['number' => $number]));
+        expect(Sale::query()->whereKey($saleId)->value('version'))->toBe(1);
+
+        $this->postJson("/v1/sale/sales/{$saleId}/abandon", ['reason' => 'Created by a colleague.'])->assertNoContent();
+        expect(Sale::query()->whereKey($saleId)->value('status'))->toBe(SaleStatus::Abandoned->value);
     });
 
     it('has no PATCH nor DELETE', function (): void {

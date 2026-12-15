@@ -129,12 +129,19 @@ final readonly class SaleAssertion
     }
 
     /**
-     * @throws SaleException If the sale is not a draft, or changed since it was read.
+     * Assert that a draft may be replaced whole by the member acting: it is still a
+     * draft, that member created it, and it did not change since it was read.
+     *
+     * @throws SaleException If the sale is not a draft, another member created it, or it changed since it was read.
      */
-    public function assertDraftReplaceable(Sale $sale, int $version): void
+    public function assertDraftReplaceable(Sale $sale, int $version, ?string $memberId): void
     {
         if ($sale->status !== SaleStatus::Draft) {
             throw SaleException::notDraft($sale->number, $sale->status->value);
+        }
+
+        if ($sale->created_by_member_id !== $memberId) {
+            throw SaleException::draftOfAnotherMember($sale->number);
         }
 
         $this->assertVersionCurrent($sale, $version);
@@ -201,10 +208,11 @@ final readonly class SaleAssertion
         }
     }
 
-    /** @param array<string, mixed> $recalculated */
     /**
      * Only what the customer pays counts: a renamed tax, or a bracket the line
      * does not reach, leaves the sale as it was approved.
+     *
+     * @param  array<string, mixed>  $recalculated
      */
     private function sameAmounts(SaleLine $line, array $recalculated): bool
     {

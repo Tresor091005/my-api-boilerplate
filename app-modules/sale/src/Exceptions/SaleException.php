@@ -143,6 +143,14 @@ final class SaleException extends AssertionException
         );
     }
 
+    public static function draftOfAnotherMember(string $number): self
+    {
+        return new self(
+            __('sale::exceptions.draft_of_another_member', ['number' => $number]),
+            ['number' => $number],
+        );
+    }
+
     public static function versionChanged(string $number, int $currentVersion, int $sentVersion): self
     {
         return new self(

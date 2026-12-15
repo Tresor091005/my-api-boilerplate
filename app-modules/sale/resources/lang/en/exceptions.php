@@ -20,6 +20,7 @@ return [
     'line_amount_too_large'                   => 'The amount of :item is too large: its price times its quantity exceeds 18 digits. Lower the quantity, or split the sale.',
     'total_too_large'                         => 'The total of the sale is too large. Split it into several sales.',
     'not_draft'                               => 'The sale :number is :status, and only a draft can be changed. Reopen it, then change it.',
+    'draft_of_another_member'                 => 'The draft :number was created by another member, and only its creator can replace it. Abandon it and create a new draft.',
     'version_changed'                         => 'The sale :number changed since it was read. Read it again, then send your changes.',
     'gesture_not_allowed'                     => 'The sale :number is :status, so :event is not possible. From :status, the possible gestures are: :events.',
     'gesture_not_allowed_final'               => 'The sale :number is :status, so :event is not possible. No gesture is possible on a :status sale.',

@@ -73,10 +73,11 @@ final readonly class SaleService
 
             $sale = Sale::query()->create([
                 ...$draft['header'],
-                'organization_id' => $organizationId,
-                'number'          => BusinessNumberService::next('sale'),
-                'status'          => SaleStatus::Draft,
-                'version'         => 1,
+                'organization_id'      => $organizationId,
+                'number'               => BusinessNumberService::next('sale'),
+                'status'               => SaleStatus::Draft,
+                'version'              => 1,
+                'created_by_member_id' => $memberId,
             ]);
             $this->saleCalculationService->insertLines($sale, $draft['lines']);
             SaleTransition::query()->create([
@@ -95,21 +96,22 @@ final readonly class SaleService
     /**
      * Replaces a draft whole and bumps its version, with the sale row locked.
      *
-     * @throws SaleException If the sale is not a draft, its version changed since it was read, or something sent is refused.
+     * @throws SaleException If the sale is not a draft, another member created it, its version changed since it was read, or something sent is refused.
      * @throws TaxException If the taxes of a line cannot be calculated.
      */
     public function replace(Sale $sale, SaleData $data): Sale
     {
         $organizationId = currentOrganizationId();
+        $memberId = $this->currentMemberId();
 
-        return DB::transaction(function () use ($sale, $data, $organizationId): Sale {
+        return DB::transaction(function () use ($sale, $data, $organizationId, $memberId): Sale {
             /** @var Sale $lockedSale */
             $lockedSale = Sale::query()
                 ->where('organization_id', $organizationId)
                 ->whereKey($sale->id)
                 ->lockForUpdate()
                 ->firstOrFail();
-            $this->saleAssertion->assertDraftReplaceable($lockedSale, (int) $data->version);
+            $this->saleAssertion->assertDraftReplaceable($lockedSale, (int) $data->version, $memberId);
 
             $draft = $this->saleCalculationService->draft($data, $organizationId);
 
