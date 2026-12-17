@@ -84,7 +84,9 @@ final class ValueResolver
         };
 
         foreach ($values as $value) {
-            if ($value instanceof Role) {
+            if ($value instanceof Role && self::trashed($value)) {
+                self::fail($strict, SentinelException::unknownRole((string) $value->name, $scope));
+            } elseif ($value instanceof Role) {
                 $accept($value->getKey(), (string) $value->name, (string) $value->scope, $teams ? $value->getAttribute($teamKey) : null);
             }
         }
@@ -124,7 +126,9 @@ final class ValueResolver
         };
 
         foreach ($values as $value) {
-            if ($value instanceof Permission) {
+            if ($value instanceof Permission && self::trashed($value)) {
+                self::fail($strict, new UnknownPermission((string) $value->name, $scope));
+            } elseif ($value instanceof Permission) {
                 $accept($value->getKey(), (string) $value->name, (string) $value->scope);
             }
         }
@@ -177,7 +181,7 @@ final class ValueResolver
             return new Collection;
         }
 
-        return PermissionQuery::table($table)
+        return PermissionQuery::notDeleted(PermissionQuery::table($table), $table)
             ->where(function (Builder $query) use ($names, $ids, $scope, $nameConstraint): void {
                 if ($names !== []) {
                     $query->where(function (Builder $query) use ($names, $scope, $nameConstraint): void {
@@ -244,6 +248,11 @@ final class ValueResolver
                 self::fail($strict, $kind === 'role' ? SentinelException::unknownRole((string) $id, $scope) : new UnknownPermission((string) $id, $scope));
             }
         }
+    }
+
+    private static function trashed(Role|Permission $model): bool
+    {
+        return method_exists($model, 'trashed') && $model->trashed();
     }
 
     /** With uuid or ulid keys, a string shaped like a key is a key, not a name. */

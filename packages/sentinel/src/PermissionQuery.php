@@ -83,6 +83,7 @@ final class PermissionQuery
         return self::table('role_has_permissions', 'rp')
             ->join(Settings::table('permissions').' as p', 'p.id', '=', 'rp.permission_id')
             ->where('rp.role_id', $roleKey)
+            ->tap(fn (Builder $query): Builder => self::notDeleted($query, 'permissions', 'p'))
             ->pluck('p.name')
             ->map(fn (mixed $name): string => (string) $name)
             ->all();
@@ -91,7 +92,7 @@ final class PermissionQuery
     /** @return array<string, true> */
     public static function catalog(string $scope): array
     {
-        $names = self::table('permissions')->where('scope', $scope)->pluck('name')->map(strval(...))->all();
+        $names = self::notDeleted(self::table('permissions'), 'permissions')->where('scope', $scope)->pluck('name')->map(strval(...))->all();
 
         return array_fill_keys($names, true);
     }
@@ -109,7 +110,7 @@ final class PermissionQuery
             ->where('p.scope', $scope)
             ->when($permissionKeys !== null, fn (Builder $query): Builder => $query->whereIn('p.id', $permissionKeys));
 
-        return self::inForce(self::inTeam($query, $team));
+        return self::inForce(self::inTeam(self::notDeleted($query, 'permissions', 'p'), $team));
     }
 
     /**
@@ -120,10 +121,12 @@ final class PermissionQuery
      */
     public static function permissionsViaRoles(string $morphClass, ?array $permissionKeys, string $scope, int|string|null $team): Builder
     {
-        return self::assignedRoles($morphClass, null, $scope, $team)
+        $query = self::assignedRoles($morphClass, null, $scope, $team)
             ->join(Settings::table('role_has_permissions').' as rp', 'rp.role_id', '=', 'r.id')
             ->join(Settings::table('permissions').' as p', 'p.id', '=', 'rp.permission_id')
             ->when($permissionKeys !== null, fn (Builder $query): Builder => $query->whereIn('p.id', $permissionKeys));
+
+        return self::notDeleted($query, 'permissions', 'p');
     }
 
     /**
@@ -145,7 +148,19 @@ final class PermissionQuery
             $query->where(fn (Builder $query): Builder => $query->where("r.{$teamKey}", $team)->orWhereNull("r.{$teamKey}"));
         }
 
-        return self::inForce(self::inTeam($query, $team));
+        return self::inForce(self::inTeam(self::notDeleted($query, 'roles', 'r'), $team));
+    }
+
+    /**
+     * Leaves out soft-deleted rows when the configured model of that table uses SoftDeletes.
+     *
+     * @param  'roles'|'permissions'  $table
+     */
+    public static function notDeleted(Builder $query, string $table, ?string $alias = null): Builder
+    {
+        $column = Settings::deletedAtColumn($table);
+
+        return $column === null ? $query : $query->whereNull($alias === null ? $column : "{$alias}.{$column}");
     }
 
     public static function date(mixed $value): ?CarbonInterface

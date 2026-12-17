@@ -23,9 +23,10 @@ return new class extends Migration
             $table->string('name');
             $table->string('scope');
             $table->timestamps();
-
-            $table->unique(['scope', 'name']);
+            $this->softDeletesIfUsed($table, 'permissions');
         });
+
+        $this->uniqueIndex('permissions', ['scope', 'name']);
 
         Schema::create(Settings::table('roles'), function (Blueprint $table) use ($teams, $teamKey): void {
             $this->primaryKey($table);
@@ -38,15 +39,10 @@ return new class extends Migration
             $table->string('scope');
             $table->boolean('is_active')->default(true);
             $table->timestamps();
-
-            if (!$teams) {
-                $table->unique(['scope', 'name']);
-            }
+            $this->softDeletesIfUsed($table, 'roles');
         });
 
-        if ($teams) {
-            $this->uniqueRoleNamePerTeam($teamKey);
-        }
+        $this->uniqueIndex('roles', $teams ? ['scope', [$teamKey, Settings::emptyTeamKey()], 'name'] : ['scope', 'name'], $teams ? 'scope_team_name_unique' : 'scope_name_unique');
 
         Schema::create(Settings::table('role_has_permissions'), function (Blueprint $table): void {
             $this->keyColumn($table, 'role_id');
@@ -101,22 +97,45 @@ return new class extends Migration
         };
     }
 
-    /** Global roles (null team) must collide on name too, which a plain unique index does not do. */
-    private function uniqueRoleNamePerTeam(string $teamKey): void
+    /** @param 'roles'|'permissions' $tableName */
+    private function softDeletesIfUsed(Blueprint $table, string $tableName): void
     {
+        $column = Settings::deletedAtColumn($tableName);
+
+        if ($column !== null) {
+            $table->softDeletes($column);
+        }
+    }
+
+    /**
+     * A unique index. A nullable column given as [column, empty value] is compared through COALESCE, so that
+     * two rows with null collide (global roles); soft-deleted rows are kept out the same way, so a deleted
+     * name can be taken again. Expression indexes work the same on PostgreSQL, MySQL 8 and SQLite.
+     *
+     * @param  'roles'|'permissions'  $table
+     * @param  list<string|array{0: string, 1: int|string}>  $columns
+     */
+    private function uniqueIndex(string $table, array $columns, string $suffix = 'scope_name_unique'): void
+    {
+        $deletedAt = Settings::deletedAtColumn($table);
+
+        if ($deletedAt !== null) {
+            $columns[] = [$deletedAt, '1970-01-01 00:00:00'];
+        }
+
         $connection = Schema::getConnection();
         $grammar = $connection->getQueryGrammar();
-        $table = Settings::table('roles');
-        $emptyKey = Settings::emptyTeamKey();
+        $name = Settings::table($table);
+
+        $parts = array_map(fn (string|array $column): string => is_string($column)
+            ? $grammar->wrap($column)
+            : sprintf('(coalesce(%s, %s))', $grammar->wrap($column[0]), is_int($column[1]) ? (string) $column[1] : $connection->escape($column[1])), $columns);
 
         $connection->statement(sprintf(
-            'create unique index %s on %s (%s, (coalesce(%s, %s)), %s)',
-            $grammar->wrap($connection->getTablePrefix().$table.'_scope_team_name_unique'),
-            $grammar->wrapTable($table),
-            $grammar->wrap('scope'),
-            $grammar->wrap($teamKey),
-            is_int($emptyKey) ? (string) $emptyKey : $connection->escape($emptyKey),
-            $grammar->wrap('name'),
+            'create unique index %s on %s (%s)',
+            $grammar->wrap($connection->getTablePrefix().$name.'_'.$suffix),
+            $grammar->wrapTable($name),
+            implode(', ', $parts),
         ));
     }
 };

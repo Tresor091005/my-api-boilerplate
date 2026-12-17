@@ -100,7 +100,8 @@ could be an id or a name, and the package generates those ids anyway.
 | `scope` | string | |
 | timestamps | | |
 
-Unique: `(scope, name)`.
+Unique: `(scope, name)`, plus `deleted_at` when soft deletes are on (see
+[Soft-deleted roles and permissions](#soft-deleted-roles-and-permissions)).
 
 ### `roles`
 
@@ -420,6 +421,19 @@ pruned.
   and the team read, at the time of the call.
 - Deleting a subject removes its assignment rows; a soft delete keeps them.
   Deleting a role or a permission relies on the foreign keys.
+
+### Soft-deleted roles and permissions
+
+When the configured `Role` or `Permission` model uses `SoftDeletes`, the
+migration adds its `deleted_at` column and the package treats a soft-deleted
+row as gone: it grants nothing, it is left out of checks, names, query scopes
+and the catalog, and giving it, by name, id or model, fails like an unknown
+value. Its assignment rows stay, so restoring it brings everything back.
+
+The unique indexes compare `COALESCE(deleted_at, '1970-01-01 00:00:00')` too,
+so a deleted name can be taken again, and so does the check between global and
+team role names. Use the soft-deleting model from the first migration: the
+column and the indexes are created then.
 
 ## Query scopes
 

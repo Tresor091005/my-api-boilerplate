@@ -9,7 +9,6 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Lahatre\Sentinel\Models\Permission;
 use Lahatre\Sentinel\Models\Role;
 use Lahatre\Sentinel\SentinelServiceProvider;
 use Lahatre\Sentinel\Settings;
@@ -69,7 +68,7 @@ abstract class TestCase extends BaseTestCase
     protected function permissions(array $names, ?string $scope = null): void
     {
         foreach ($names as $name) {
-            Permission::create(['name' => $name] + ($scope === null ? [] : ['scope' => $scope]));
+            Settings::permissionModel()::create(['name' => $name] + ($scope === null ? [] : ['scope' => $scope]));
         }
     }
 
@@ -79,7 +78,7 @@ abstract class TestCase extends BaseTestCase
      */
     protected function role(string $name, array $permissions = [], array $attributes = []): Role
     {
-        $role = Role::create(['name' => $name] + $attributes);
+        $role = Settings::roleModel()::create(['name' => $name] + $attributes);
 
         if ($permissions !== []) {
             $role->givePermission($permissions);

@@ -174,7 +174,7 @@ class Role extends Model
         $teamKey = Settings::teamKey();
         $global = $this->getAttribute($teamKey) === null;
 
-        $taken = PermissionQuery::table('roles')
+        $taken = PermissionQuery::notDeleted(PermissionQuery::table('roles'), 'roles')
             ->where('scope', $this->scope)
             ->where('name', $this->name)
             ->when($global, fn (Builder $query): Builder => $query->whereNotNull($teamKey), fn (Builder $query): Builder => $query->whereNull($teamKey))
