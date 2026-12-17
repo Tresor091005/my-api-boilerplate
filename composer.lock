@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2c8022c6aecb295fdcf4cf5ac4eac0c9",
+    "content-hash": "5cd01c4d96bb84448d11e2cc03cfd7f8",
     "packages": [
         {
             "name": "brick/math",
@@ -2662,6 +2662,56 @@
             "license": [
                 "proprietary"
             ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "lahatre/sentinel",
+            "version": "1.0",
+            "dist": {
+                "type": "path",
+                "url": "packages/sentinel",
+                "reference": "2d64d517079f038b35d3992175f52c21b266fb8f"
+            },
+            "require": {
+                "illuminate/database": "^13.0",
+                "illuminate/support": "^13.0",
+                "php": "^8.4"
+            },
+            "require-dev": {
+                "orchestra/testbench": "^11.0",
+                "pestphp/pest": "^5.0"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Lahatre\\Sentinel\\SentinelServiceProvider"
+                    ],
+                    "aliases": {
+                        "Sentinel": "Lahatre\\Sentinel\\Facades\\Sentinel"
+                    }
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Lahatre\\Sentinel\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Lahatre\\Sentinel\\Tests\\Support\\": "tests/Support/"
+                },
+                "classmap": [
+                    "tests/TestCase.php"
+                ]
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Roles and permissions for Laravel, checked with one query per subject and request.",
             "transport-options": {
                 "symlink": true,
                 "relative": true

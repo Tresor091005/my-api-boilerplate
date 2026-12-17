@@ -1,0 +1,40 @@
+{
+    "name": "lahatre/sentinel",
+    "description": "Roles and permissions for Laravel, checked with one query per subject and request.",
+    "type": "library",
+    "version": "1.0",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "illuminate/database": "^13.0",
+        "illuminate/support": "^13.0"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^5.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Lahatre\\Sentinel\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Lahatre\\Sentinel\\Tests\\Support\\": "tests/Support/"
+        },
+        "classmap": [
+            "tests/TestCase.php"
+        ]
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Lahatre\\Sentinel\\SentinelServiceProvider"
+            ],
+            "aliases": {
+                "Sentinel": "Lahatre\\Sentinel\\Facades\\Sentinel"
+            }
+        }
+    },
+    "minimum-stability": "stable"
+}

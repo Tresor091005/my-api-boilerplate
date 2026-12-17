@@ -43,6 +43,9 @@ pest()->extend(TestCase::class)
 pest()->extend(Lahatre\ResponseSelection\Tests\TestCase::class)
     ->in('../packages/response-selection/tests');
 
+pest()->extend(Lahatre\Sentinel\Tests\TestCase::class)
+    ->in('../packages/sentinel/tests');
+
 /*
 |--------------------------------------------------------------------------
 | Expectations
