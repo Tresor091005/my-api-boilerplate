@@ -392,3 +392,36 @@ it('throws InsufficientStockException with accurate available quantity in the ex
         ]],
     ]))->toThrow(InsufficientStockException::class, "Requested: 20 {$this->unit->code}, Available: 15 {$this->unit->code}.");
 });
+
+it('refuses a transaction with every movement short of stock, each named by its index', function (string $mode): void {
+    $other = InventoryLocation::factory()->create();
+    $stock = InventoryStock::factory()->for($this->item, 'item')->for($this->location, 'location')->create(['quantity' => 15, 'remaining' => 15]);
+    InventoryStock::factory()->for($this->item, 'item')->for($other, 'location')->create(['quantity' => 4, 'remaining' => 4]);
+    $movement = fn (InventoryLocation $location, int $quantity): array => [
+        'item_id'     => $this->item->id,
+        'location_id' => $location->id,
+        'type'        => MovementType::Out->value,
+        'quantity'    => $quantity,
+        'unit_code'   => $this->unit->code,
+    ];
+    $payload = [
+        'reference_type'   => 'sale_order',
+        'idempotency_key'  => fake()->uuid(),
+        'reference_id'     => Str::uuid7()->toString(),
+        'transaction_type' => TransactionType::Out->value,
+        'movements'        => [$movement($this->location, 10), $movement($other, 6), $movement($this->location, 8)],
+    ];
+
+    try {
+        $mode === 'preview' ? $this->service->previewTransaction($payload) : $this->service->recordTransaction($payload);
+        $this->fail('The transaction was not refused.');
+    } catch (InsufficientStockException $exception) {
+        expect($exception->shortages())->toBe([
+            ['movement' => 1, 'item_id' => $this->item->id, 'location_id' => $other->id, 'requested' => '6', 'available' => '4', 'unit_code' => $this->unit->code],
+            ['movement' => 2, 'item_id' => $this->item->id, 'location_id' => $this->location->id, 'requested' => '8', 'available' => '5', 'unit_code' => $this->unit->code],
+        ])->and($exception->context())->toBe(['shortages' => $exception->shortages()]);
+    }
+
+    expect($stock->refresh()->remaining)->toBe(15)
+        ->and(InventoryMovement::query()->count())->toBe(0);
+})->with(['record', 'preview']);

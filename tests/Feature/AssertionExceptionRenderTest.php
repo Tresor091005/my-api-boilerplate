@@ -8,7 +8,7 @@ use Lahatre\Inventory\Exceptions\InsufficientStockException;
 
 it('renders module assertion exceptions as standardized json responses', function (): void {
     Route::middleware('api')->get('/_test/assertion-exception', function (): void {
-        throw new InsufficientStockException(
+        throw InsufficientStockException::forMovement(
             itemId: 'item-1',
             locationId: 'location-1',
             requested: '20',
@@ -25,11 +25,14 @@ it('renders module assertion exceptions as standardized json responses', functio
                 'type' => 'InsufficientStockException',
             ],
         ])
-        ->assertJsonPath('errors.context.item_id', 'item-1')
-        ->assertJsonPath('errors.context.location_id', 'location-1')
-        ->assertJsonPath('errors.context.requested', '20')
-        ->assertJsonPath('errors.context.available', '15')
-        ->assertJsonPath('errors.context.unit_code', 'PCS');
+        ->assertJsonPath('errors.context.shortages', [[
+            'movement'    => null,
+            'item_id'     => 'item-1',
+            'location_id' => 'location-1',
+            'requested'   => '20',
+            'available'   => '15',
+            'unit_code'   => 'PCS',
+        ]]);
 });
 
 it('renders an unavailable feature as a 403 with its reason, even in production', function (): void {

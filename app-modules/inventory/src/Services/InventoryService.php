@@ -624,12 +624,38 @@ class InventoryService implements InventoryInterface
      */
     protected function processOutMovements(InventoryTransaction $tx, Collection $movementContexts): void
     {
-        foreach ($movementContexts as $context) {
+        $this->eachReportingShortages($movementContexts, function (MovementExecutionContextData $context) use ($tx): void {
             $this->applyDeduction(
                 tx: $tx,
                 context: $context,
                 quantityToDeduct: $context->quantityInBase,
             );
+        });
+    }
+
+    /**
+     * Applies every movement, setting aside the ones that lack stock, then refuses the transaction
+     * with all their shortages at once. A movement set aside moves nothing, so the ones after it
+     * see the stock it would have taken; the transaction is rolled back anyway.
+     *
+     * @param  Collection<int, MovementExecutionContextData>  $movementContexts
+     * @param  Closure(MovementExecutionContextData, int): void  $apply
+     *
+     * @throws InsufficientStockException
+     */
+    protected function eachReportingShortages(Collection $movementContexts, Closure $apply): void
+    {
+        $shortages = [];
+        foreach ($movementContexts as $index => $context) {
+            try {
+                $apply($context, $index);
+            } catch (InsufficientStockException $shortage) {
+                $shortages[$index] = $shortage;
+            }
+        }
+
+        if ($shortages !== []) {
+            throw InsufficientStockException::forMovements($shortages);
         }
     }
 
@@ -638,7 +664,7 @@ class InventoryService implements InventoryInterface
      */
     protected function processAdjustmentMovements(InventoryTransaction $tx, Collection $movementContexts): void
     {
-        foreach ($movementContexts as $index => $context) {
+        $this->eachReportingShortages($movementContexts, function (MovementExecutionContextData $context, int $index) use ($tx): void {
             $movement = $context->movement;
             $item = $context->item;
             $targetQtyInBase = $context->quantityInBase;
@@ -692,7 +718,7 @@ class InventoryService implements InventoryInterface
             } else {
                 throw new AdjustmentNoOpException($movement->itemId, $movement->locationId);
             }
-        }
+        });
     }
 
     /**
@@ -700,7 +726,7 @@ class InventoryService implements InventoryInterface
      */
     protected function processTransferMovements(InventoryTransaction $tx, Collection $movementContexts): void
     {
-        foreach ($movementContexts as $context) {
+        $this->eachReportingShortages($movementContexts, function (MovementExecutionContextData $context) use ($tx): void {
             $linkId = Str::uuid()->toString();
             $destinationContext = $this->buildTransferDestinationContext($context);
             $deductedMovements = $this->applyDeduction(
@@ -725,7 +751,7 @@ class InventoryService implements InventoryInterface
                     linkId: $linkId,
                 );
             }
-        }
+        });
     }
 
     /**
@@ -910,7 +936,7 @@ class InventoryService implements InventoryInterface
         $totalAvailable = (string) $stocks->sum('remaining');
 
         if (bccomp($quantityToDeduct, $totalAvailable, 10) > 0) {
-            throw new InsufficientStockException(
+            throw InsufficientStockException::forMovement(
                 $movement->itemId,
                 $movement->locationId,
                 Decimal::normalize($this->masterInterface->convertUnit($quantityToDeduct, $item->base_unit_code, $movement->unitCode)),
