@@ -43,6 +43,12 @@ class InventoryQueryService
             $query->whereIn('location_id', $filters->locationId);
         }
 
+        if ($filters->hasOnHand === true) {
+            $query->where('on_hand', '>', 0);
+        } elseif ($filters->hasOnHand === false) {
+            $query->where('on_hand', 0);
+        }
+
         if ($filters->hasRemaining === true || $filters->sortBy === 'deduction') {
             $query->where('remaining', '>', 0);
         } elseif ($filters->hasRemaining === false) {
@@ -102,15 +108,17 @@ class InventoryQueryService
             ->whereNull('stocks.deleted_at')
             ->whereNull('items.deleted_at')
             ->whereNull('locations.deleted_at')
-            ->where('stocks.remaining', '>', 0)
+            ->where('stocks.on_hand', '>', 0)
             ->select([
                 'stocks.item_id',
                 'stocks.location_id',
                 'items.sku',
                 'items.base_unit_code',
                 DB::raw('SUM(stocks.remaining) as remaining'),
+                DB::raw('SUM(stocks.blocked) as blocked'),
+                DB::raw('SUM(stocks.on_hand) as on_hand'),
                 'stocks.currency_code',
-                DB::raw('SUM((stocks.remaining::numeric * stocks.unit_cost::numeric) + stocks.cost_remainder::numeric) as total_value_minor'),
+                DB::raw('SUM((stocks.on_hand::numeric * stocks.unit_cost::numeric) + stocks.cost_remainder::numeric) as total_value_minor'),
             ])
             ->groupBy('stocks.item_id', 'stocks.location_id', 'items.sku', 'items.base_unit_code', 'stocks.currency_code')
             ->orderBy('stocks.item_id')

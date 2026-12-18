@@ -524,8 +524,8 @@ and rate updates the updated record (`200`).
 | Method | URI | Purpose |
 | --- | --- | --- |
 | GET | `/v1/inventory/movements` | Read movements, optionally filtered by item, location, type, date, business reference, transaction (`transaction_id`), or stock lot (`stock_id`). |
-| GET | `/v1/inventory/stocks` | Read stock lots, filtered by `item_id` and `location_id` (lists); `has_remaining` keeps the open or the empty ones, `expiring_within_days` the expiring ones. `sort_by=deduction` lists the open lots grouped by item, then location, each group in the order an outgoing movement takes it: by expiration for an item that expires, by entry otherwise. |
-| GET | `/v1/inventory/stocks/summary` | Read one quantity/value row per item/location pair in the functional currency. |
+| GET | `/v1/inventory/stocks` | Read stock lots, filtered by `item_id` and `location_id` (lists); `has_remaining` keeps the lots with goods available or the ones without, `has_on_hand` the lots with goods there (blocked included) or the empty ones, `expiring_within_days` the expiring ones. Each lot shows `remaining`, `blocked`, and `on_hand`, and its `total_cost` values the goods on hand. `sort_by=deduction` lists the open lots grouped by item, then location, each group in the order an outgoing movement takes it: by expiration for an item that expires, by entry otherwise. |
+| GET | `/v1/inventory/stocks/summary` | Read one quantity/value row per item/location pair in the functional currency: `remaining`, `blocked`, `on_hand`, and the value of the goods on hand. |
 | PATCH | `/v1/inventory/stocks/{stock}` | Update stock metadata only. |
 | GET | `/v1/inventory/transactions` | List transactions. |
 | GET | `/v1/inventory/transactions/{transaction}` | Retrieve a transaction. |

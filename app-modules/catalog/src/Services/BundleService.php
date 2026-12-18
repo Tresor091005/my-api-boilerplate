@@ -440,7 +440,7 @@ final readonly class BundleService
         $catalogItem = $bundle->getRelation('catalogItem');
         $inventoryItem = $catalogItem?->getRelation('inventoryItem');
 
-        if ($inventoryItem?->stocks()->where('remaining', '>', 0)->exists()) {
+        if ($inventoryItem?->stocks()->where('on_hand', '>', 0)->exists()) {
             throw BundleException::cannotChangeCompositionWithActiveStock($bundle);
         }
     }

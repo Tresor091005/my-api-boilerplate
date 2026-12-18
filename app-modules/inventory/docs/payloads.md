@@ -7,7 +7,7 @@
     'idempotency_key' => 'unique-operation-key',
     'reference_type' => 'purchase_order', // optional
     'reference_id' => $referenceId,       // optional
-    'transaction_type' => 'in|out|adjustment|transfer',
+    'transaction_type' => 'in|out|adjustment|transfer|block|release',
     'metadata' => ['source' => 'erp'],    // optional transaction metadata
     'movements' => [/* movement payloads */],
 ]
@@ -17,15 +17,17 @@ The complete operation examples live in [Movements](movements.md). This page rec
 
 ## Movement field rules
 
-| Field | `IN` | `OUT` | Adjustment | Transfer |
-|---|---|---|---|---|
-| `item_id`, `location_id`, `quantity`, `unit_code` | required | required | required | required |
-| `to_location_id` | forbidden | forbidden | forbidden | required |
-| `total_cost`, `currency_code` | cost and currency required | forbidden | not used; cost is derived from functional-currency stock | forbidden |
-| `expiration_date` | required for expirable / absent for non-expirable | forbidden | required for increase; ignored for decrease | inherited from source lot |
-| `stock_metadata` | initializes the new lot | forbidden | initializes an increase lot; ignored for decrease | forbidden; copied from source lot |
-| `strategy`, `stock_ids` | forbidden | optional / manual selection | optional / manual selection for decrease | optional / manual selection |
-| `link_id` | caller must not send | caller must not send | caller must not send | generated internally |
+| Field | `IN` | `OUT` | Adjustment | Transfer | Block / release |
+|---|---|---|---|---|---|
+| `item_id`, `location_id`, `quantity`, `unit_code` | required | required | required | required | required |
+| `type` | `in` | `out` | forbidden | forbidden | forbidden |
+| `to_location_id` | forbidden | forbidden | forbidden | required | forbidden |
+| `total_cost`, `currency_code` | cost and currency required | forbidden | not used; cost is derived from functional-currency stock | forbidden | forbidden |
+| `expiration_date` | required for expirable / absent for non-expirable | forbidden | required for increase; ignored for decrease | inherited from source lot | forbidden |
+| `stock_metadata` | initializes the new lot | forbidden | initializes an increase lot; ignored for decrease | forbidden; copied from source lot | forbidden |
+| `strategy`, `stock_ids` | forbidden | optional / manual selection | optional / manual selection for decrease | optional / manual selection | optional / manual selection |
+| `is_from_blocked` | forbidden | optional; takes the reference's blocked goods | forbidden | forbidden | forbidden |
+| `link_id` | caller must not send | caller must not send | caller must not send | generated internally | caller must not send |
 
 For `IN`, `currency_code` identifies the transaction currency. The service validates that the organization has enabled it, converts the cost to the organization's functional currency using the configured exchange rate, and stores the conversion snapshot in `exchange_metadata`.
 

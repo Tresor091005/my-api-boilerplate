@@ -65,7 +65,7 @@ class ManageInventoryLocationService
         DB::transaction(function () use ($model): void {
             $location = $this->resolve($model);
 
-            if ($location->stocks()->where('remaining', '>', 0)->exists()) {
+            if ($location->stocks()->where('on_hand', '>', 0)->exists()) {
                 throw InventoryLocationException::cannotDeleteWithActiveStock($location->id);
             }
 

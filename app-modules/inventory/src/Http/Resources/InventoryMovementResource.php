@@ -33,6 +33,7 @@ class InventoryMovementResource extends ApiResource
             ->field('metadata')
             ->field('exchange_metadata')
             ->field('stock_metadata_snapshot')
+            ->field('is_from_blocked')
             ->field('created_at')
             ->field('updated_at')
             ->include('location', InventoryLocationResource::class)

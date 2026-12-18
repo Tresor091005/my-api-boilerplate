@@ -31,6 +31,9 @@ class TransactionValidator
     public function validate(array $data, bool $allowLegacyExpiration = false): array
     {
         $this->lookups = [];
+        if (($data['transaction_type'] ?? null) instanceof TransactionType) {
+            $data['transaction_type'] = $data['transaction_type']->value;
+        }
         $data = $this->normalizeIgnoredAdjustmentFields($data);
         $data = $this->removeUntrackedMovements($data);
         $allowEmptyMovements = ($data['movements'] ?? []) === [];
@@ -134,10 +137,14 @@ class TransactionValidator
                 'prohibited_unless:transaction_type,'.TransactionType::Transfer->value,
             ],
             'movements.*.type' => [
-                'required_unless:transaction_type,'.TransactionType::Adjustment->value.','.TransactionType::Transfer->value,
-                'prohibited_if:transaction_type,'.TransactionType::Adjustment->value,
-                'prohibited_if:transaction_type,'.TransactionType::Transfer->value,
-                Rule::enum(MovementType::class),
+                'required_if:transaction_type,'.TransactionType::In->value.','.TransactionType::Out->value,
+                'prohibited_unless:transaction_type,'.TransactionType::In->value.','.TransactionType::Out->value,
+                Rule::enum(MovementType::class)->only([MovementType::In, MovementType::Out]),
+            ],
+            'movements.*.is_from_blocked' => [
+                'nullable',
+                'boolean',
+                'prohibited_unless:transaction_type,'.TransactionType::Out->value,
             ],
             'movements.*.quantity'  => ['required', 'numeric', 'gt:0'],
             'movements.*.unit_code' => ['required', 'string'],
@@ -411,6 +418,14 @@ class TransactionValidator
                 }
             }
 
+            if ($txType === TransactionType::Block || $txType === TransactionType::Release) {
+                foreach (['total_cost', 'currency_code', 'expiration_date', 'stock_metadata'] as $field) {
+                    if (isset($m[$field])) {
+                        $validator->errors()->add("movements.{$index}.{$field}", __('inventory::validation.block_field_prohibited', ['field' => $field]));
+                    }
+                }
+            }
+
             if ($type === MovementType::Out) {
                 if (($m['stock_metadata'] ?? null) !== null) {
                     $validator->errors()->add("movements.{$index}.stock_metadata", __('inventory::validation.out_stock_metadata_prohibited'));
@@ -466,7 +481,7 @@ class TransactionValidator
                 $validator->errors()->add("movements.{$index}.stock_ids", __('inventory::validation.manual_stock_ids_required'));
             }
 
-            if (!empty($m['stock_ids']) && ($type === MovementType::Out || $txType === TransactionType::Transfer)) {
+            if (!empty($m['stock_ids']) && ($type === MovementType::Out || in_array($txType, [TransactionType::Transfer, TransactionType::Block, TransactionType::Release], true))) {
                 foreach ($m['stock_ids'] as $sid) {
                     $stock = $lookups['stocks']->get($sid);
                     if (!$stock) {

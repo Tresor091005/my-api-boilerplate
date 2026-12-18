@@ -31,6 +31,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property array|null $metadata
  * @property array|null $exchange_metadata
  * @property array|null $stock_metadata_snapshot
+ * @property bool $is_from_blocked
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read InventoryTransaction $transaction
@@ -89,6 +90,7 @@ class InventoryMovement extends Model
         'metadata',
         'exchange_metadata',
         'stock_metadata_snapshot',
+        'is_from_blocked',
     ];
 
     protected $casts = [
@@ -108,6 +110,7 @@ class InventoryMovement extends Model
         'metadata'                => 'array',
         'exchange_metadata'       => 'array',
         'stock_metadata_snapshot' => 'array',
+        'is_from_blocked'         => 'boolean',
         'created_at'              => 'immutable_datetime',
         'updated_at'              => 'immutable_datetime',
     ];

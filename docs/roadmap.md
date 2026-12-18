@@ -196,6 +196,16 @@ purchasing requirements are clear.
   Inventory movements.
 - [ ] `unit`: cover safe deletion of groups and units that are already in use.
 - [ ] `inventory`: add the business events planned in `plan.md`.
+- [ ] `inventory`: settle with fulfillment how an adjustment touches blocked
+  goods. Today a count below the blocked quantity of an item and location is
+  refused (`AdjustmentBelowBlockedException`, naming the references holding
+  them), so goods broken, lost or stolen while set aside for a sale cannot be
+  recorded until the sale releases them. Decide which reference loses the
+  goods when several block the same item and location (the most recent block,
+  a share each, a choice by the user), how the adjustment lowers their blocks
+  in the same transaction, and how the reference learns it, such as an event
+  the sale listens to, so it can tell the customer, reorder or refund; until
+  then the user releases the goods from the sale before counting.
 - [ ] `inventory`: decide whether transfer distribution must be specified by the
   user.
 - [ ] `iam`: complete what is needed beyond pure authentication if

@@ -47,7 +47,7 @@ Every joined inventory table applies its own qualified
 `InventoryStock` is a physical lot. Important fields are:
 
 - `item_id` and `location_id`;
-- `quantity` and `remaining`, stored in the item's base unit;
+- `quantity`, `remaining` and `blocked`, stored in the item's base unit, with `on_hand`, a column the database computes as `remaining + blocked`;
 - `base_unit_code`, `unit_cost`, and `cost_remainder`;
 - `currency_code` (the organization's functional currency) and `expiration_date`;
 - optional `exchange_metadata`, preserving the conversion snapshot for an
@@ -56,9 +56,11 @@ Every joined inventory table applies its own qualified
 
 Stock metadata is updated independently through the dedicated PATCH endpoint. Quantity and cost are changed only by transactions.
 
+`InventoryStockBlock` records, per lot and reference (`reference_type`, `reference_id`), the quantity that reference has blocked; a lot's `blocked` is their sum.
+
 ## Inventory movement
 
-`InventoryMovement` is one persisted stock event. It records its `movement_type`, transaction, item, stock, location, quantity, `base_unit_code`, exact `total_cost`, functional currency, expiration, optional `metadata`, optional transfer `link_id`, outbound `stock_metadata_snapshot`, and optional `exchange_metadata` conversion snapshot. Inventory stocks and movements always store quantities in the ratio-1 base unit and costs in the organization's functional currency. The transaction input keeps `unit_code` because callers may submit another unit from the same group.
+`InventoryMovement` is one persisted stock event. It records its `movement_type`, transaction, item, stock, location, quantity, `base_unit_code`, exact `total_cost`, functional currency, expiration, optional `metadata`, optional transfer `link_id`, `is_from_blocked` for an outgoing movement taking blocked goods, outbound `stock_metadata_snapshot`, and optional `exchange_metadata` conversion snapshot. Inventory stocks and movements always store quantities in the ratio-1 base unit and costs in the organization's functional currency. The transaction input keeps `unit_code` because callers may submit another unit from the same group.
 
 ## Inventory transaction
 

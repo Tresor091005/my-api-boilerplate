@@ -23,6 +23,7 @@ use Lahatre\Inventory\Enums\DeductionStrategy;
 use Lahatre\Inventory\Enums\MovementType;
 use Lahatre\Inventory\Enums\TransactionType;
 use Lahatre\Inventory\Exceptions\AdjustmentAverageCostUnavailableException;
+use Lahatre\Inventory\Exceptions\AdjustmentBelowBlockedException;
 use Lahatre\Inventory\Exceptions\AdjustmentNoOpException;
 use Lahatre\Inventory\Exceptions\IdempotencyKeyReuseException;
 use Lahatre\Inventory\Exceptions\InboundCostRequiredException;
@@ -33,6 +34,7 @@ use Lahatre\Inventory\Models\InventoryItem;
 use Lahatre\Inventory\Models\InventoryLocation;
 use Lahatre\Inventory\Models\InventoryMovement;
 use Lahatre\Inventory\Models\InventoryStock;
+use Lahatre\Inventory\Models\InventoryStockBlock;
 use Lahatre\Inventory\Models\InventoryTransaction;
 use Lahatre\Inventory\Services\Item\ManageInventoryItemService;
 use Lahatre\Inventory\Services\Location\ManageInventoryLocationService;
@@ -49,6 +51,19 @@ class InventoryService implements InventoryInterface
      * @var array<string, Collection<int, InventoryStock>>
      */
     protected array $stockSelectionCache = [];
+
+    /**
+     * @var array<string, Collection<int, InventoryStockBlock>>
+     */
+    protected array $blockSelectionCache = [];
+
+    /**
+     * The lots locked by the transaction being recorded, one instance each, so every movement
+     * touching a lot sees what the movements before it changed.
+     *
+     * @var array<string, InventoryStock>
+     */
+    protected array $lockedStocks = [];
 
     public function __construct(
         protected MasterInterface $masterInterface,
@@ -292,7 +307,10 @@ class InventoryService implements InventoryInterface
         $organizationId = currentOrganizationId();
 
         $this->stockSelectionCache = [];
+        $this->blockSelectionCache = [];
+        $this->lockedStocks = [];
         $transferReversalBatches = $data['_transfer_reversal_batches'] ?? null;
+        $reblockedMovements = $data['_reblocked_movements'] ?? [];
         $resolvedData = $this->resolveTransactionReferences($data);
         [$validatedData, $lookups] = $this->transactionValidator->validate($resolvedData, $allowLegacyExpiration);
         if ($preview) {
@@ -338,8 +356,10 @@ class InventoryService implements InventoryInterface
         $movementContexts = $this->buildMovementContexts($transaction, $items);
 
         match ($transaction->transactionType) {
-            TransactionType::In       => $this->processInMovements($tx, $movementContexts),
+            TransactionType::In       => $this->processInMovements($tx, $movementContexts, $reblockedMovements),
             TransactionType::Out      => $this->processOutMovements($tx, $movementContexts),
+            TransactionType::Block    => $this->processBlockMovements($tx, $movementContexts),
+            TransactionType::Release  => $this->processReleaseMovements($tx, $movementContexts),
             TransactionType::Transfer => $transferReversalBatches === null
                 ? $this->processTransferMovements($tx, $movementContexts)
                 : $this->processTransferReversalMovements($tx, $transferReversalBatches, $movementContexts),
@@ -396,12 +416,26 @@ class InventoryService implements InventoryInterface
         }
 
         $transactionType = match ($original->transaction_type) {
-            TransactionType::In  => TransactionType::Out,
-            TransactionType::Out => TransactionType::In,
-            default              => throw ReversalException::typeNotSupported($original->id, $original->transaction_type->value),
+            TransactionType::In      => TransactionType::Out,
+            TransactionType::Out     => TransactionType::In,
+            TransactionType::Block   => TransactionType::Release,
+            TransactionType::Release => TransactionType::Block,
+            default                  => throw ReversalException::typeNotSupported($original->id, $original->transaction_type->value),
         };
 
         $movements = $original->movements->map(function (InventoryMovement $movement) use ($original): array {
+            if ($original->transaction_type === TransactionType::Block || $original->transaction_type === TransactionType::Release) {
+                return [
+                    'item_id'     => $movement->item_id,
+                    'location_id' => $movement->location_id,
+                    'quantity'    => $movement->quantity,
+                    'unit_code'   => $movement->base_unit_code,
+                    'strategy'    => DeductionStrategy::Manual->value,
+                    'stock_ids'   => [$movement->stock_id],
+                    'metadata'    => $movement->metadata,
+                ];
+            }
+
             if ($original->transaction_type === TransactionType::In) {
                 return [
                     'item_id'           => $movement->item_id,
@@ -432,12 +466,15 @@ class InventoryService implements InventoryInterface
         })->values()->all();
 
         return [
-            'idempotency_key'  => $original->id.':reverse',
-            'reference_type'   => $original->reference_type,
-            'reference_id'     => $original->reference_id,
-            'transaction_type' => $transactionType->value,
-            'metadata'         => $metadata,
-            'movements'        => $movements,
+            'idempotency_key'      => $original->id.':reverse',
+            'reference_type'       => $original->reference_type,
+            'reference_id'         => $original->reference_id,
+            'transaction_type'     => $transactionType->value,
+            'metadata'             => $metadata,
+            'movements'            => $movements,
+            '_reblocked_movements' => $original->movements->values()
+                ->filter(fn (InventoryMovement $movement): bool => $movement->is_from_blocked)
+                ->keys()->all(),
         ];
     }
 
@@ -607,15 +644,20 @@ class InventoryService implements InventoryInterface
 
     /**
      * @param  Collection<int, MovementExecutionContextData>  $movementContexts
+     * @param  list<int>  $reblockedMovements  The movements whose new lot goes straight back to the transaction's reference: they reverse a delivery of blocked goods.
      */
-    protected function processInMovements(InventoryTransaction $tx, Collection $movementContexts): void
+    protected function processInMovements(InventoryTransaction $tx, Collection $movementContexts, array $reblockedMovements = []): void
     {
-        foreach ($movementContexts as $context) {
-            $this->applyInbound(
+        foreach ($movementContexts as $index => $context) {
+            $stock = $this->applyInbound(
                 tx: $tx,
                 context: $context,
                 stockMetadata: $context->movement->stockMetadata,
             );
+
+            if (in_array($index, $reblockedMovements, true)) {
+                $this->blockLot($tx, $context, $this->shareStock($stock), $stock->quantity);
+            }
         }
     }
 
@@ -625,12 +667,241 @@ class InventoryService implements InventoryInterface
     protected function processOutMovements(InventoryTransaction $tx, Collection $movementContexts): void
     {
         $this->eachReportingShortages($movementContexts, function (MovementExecutionContextData $context) use ($tx): void {
+            if ($context->movement->isFromBlocked) {
+                $this->applyBlockedDeduction($tx, $context);
+
+                return;
+            }
+
             $this->applyDeduction(
                 tx: $tx,
                 context: $context,
                 quantityToDeduct: $context->quantityInBase,
             );
         });
+    }
+
+    /**
+     * Sets goods aside for the transaction's reference: each lot taken, in the order an outgoing
+     * movement would take it, moves the quantity from its `remaining` to its `blocked`.
+     *
+     * @param  Collection<int, MovementExecutionContextData>  $movementContexts
+     */
+    protected function processBlockMovements(InventoryTransaction $tx, Collection $movementContexts): void
+    {
+        $this->eachReportingShortages($movementContexts, function (MovementExecutionContextData $context) use ($tx): void {
+            $movement = $context->movement;
+            $stocks = $this->resolveStocksForDeduction($movement, $context->item);
+            $this->assertCovers($context, $context->quantityInBase, (string) $stocks->sum('remaining'), blocked: false);
+
+            $toBlock = (int) $context->quantityInBase;
+            foreach ($stocks as $stock) {
+                if ($toBlock <= 0) {
+                    break;
+                }
+
+                $quantity = min($toBlock, $stock->remaining);
+                if ($quantity > 0) {
+                    $this->blockLot($tx, $context, $stock, $quantity);
+                    $toBlock -= $quantity;
+                }
+            }
+        });
+    }
+
+    /**
+     * Gives back to the lots' `remaining` what the transaction's reference has blocked.
+     *
+     * @param  Collection<int, MovementExecutionContextData>  $movementContexts
+     */
+    protected function processReleaseMovements(InventoryTransaction $tx, Collection $movementContexts): void
+    {
+        $this->eachReportingShortages($movementContexts, function (MovementExecutionContextData $context) use ($tx): void {
+            $this->consumeBlocks($tx, $context, function (InventoryStock $stock, int $quantity) use ($tx, $context): void {
+                $stock->blocked -= $quantity;
+                $stock->remaining += $quantity;
+                $stock->save();
+
+                $this->recordLotMovement($tx, $context, $stock, MovementType::Release, $quantity, $quantity * $stock->unit_cost);
+            });
+        });
+    }
+
+    /**
+     * Takes out of the stock what the transaction's reference has blocked, as an outgoing movement
+     * does from the lots' `remaining`: the first deduction of a lot carries its cost remainder.
+     */
+    protected function applyBlockedDeduction(InventoryTransaction $tx, MovementExecutionContextData $context): void
+    {
+        $this->consumeBlocks($tx, $context, function (InventoryStock $stock, int $quantity) use ($tx, $context): void {
+            $costRemainder = $stock->cost_remainder;
+            $stock->blocked -= $quantity;
+            $stock->cost_remainder = 0;
+            $stock->save();
+
+            $this->recordLotMovement($tx, $context, $stock, MovementType::Out, $quantity, ($quantity * $stock->unit_cost) + $costRemainder, isFromBlocked: true);
+        });
+    }
+
+    /**
+     * Walks the blocks the transaction's reference holds on the movement's item and location, in the
+     * order an outgoing movement takes the lots, handing each lot the quantity taken from its block.
+     *
+     * @param  Closure(InventoryStock, int): void  $take
+     *
+     * @throws InsufficientStockException If the reference has blocked less than the movement asks.
+     */
+    protected function consumeBlocks(InventoryTransaction $tx, MovementExecutionContextData $context, Closure $take): void
+    {
+        $blocks = $this->resolveBlocks($tx, $context);
+        $this->assertCovers($context, $context->quantityInBase, (string) $blocks->sum('quantity'), blocked: true);
+
+        $toTake = (int) $context->quantityInBase;
+        foreach ($blocks as $block) {
+            if ($toTake <= 0) {
+                break;
+            }
+
+            $quantity = min($toTake, $block->quantity);
+            if ($quantity <= 0) {
+                continue;
+            }
+
+            $block->quantity -= $quantity;
+            $block->quantity === 0 ? $block->delete() : $block->save();
+
+            $take($block->stock, $quantity);
+            $toTake -= $quantity;
+        }
+    }
+
+    /**
+     * Moves part of a lot from its `remaining` to its `blocked`, held by the transaction's reference.
+     */
+    protected function blockLot(InventoryTransaction $tx, MovementExecutionContextData $context, InventoryStock $stock, int $quantity): void
+    {
+        $stock->remaining -= $quantity;
+        $stock->blocked += $quantity;
+        $stock->save();
+
+        $block = InventoryStockBlock::query()
+            ->where('organization_id', $stock->organization_id)
+            ->where('stock_id', $stock->id)
+            ->where('reference_type', $tx->reference_type)
+            ->where('reference_id', $tx->reference_id)
+            ->lockForUpdate()
+            ->first() ?? new InventoryStockBlock([
+                'organization_id' => $stock->organization_id,
+                'stock_id'        => $stock->id,
+                'reference_type'  => $tx->reference_type,
+                'reference_id'    => $tx->reference_id,
+                'quantity'        => 0,
+            ]);
+        $block->quantity += $quantity;
+        $block->save();
+
+        $this->blockSelectionCache = [];
+
+        $this->recordLotMovement($tx, $context, $stock, MovementType::Block, $quantity, $quantity * $stock->unit_cost);
+    }
+
+    protected function recordLotMovement(
+        InventoryTransaction $tx,
+        MovementExecutionContextData $context,
+        InventoryStock $stock,
+        MovementType $type,
+        int $quantity,
+        int $totalCost,
+        bool $isFromBlocked = false,
+    ): InventoryMovement {
+        $movement = InventoryMovement::create([
+            'organization_id'         => currentOrganizationId(),
+            'movement_type'           => $type,
+            'transaction_id'          => $tx->id,
+            'item_id'                 => $stock->item_id,
+            'location_id'             => $stock->location_id,
+            'stock_id'                => $stock->id,
+            'quantity'                => $quantity,
+            'base_unit_code'          => $stock->base_unit_code,
+            'total_cost'              => $totalCost,
+            'currency_code'           => $stock->currency_code,
+            'expiration_date'         => $stock->expiration_date,
+            'metadata'                => $context->movement->metadata,
+            'stock_metadata_snapshot' => $stock->metadata,
+            'exchange_metadata'       => $stock->exchange_metadata,
+            'is_from_blocked'         => $isFromBlocked,
+        ]);
+        $movement->setRelation('stock', $stock);
+
+        return $movement;
+    }
+
+    /**
+     * @throws InsufficientStockException
+     */
+    protected function assertCovers(MovementExecutionContextData $context, string $requested, string $available, bool $blocked): void
+    {
+        if (bccomp($requested, $available, 10) <= 0) {
+            return;
+        }
+
+        $movement = $context->movement;
+        $baseUnit = $context->item->base_unit_code;
+        $arguments = [
+            $movement->itemId,
+            $movement->locationId,
+            Decimal::normalize($this->masterInterface->convertUnit($requested, $baseUnit, $movement->unitCode)),
+            Decimal::normalize($this->masterInterface->convertUnit($available, $baseUnit, $movement->unitCode)),
+            $movement->unitCode,
+        ];
+
+        throw $blocked ? InsufficientStockException::forBlockedMovement(...$arguments) : InsufficientStockException::forMovement(...$arguments);
+    }
+
+    /**
+     * The blocks of the transaction's reference on the movement's item and location, locked with
+     * their lots, in the movement's deduction order; a manual movement keeps only its lots.
+     *
+     * @return Collection<int, InventoryStockBlock>
+     */
+    protected function resolveBlocks(InventoryTransaction $tx, MovementExecutionContextData $context): Collection
+    {
+        $movement = $context->movement;
+        $strategy = $this->resolveDeductionStrategy($movement, $context->item);
+        $cacheKey = $tx->reference_type.'|'.$tx->reference_id.'|'.$this->buildStockSelectionCacheKey($movement, $strategy);
+
+        if (isset($this->blockSelectionCache[$cacheKey])) {
+            return $this->blockSelectionCache[$cacheKey]->filter(fn (InventoryStockBlock $block): bool => $block->exists)->values();
+        }
+
+        $query = InventoryStockBlock::query()
+            ->select('inventory_stock_blocks.*')
+            ->join('inventory_stocks', 'inventory_stocks.id', '=', 'inventory_stock_blocks.stock_id')
+            ->where('inventory_stock_blocks.organization_id', currentOrganizationId())
+            ->where('inventory_stock_blocks.reference_type', $tx->reference_type)
+            ->where('inventory_stock_blocks.reference_id', $tx->reference_id)
+            ->where('inventory_stocks.item_id', $movement->itemId)
+            ->where('inventory_stocks.location_id', $movement->locationId)
+            ->lockForUpdate();
+
+        $blocks = match ($strategy) {
+            DeductionStrategy::Fifo => $query->orderBy('inventory_stocks.created_at')->orderBy('inventory_stocks.id')->get(),
+            DeductionStrategy::Fefo => $query->orderByRaw('inventory_stocks.expiration_date ASC NULLS LAST')
+                ->orderBy('inventory_stocks.created_at')->orderBy('inventory_stocks.id')->get(),
+            DeductionStrategy::Manual => $query->whereIn('inventory_stocks.id', $movement->stockIds ?? [])->get()
+                ->sortBy(fn (InventoryStockBlock $block): int|false => array_search($block->stock_id, $movement->stockIds ?? [], true))
+                ->values(),
+        };
+
+        $stocks = InventoryStock::query()->whereIn('id', $blocks->pluck('stock_id'))->get()->keyBy('id');
+        $blocks->each(fn (InventoryStockBlock $block): InventoryStockBlock => $block->setRelation('stock', $this->shareStock($stocks->get($block->stock_id))));
+
+        return $this->blockSelectionCache[$cacheKey] = $blocks;
+    }
+
+    protected function shareStock(InventoryStock $stock): InventoryStock
+    {
+        return $this->lockedStocks[$stock->id] ??= $stock;
     }
 
     /**
@@ -669,8 +940,9 @@ class InventoryService implements InventoryInterface
             $item = $context->item;
             $targetQtyInBase = $context->quantityInBase;
             $currentStocks = $this->resolveStocksForAdjustment($movement);
+            $this->assertCountCoversBlocked($context, $currentStocks);
 
-            $currentQtyInBase = (string) $currentStocks->sum('remaining');
+            $currentQtyInBase = (string) $currentStocks->sum(fn (InventoryStock $stock): int => $stock->remaining + $stock->blocked);
             $delta = bcsub($targetQtyInBase, $currentQtyInBase, 10);
             $cmp = bccomp($delta, '0', 10);
 
@@ -895,6 +1167,7 @@ class InventoryService implements InventoryInterface
             'currency_code'     => $resolvedCurrencyCode,
             'quantity'          => $quantity,
             'remaining'         => $quantity,
+            'blocked'           => 0,
             'base_unit_code'    => $item->base_unit_code,
             'expiration_date'   => $movement->expirationDate,
             'metadata'          => $stockMetadata,
@@ -1052,15 +1325,66 @@ class InventoryService implements InventoryInterface
         $outMovement->setRelation('stock', $stock);
     }
 
+    /**
+     * The lots of the movement's item and location that hold goods, blocked or not.
+     *
+     * @return Collection<int, InventoryStock>
+     */
     protected function resolveStocksForAdjustment(MovementData $movement): Collection
     {
         return InventoryStock::query()
             ->where('item_id', $movement->itemId)
             ->where('organization_id', currentOrganizationId())
             ->where('location_id', $movement->locationId)
-            ->where('remaining', '>', 0)
+            ->where('on_hand', '>', 0)
             ->lockForUpdate()
-            ->get();
+            ->get()
+            ->map(fn (InventoryStock $stock): InventoryStock => $this->shareStock($stock));
+    }
+
+    /**
+     * An adjustment changes only what is not blocked: a count below the blocked goods is refused,
+     * naming the references holding them.
+     *
+     * @param  Collection<int, InventoryStock>  $stocks
+     *
+     * @throws AdjustmentBelowBlockedException
+     */
+    protected function assertCountCoversBlocked(MovementExecutionContextData $context, Collection $stocks): void
+    {
+        $blocked = (string) $stocks->sum('blocked');
+        if (bccomp($context->quantityInBase, $blocked, 10) >= 0) {
+            return;
+        }
+
+        $movement = $context->movement;
+        $baseUnit = $context->item->base_unit_code;
+        $inMovementUnit = fn (string $quantity): string => Decimal::normalize($this->masterInterface->convertUnit($quantity, $baseUnit, $movement->unitCode));
+
+        $blocks = InventoryStockBlock::query()
+            ->where('organization_id', currentOrganizationId())
+            ->whereIn('stock_id', $stocks->pluck('id'))
+            ->groupBy('reference_type', 'reference_id')
+            ->orderBy('reference_type')->orderBy('reference_id')
+            ->selectRaw('reference_type, reference_id, sum(quantity) as quantity')
+            ->toBase()
+            ->get()
+            ->map(fn (object $block): array => [
+                'reference_type' => (string) $block->reference_type,
+                'reference_id'   => (string) $block->reference_id,
+                'quantity'       => $inMovementUnit((string) $block->quantity),
+            ])
+            ->values()
+            ->all();
+
+        throw AdjustmentBelowBlockedException::forMovement(
+            $movement->itemId,
+            $movement->locationId,
+            $inMovementUnit($context->quantityInBase),
+            $inMovementUnit($blocked),
+            $movement->unitCode,
+            $blocks,
+        );
     }
 
     protected function resolveAdjustmentAverageCost(
@@ -1075,9 +1399,10 @@ class InventoryService implements InventoryInterface
         $currentValue = '0';
 
         foreach ($currencyStocks as $stock) {
-            $currentQuantity = bcadd($currentQuantity, (string) $stock->remaining, 0);
+            $onHand = (string) ($stock->remaining + $stock->blocked);
+            $currentQuantity = bcadd($currentQuantity, $onHand, 0);
             $stockValue = bcadd(
-                bcmul((string) $stock->remaining, (string) $stock->unit_cost, 0),
+                bcmul($onHand, (string) $stock->unit_cost, 0),
                 (string) $stock->cost_remainder,
                 0
             );
@@ -1120,7 +1445,7 @@ class InventoryService implements InventoryInterface
             ),
         };
 
-        return $this->stockSelectionCache[$cacheKey] = $stocks;
+        return $this->stockSelectionCache[$cacheKey] = $stocks->map(fn (InventoryStock $stock): InventoryStock => $this->shareStock($stock));
     }
 
     protected function resolveDeductionStrategy(MovementData $movement, InventoryItem $item): DeductionStrategy

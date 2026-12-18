@@ -26,6 +26,8 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property string $currency_code
  * @property int $quantity
  * @property int $remaining
+ * @property int $blocked
+ * @property-read int $on_hand
  * @property string $base_unit_code
  * @property CarbonImmutable|null $expiration_date
  * @property array|null $metadata
@@ -39,6 +41,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property-read Currency $currency
  * @property-read Collection<int, InventoryMovement> $movements
  * @property-read int|null $movements_count
+ * @property-read Collection<int, InventoryStockBlock> $blocks
  *
  * @method static Builder<static>|InventoryStock newModelQuery()
  * @method static Builder<static>|InventoryStock newQuery()
@@ -82,6 +85,7 @@ class InventoryStock extends Model
         'currency_code',
         'quantity',
         'remaining',
+        'blocked',
         'base_unit_code',
         'expiration_date',
         'metadata',
@@ -98,6 +102,8 @@ class InventoryStock extends Model
         'currency_code'     => 'string',
         'quantity'          => 'integer',
         'remaining'         => 'integer',
+        'blocked'           => 'integer',
+        'on_hand'           => 'integer',
         'base_unit_code'    => 'string',
         'expiration_date'   => 'immutable_date',
         'metadata'          => 'array',
@@ -141,5 +147,14 @@ class InventoryStock extends Model
     {
         return $this->hasMany(InventoryMovement::class, 'stock_id', 'id')
             ->where('organization_id', currentOrganizationId());
+    }
+
+    /**
+     * @return HasMany<InventoryStockBlock, $this>
+     */
+    public function blocks(): HasMany
+    {
+        return $this->hasMany(InventoryStockBlock::class, 'stock_id', 'id')
+            ->where('inventory_stock_blocks.organization_id', currentOrganizationId());
     }
 }

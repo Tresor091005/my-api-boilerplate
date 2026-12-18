@@ -26,6 +26,7 @@ class InventoryStockFilterRequest extends FormRequest
             'expiring_before'      => ['nullable', new YmdDate],
             'expiring_within_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'has_remaining'        => ['nullable', 'boolean'],
+            'has_on_hand'          => ['nullable', 'boolean'],
             // deduction: grouped by item and location, each group in the order an outgoing movement takes it
             'sort_by' => ['string', Rule::in(['id', 'deduction'])],
         ];

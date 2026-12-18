@@ -46,7 +46,8 @@ return [
         'stock_id'       => null,
         'transaction_id' => null,
     ],
-    'inventory_stocks' => ['item_id' => null, 'location_id' => null],
+    'inventory_stock_blocks' => ['stock_id' => null],
+    'inventory_stocks'       => ['item_id' => null, 'location_id' => null],
 
     'library_file_attachments' => ['attachable_id' => 250, 'file_id' => null],
     'library_files'            => ['folder_id' => null],

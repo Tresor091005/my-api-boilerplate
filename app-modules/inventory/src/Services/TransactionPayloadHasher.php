@@ -19,7 +19,7 @@ final class TransactionPayloadHasher
             'transaction_type' => $transaction->transactionType->value,
             'metadata'         => $transaction->metadata,
             'movements'        => $transaction->movements
-                ->map(fn (MovementData $movement): array => [
+                ->map(fn (MovementData $movement): array => ($movement->isFromBlocked ? ['is_from_blocked' => true] : []) + [
                     'item_id'         => $movement->itemId,
                     'location_id'     => $movement->locationId,
                     'to_location_id'  => $movement->toLocationId,

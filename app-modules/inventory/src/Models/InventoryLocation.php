@@ -93,11 +93,12 @@ class InventoryLocation extends Model
      */
     public function stockSummaries(): HasMany
     {
-        return $this->stocks()->where('inventory_stocks.remaining', '>', 0)
+        return $this->stocks()->where('inventory_stocks.on_hand', '>', 0)
             ->select([
                 'inventory_stocks.location_id',
                 'inventory_stocks.item_id',
                 DB::raw('SUM(inventory_stocks.remaining) as total_remaining'),
+                DB::raw('SUM(inventory_stocks.blocked) as total_blocked'),
                 DB::raw('COUNT(*) as active_lots_count'),
             ])
             ->groupBy('inventory_stocks.location_id', 'inventory_stocks.item_id')

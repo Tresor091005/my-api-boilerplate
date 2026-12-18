@@ -417,8 +417,8 @@ it('refuses a transaction with every movement short of stock, each named by its 
         $this->fail('The transaction was not refused.');
     } catch (InsufficientStockException $exception) {
         expect($exception->shortages())->toBe([
-            ['movement' => 1, 'item_id' => $this->item->id, 'location_id' => $other->id, 'requested' => '6', 'available' => '4', 'unit_code' => $this->unit->code],
-            ['movement' => 2, 'item_id' => $this->item->id, 'location_id' => $this->location->id, 'requested' => '8', 'available' => '5', 'unit_code' => $this->unit->code],
+            ['movement' => 1, 'item_id' => $this->item->id, 'location_id' => $other->id, 'requested' => '6', 'available' => '4', 'unit_code' => $this->unit->code, 'blocked' => false],
+            ['movement' => 2, 'item_id' => $this->item->id, 'location_id' => $this->location->id, 'requested' => '8', 'available' => '5', 'unit_code' => $this->unit->code, 'blocked' => false],
         ])->and($exception->context())->toBe(['shortages' => $exception->shortages()]);
     }
 

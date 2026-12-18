@@ -1,6 +1,6 @@
 # Movements
 
-Movements are grouped inside a transaction. The service supports incoming stock, outgoing stock, adjustments, and transfers.
+Movements are grouped inside a transaction. The service supports incoming stock, outgoing stock, adjustments, transfers, and blocking stock for a reference.
 
 ## Incoming stock
 
@@ -44,7 +44,9 @@ $inventory->recordTransaction([
 ]);
 ```
 
-The available strategies are `fifo` (default), `fefo`, and `manual`. Manual deduction requires `stock_ids`; the selected lots must provide the complete requested quantity. The movement stores its exact historical `total_cost` and captures the current lot metadata in `stock_metadata_snapshot`.
+The available strategies are `fifo` (default), `fefo`, and `manual`. Manual deduction requires `stock_ids`; the selected lots must provide the complete requested quantity. The movement stores its exact historical `total_cost` and captures the current lot metadata in `stock_metadata_snapshot`. An outgoing movement takes only a lot's `remaining`: goods blocked for a reference stay out of its reach.
+
+With `is_from_blocked: true`, the movement takes instead what the transaction's reference (`reference_type`, `reference_id`) has blocked on the item and location, in the same lot order, and lowers the lots' `blocked`. The cost follows the same rule: the first deduction of a lot carries its cost remainder. The movement records `is_from_blocked`.
 
 ## Adjustments
 
@@ -67,6 +69,8 @@ $inventory->recordTransaction([
 ```
 
 For a negative adjustment, `strategy` and `stock_ids` control which lots are consumed. Cost, currency, and `stock_metadata` do not participate. If manually selected lots do not provide the required reduction, the whole transaction fails without a partial deduction.
+
+The target is compared with the goods on hand (`on_hand`, blocked goods included), and the average cost of an increase is taken over them. An adjustment changes only what is not blocked: a target below the blocked quantity is refused with `AdjustmentBelowBlockedException`, whose context names the references holding the goods (`blocks`). They release them first.
 
 ## Transfers
 
@@ -91,3 +95,28 @@ $inventory->recordTransaction([
 Every generated transfer route creates an `OUT` and an `IN` with the same internally generated UUID `link_id`. The destination lot inherits the source lot's metadata, currency, expiration, and exact cost. Multiple routes can be represented in one transaction; each route receives its own `link_id`, making every generated transfer reversible.
 
 The caller does not provide `type`, costs, currency, expiration, `stock_metadata`, or `link_id` for a transfer.
+
+## Blocking stock
+
+A `block` transaction sets goods aside for its reference, such as a sale whose goods stay with us until delivery. Each movement takes lots as an outgoing movement would (`strategy`, `stock_ids`) and moves the quantity from their `remaining` to their `blocked`; the lot, its cost and its expiration stay the same. Blocked goods are recorded per lot and reference in `inventory_stock_blocks`, and only a transaction of that same reference touches them:
+
+- a `release` transaction gives the quantity back to the lots' `remaining`;
+- an `out` movement with `is_from_blocked: true` takes it out of the stock.
+
+```php
+$inventory->recordTransaction([
+    'idempotency_key' => 'sale-1001-block',
+    'reference_type' => 'sale_sale',
+    'reference_id' => $saleId,
+    'transaction_type' => 'block',
+    'movements' => [[
+        'item_id' => $itemId,
+        'location_id' => $locationId,
+        'quantity' => 3,
+        'unit_code' => 'PCS',
+    ]],
+]);
+```
+
+A release or a blocked deduction walks the reference's blocks in the movement's deduction order, or only the lots of `stock_ids` for a manual one; asking for more than the reference has blocked is a stock shortage marked `blocked`. The caller does not provide `type`, costs, currency, expiration, or `stock_metadata` for a block or a release. Their movements, of type `block` and `release`, record the lot and its cost at `unit_cost`.
+

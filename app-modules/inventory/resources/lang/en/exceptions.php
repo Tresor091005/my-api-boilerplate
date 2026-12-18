@@ -13,6 +13,8 @@ return [
     'base_unit_not_found'                 => 'System integrity error: base unit :base_unit_code for item :item_id could not be resolved.',
     'base_unit_ratio_integrity'           => 'System integrity error: base unit :base_unit_code for item :item_id must have a ratio of 1.',
     'insufficient_stock'                  => 'Insufficient stock for item :item_id at location :location_id. Requested: :requested :unit_code, Available: :available :unit_code.',
+    'insufficient_blocked_stock'          => 'Insufficient blocked stock for item :item_id at location :location_id. Requested: :requested :unit_code, Blocked by this reference: :available :unit_code.',
+    'adjustment_below_blocked'            => 'The counted quantity of item :item_id at location :location_id is below its blocked stock. Counted: :counted :unit_code, Blocked: :blocked :unit_code. Release the blocked stock first.',
     'transfer'                            => [
         'balance_mismatch'      => 'Transfer balance mismatch for item :item_id. Total IN: :in :base_unit, Total OUT: :out :base_unit.',
         'imbalance_destination' => 'Transfer imbalance detected for item :item: Destination location :location could not be fully filled from source stocks.',
@@ -25,7 +27,7 @@ return [
     'location_cannot_delete_with_active_stock' => 'The inventory location :location_id cannot be deleted while active stock remains.',
     'transaction_already_reversed'             => 'The inventory transaction has already been reversed.',
     'reversal_cannot_be_reversed'              => 'A reversal transaction cannot itself be reversed.',
-    'reversal_type_not_supported'              => 'Only IN, OUT, and unambiguous TRANSFER transactions can be reversed.',
+    'reversal_type_not_supported'              => 'Only IN, OUT, BLOCK, RELEASE and unambiguous TRANSFER transactions can be reversed.',
     'reversal_item_tracking_disabled'          => 'The inventory transaction cannot be reversed because item :item_id has stock tracking disabled.',
     'reversal_inconsistency'                   => 'The inventory transaction cannot be reversed because its persisted data is inconsistent.',
     'reversal_stock_already_used'              => 'The inventory transaction cannot be reversed because stock lot :stock_id from movement :movement_id has already been used. Required: :requested, remaining: :remaining.',

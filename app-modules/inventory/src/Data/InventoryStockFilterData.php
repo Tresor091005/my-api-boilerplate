@@ -19,6 +19,7 @@ final readonly class InventoryStockFilterData
         public ?array $locationId,
         public ?CarbonImmutable $expiringBefore,
         public ?bool $hasRemaining,
+        public ?bool $hasOnHand,
         public string $sortBy,
     ) {}
 
@@ -36,6 +37,7 @@ final readonly class InventoryStockFilterData
                     ? CarbonImmutable::today()->addDays((int) $data['expiring_within_days'])
                     : null),
             hasRemaining: isset($data['has_remaining']) ? filter_var($data['has_remaining'], FILTER_VALIDATE_BOOLEAN) : null,
+            hasOnHand: isset($data['has_on_hand']) ? filter_var($data['has_on_hand'], FILTER_VALIDATE_BOOLEAN) : null,
             sortBy: $data['sort_by'] ?? 'id',
         );
     }

@@ -15,12 +15,12 @@ use Lahatre\Master\Contracts\MasterInterface;
 final class InventoryValues
 {
     /**
-     * A stock cost in minor units: `total_cost` is what the remaining quantity is worth.
+     * A stock cost in minor units: `total_cost` is what the goods on hand, blocked or not, are worth.
      */
     public static function stockMinorCost(Model $stock, string $field): int
     {
         return match ($field) {
-            'total_cost' => ((int) $stock->getAttribute('remaining') * (int) $stock->getAttribute('unit_cost'))
+            'total_cost' => ((int) $stock->getAttribute('on_hand') * (int) $stock->getAttribute('unit_cost'))
                 + (int) $stock->getAttribute('cost_remainder'),
             default => (int) $stock->getAttribute($field),
         };

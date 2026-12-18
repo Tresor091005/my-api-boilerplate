@@ -32,6 +32,7 @@ it('renders module assertion exceptions as standardized json responses', functio
             'requested'   => '20',
             'available'   => '15',
             'unit_code'   => 'PCS',
+            'blocked'     => false,
         ]]);
 });
 

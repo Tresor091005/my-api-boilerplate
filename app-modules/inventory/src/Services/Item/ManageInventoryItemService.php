@@ -69,14 +69,14 @@ class ManageInventoryItemService
 
         $stockTrackingEnabled = (bool) ($validated['stock_tracking_enabled'] ?? $item->stock_tracking_enabled);
 
-        if ($item->stock_tracking_enabled && !$stockTrackingEnabled && $item->stocks()->where('remaining', '>', 0)->exists()) {
+        if ($item->stock_tracking_enabled && !$stockTrackingEnabled && $item->stocks()->where('on_hand', '>', 0)->exists()) {
             throw InventoryItemException::hasActiveStock($item->id);
         }
 
         $isExpirable = (bool) ($validated['is_expirable'] ?? $item->is_expirable);
 
         if ($item->is_expirable !== $isExpirable) {
-            $activeStocks = $item->stocks()->where('remaining', '>', 0);
+            $activeStocks = $item->stocks()->where('on_hand', '>', 0);
 
             $hasIncompatibleActiveStock = $isExpirable
                 ? $activeStocks->whereNull('expiration_date')->exists()
@@ -174,7 +174,7 @@ class ManageInventoryItemService
             $itemIdWithStock = InventoryStock::query()
                 ->where('organization_id', $organizationId)
                 ->whereIn('item_id', $itemIds)
-                ->where('remaining', '>', 0)
+                ->where('on_hand', '>', 0)
                 ->orderBy('item_id')
                 ->value('item_id');
 

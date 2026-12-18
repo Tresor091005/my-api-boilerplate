@@ -23,6 +23,7 @@ use Lahatre\Inventory\Models\InventoryStock;
 use Lahatre\Inventory\Models\InventoryTransaction;
 use Lahatre\Inventory\Services\InventoryService;
 use Lahatre\Inventory\Tests\Concerns\InteractsWithInventoryTestFixtures;
+use Lahatre\Master\Contracts\MasterInterface;
 use Lahatre\Master\Models\Currency;
 use Lahatre\Master\Models\Unit;
 use Lahatre\Master\Models\UnitGroup;
@@ -129,6 +130,28 @@ it('lists only the lots with stock left, or only the empty ones', function (): v
     $this->getJson("/v1/inventory/stocks?item_id[]={$item->id}&has_remaining=1")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $open->id);
     $this->getJson("/v1/inventory/stocks?item_id[]={$item->id}&has_remaining=0")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $empty->id);
     $this->getJson("/v1/inventory/stocks?item_id[]={$item->id}&sort_by=deduction")->assertOk()->assertJsonCount(1, 'data');
+});
+
+it('shows the blocked goods of a lot, counted in its goods on hand and its value', function (): void {
+    $item = InventoryItem::factory()->create(['base_unit_code' => $this->unit->code]);
+    $location = InventoryLocation::factory()->create();
+    $blocked = InventoryStock::factory()->for($item, 'item')->for($location, 'location')->create(['base_unit_code' => $this->unit->code, 'currency_code' => $this->currency->code, 'quantity' => 5, 'remaining' => 0, 'blocked' => 3, 'unit_cost' => 100, 'cost_remainder' => 1]);
+    $empty = InventoryStock::factory()->for($item, 'item')->for($location, 'location')->create(['base_unit_code' => $this->unit->code, 'currency_code' => $this->currency->code, 'quantity' => 5, 'remaining' => 0]);
+    $amount = fn (int $minor): string => app(MasterInterface::class)->fromMinor((string) $minor, $this->currency->code);
+
+    $this->getJson("/v1/inventory/stocks?item_id[]={$item->id}&has_on_hand=1")->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $blocked->id)
+        ->assertJsonPath('data.0.remaining', 0)
+        ->assertJsonPath('data.0.blocked', 3)
+        ->assertJsonPath('data.0.on_hand', 3)
+        ->assertJsonPath('data.0.total_cost', $amount(301));
+    $this->getJson("/v1/inventory/stocks?item_id[]={$item->id}&has_on_hand=0")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $empty->id);
+    $this->getJson("/v1/inventory/stocks?item_id[]={$item->id}&has_remaining=1")->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson("/v1/inventory/stocks/summary?item_id[]={$item->id}")->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.remaining', 0)
+        ->assertJsonPath('data.0.blocked', 3)
+        ->assertJsonPath('data.0.on_hand', 3)
+        ->assertJsonPath('data.0.total_value', $amount(301));
 });
 
 it('returns stock summary and expiring lots with pagination metadata', function (): void {

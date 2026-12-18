@@ -9,6 +9,7 @@ return [
     'out_transaction_only_out_movements'                => "An 'OUT' transaction can only contain 'out' movements.",
     'transfer_same_location'                            => 'A transfer source and destination must be different.',
     'transfer_field_prohibited'                         => 'The :field field is not accepted on a transfer movement.',
+    'block_field_prohibited'                            => 'The :field field is not accepted on a block or release movement.',
     'item_invalid_or_inactive'                          => 'The selected item is invalid or inactive.',
     'location_invalid_or_inactive'                      => 'The selected location is invalid or inactive.',
     'unit_code_invalid'                                 => 'The selected unit code is invalid.',

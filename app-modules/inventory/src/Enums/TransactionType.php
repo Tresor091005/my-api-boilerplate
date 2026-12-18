@@ -10,4 +10,6 @@ enum TransactionType: string
     case Out = 'out';
     case Adjustment = 'adjustment';
     case Transfer = 'transfer';
+    case Block = 'block';
+    case Release = 'release';
 }
