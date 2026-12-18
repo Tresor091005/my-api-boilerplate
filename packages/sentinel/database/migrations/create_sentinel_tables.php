@@ -51,6 +51,7 @@ return new class extends Migration
             $table->foreign('role_id')->references('id')->on(Settings::table('roles'))->cascadeOnDelete();
             $table->foreign('permission_id')->references('id')->on(Settings::table('permissions'))->cascadeOnDelete();
             $table->primary(['role_id', 'permission_id']);
+            $table->index('permission_id', "{$table->getTable()}_permission_id_index");
         });
 
         foreach ([['model_has_roles', 'role_id', 'roles'], ['model_has_permissions', 'permission_id', 'permissions']] as [$name, $pivotKey, $related]) {
@@ -68,6 +69,7 @@ return new class extends Migration
                 $table->foreign($pivotKey)->references('id')->on(Settings::table($related))->cascadeOnDelete();
                 $table->unique($teams ? [$teamKey, $pivotKey, 'model_type', 'model_id'] : [$pivotKey, 'model_type', 'model_id'], "{$table->getTable()}_unique");
                 $table->index($teams ? ['model_type', 'model_id', $teamKey] : ['model_type', 'model_id'], "{$table->getTable()}_subject_index");
+                $table->index($pivotKey, "{$table->getTable()}_{$pivotKey}_index");
             });
         }
     }
@@ -109,22 +111,26 @@ return new class extends Migration
 
     /**
      * A unique index. A nullable column given as [column, empty value] is compared through COALESCE, so that
-     * two rows with null collide (global roles); soft-deleted rows are kept out the same way, so a deleted
-     * name can be taken again. Expression indexes work the same on PostgreSQL, MySQL 8 and SQLite.
+     * two rows with null collide (global roles). Soft-deleted rows are left out so a deleted name can be taken
+     * again: a partial index on PostgreSQL and SQLite, and on MySQL, which has none, deleted_at compared
+     * through COALESCE too.
      *
      * @param  'roles'|'permissions'  $table
      * @param  list<string|array{0: string, 1: int|string}>  $columns
      */
     private function uniqueIndex(string $table, array $columns, string $suffix = 'scope_name_unique'): void
     {
-        $deletedAt = Settings::deletedAtColumn($table);
-
-        if ($deletedAt !== null) {
-            $columns[] = [$deletedAt, '1970-01-01 00:00:00'];
-        }
-
         $connection = Schema::getConnection();
         $grammar = $connection->getQueryGrammar();
+        $deletedAt = Settings::deletedAtColumn($table);
+        $where = '';
+
+        if ($deletedAt !== null && $connection->getDriverName() === 'mysql') {
+            $columns[] = [$deletedAt, '1970-01-01 00:00:00'];
+        } elseif ($deletedAt !== null) {
+            $where = ' where '.$grammar->wrap($deletedAt).' is null';
+        }
+
         $name = Settings::table($table);
 
         $parts = array_map(fn (string|array $column): string => is_string($column)
@@ -132,10 +138,11 @@ return new class extends Migration
             : sprintf('(coalesce(%s, %s))', $grammar->wrap($column[0]), is_int($column[1]) ? (string) $column[1] : $connection->escape($column[1])), $columns);
 
         $connection->statement(sprintf(
-            'create unique index %s on %s (%s)',
+            'create unique index %s on %s (%s)%s',
             $grammar->wrap($connection->getTablePrefix().$name.'_'.$suffix),
             $grammar->wrapTable($name),
             implode(', ', $parts),
+            $where,
         ));
     }
 };

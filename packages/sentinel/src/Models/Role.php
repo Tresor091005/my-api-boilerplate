@@ -16,6 +16,7 @@ use Lahatre\Sentinel\PermissionMemo;
 use Lahatre\Sentinel\PermissionQuery;
 use Lahatre\Sentinel\Settings;
 use Lahatre\Sentinel\Traits\DefersWritesUntilSaved;
+use Lahatre\Sentinel\Traits\HasDefaultScope;
 use Lahatre\Sentinel\Traits\UsesConfiguredKey;
 use Lahatre\Sentinel\ValueResolver;
 
@@ -31,6 +32,7 @@ use Lahatre\Sentinel\ValueResolver;
 class Role extends Model
 {
     use DefersWritesUntilSaved;
+    use HasDefaultScope;
     use UsesConfiguredKey;
 
     protected $guarded = [];
@@ -136,10 +138,6 @@ class Role extends Model
 
             if (!$role->exists) {
                 $role->checkTeamKeyGiven();
-
-                if ($role->getAttribute('scope') === null) {
-                    $role->setAttribute('scope', Settings::defaultScope());
-                }
             }
 
             if (Settings::teamsEnabled() && $role->isDirty(['name', 'scope', Settings::teamKey()])) {

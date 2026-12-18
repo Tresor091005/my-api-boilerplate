@@ -3,9 +3,11 @@
 declare(strict_types=1);
 
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Str;
 use Lahatre\Sentinel\Exceptions\SentinelException;
 use Lahatre\Sentinel\Facades\Sentinel;
 use Lahatre\Sentinel\Models\Role;
+use Lahatre\Sentinel\Tests\Support\HasUuidsRole;
 use Lahatre\Sentinel\Tests\Support\UlidUser;
 use Lahatre\Sentinel\Tests\Support\UuidUser;
 
@@ -48,4 +50,15 @@ it('reads a string as an id only when it has the shape of a uuid or ulid key', f
     expect($user->roleNames())->toBe([config('sentinel.key_type') === 'int' ? $namedLikeAKey->name : 'seller'])
         ->and($user->hasRole($seller->id))->toBe(config('sentinel.key_type') !== 'int')
         ->and($user->hasRole('seller'))->toBe(config('sentinel.key_type') !== 'int');
+});
+
+it('lets an application role use HasUuids', function (): void {
+    $this->migrateSentinel(['key_type' => 'uuid', 'models.role' => HasUuidsRole::class]);
+    $this->permissions(['sale.approve']);
+
+    $role = $this->role('seller', ['sale.approve']);
+
+    expect($role)->toBeInstanceOf(HasUuidsRole::class)
+        ->and(Str::isUuid($role->id))->toBeTrue()
+        ->and($role->hasPermission('sale.approve'))->toBeTrue();
 });

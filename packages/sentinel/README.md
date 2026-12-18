@@ -100,7 +100,7 @@ could be an id or a name, and the package generates those ids anyway.
 | `scope` | string | |
 | timestamps | | |
 
-Unique: `(scope, name)`, plus `deleted_at` when soft deletes are on (see
+Unique: `(scope, name)`, leaving soft-deleted rows out when soft deletes are on (see
 [Soft-deleted roles and permissions](#soft-deleted-roles-and-permissions)).
 
 ### `roles`
@@ -430,9 +430,11 @@ row as gone: it grants nothing, it is left out of checks, names, query scopes
 and the catalog, and giving it, by name, id or model, fails like an unknown
 value. Its assignment rows stay, so restoring it brings everything back.
 
-The unique indexes compare `COALESCE(deleted_at, '1970-01-01 00:00:00')` too,
-so a deleted name can be taken again, and so does the check between global and
-team role names. Use the soft-deleting model from the first migration: the
+The unique indexes leave soft-deleted rows out, so a deleted name can be taken
+again: they are partial (`WHERE deleted_at IS NULL`) on PostgreSQL and SQLite,
+and compare `COALESCE(deleted_at, '1970-01-01 00:00:00')` on MySQL, which has
+no partial index. The check between global and team role names ignores
+deleted roles too. Use the soft-deleting model from the first migration: the
 column and the indexes are created then.
 
 ## Query scopes

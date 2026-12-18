@@ -9,33 +9,43 @@ use Illuminate\Support\Str;
 use Lahatre\Sentinel\Settings;
 
 /**
- * Key type of the package models, from sentinel.key_type. uuid and ulid keys are generated on create.
+ * Key type of the package models, from sentinel.key_type. uuid and ulid keys are generated on insert the
+ * way HasUuids does it, so also when model events are off. The methods stay untyped like Model's, so that
+ * a subclass may use HasUuids or HasUlids.
  *
  * @mixin Model
  */
 trait UsesConfiguredKey
 {
-    public static function bootUsesConfiguredKey(): void
+    public function initializeUsesConfiguredKey(): void
     {
-        static::creating(function (Model $model): void {
-            if ($model->getKey() !== null) {
-                return;
-            }
-
-            match (Settings::keyType()) {
-                'int'  => null,
-                'uuid' => $model->setAttribute($model->getKeyName(), (string) Str::uuid7()),
-                'ulid' => $model->setAttribute($model->getKeyName(), Str::lower((string) Str::ulid())),
-            };
-        });
+        $this->usesUniqueIds = Settings::keyType() !== 'int';
     }
 
-    public function getKeyType(): string
+    /** @return list<string> */
+    public function uniqueIds()
+    {
+        return [$this->getKeyName()];
+    }
+
+    /** @return string|null */
+    public function newUniqueId()
+    {
+        return match (Settings::keyType()) {
+            'int'  => null,
+            'uuid' => (string) Str::uuid7(),
+            'ulid' => Str::lower((string) Str::ulid()),
+        };
+    }
+
+    /** @return string */
+    public function getKeyType()
     {
         return Settings::keyType() === 'int' ? 'int' : 'string';
     }
 
-    public function getIncrementing(): bool
+    /** @return bool */
+    public function getIncrementing()
     {
         return Settings::keyType() === 'int';
     }

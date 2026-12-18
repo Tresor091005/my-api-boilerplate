@@ -7,6 +7,7 @@ use Lahatre\Sentinel\Exceptions\SentinelException;
 use Lahatre\Sentinel\Exceptions\UnknownPermission;
 use Lahatre\Sentinel\Facades\Sentinel;
 use Lahatre\Sentinel\Models\Permission;
+use Lahatre\Sentinel\Models\Role;
 use Lahatre\Sentinel\Tests\Support\Ability;
 use Lahatre\Sentinel\Tests\Support\SoftDeletingUser;
 use Lahatre\Sentinel\Tests\Support\User;
@@ -198,4 +199,16 @@ it('accepts lowercase dotted permission names and checks renames', function (): 
 
     expect(Permission::count())->toBe(6)
         ->and(fn () => $permission->update(['name' => 'Sale']))->toThrow(SentinelException::class);
+});
+
+it('gives new roles and permissions the default scope even with model events off', function (): void {
+    config()->set('sentinel.default_scope', 'staff');
+
+    [$permission, $role] = Permission::withoutEvents(fn (): array => [
+        Permission::create(['name' => 'stock.count']),
+        Role::create(['name' => 'counter']),
+    ]);
+
+    expect($permission->fresh()->scope)->toBe('staff')
+        ->and($role->fresh()->scope)->toBe('staff');
 });

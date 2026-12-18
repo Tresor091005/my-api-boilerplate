@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Lahatre\Sentinel\Tests;
 
 use Closure;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +25,16 @@ use Orchestra\Testbench\TestCase as BaseTestCase;
  */
 abstract class TestCase extends BaseTestCase
 {
+    /** The application suite sets these static switches globally; the package tests start from Laravel's defaults. */
+    protected function setUp(): void
+    {
+        Relation::requireMorphMap(false);
+        Relation::morphMap([], false);
+        Model::preventLazyLoading(false);
+
+        parent::setUp();
+    }
+
     protected function getPackageProviders($app): array
     {
         return [SentinelServiceProvider::class];

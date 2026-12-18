@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Lahatre\Sentinel\Exceptions\SentinelException;
 use Lahatre\Sentinel\PermissionMemo;
 use Lahatre\Sentinel\Settings;
+use Lahatre\Sentinel\Traits\HasDefaultScope;
 use Lahatre\Sentinel\Traits\UsesConfiguredKey;
 
 /**
@@ -18,6 +19,7 @@ use Lahatre\Sentinel\Traits\UsesConfiguredKey;
  */
 class Permission extends Model
 {
+    use HasDefaultScope;
     use UsesConfiguredKey;
 
     protected $guarded = [];
@@ -45,10 +47,6 @@ class Permission extends Model
         static::saving(function (Permission $permission): void {
             if ($permission->isDirty('name')) {
                 $permission->checkNameFormat();
-            }
-
-            if (!$permission->exists && $permission->getAttribute('scope') === null) {
-                $permission->setAttribute('scope', Settings::defaultScope());
             }
         });
 
