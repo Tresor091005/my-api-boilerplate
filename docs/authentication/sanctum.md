@@ -122,9 +122,8 @@ sessions, log out, or select another active context.
 The IAM `User` extends the shared `Authenticatable` base class. It:
 
 1. Includes Sanctum's `HasApiTokens`.
-2. Includes Spatie's `HasRoles`.
-3. Defines `protected string $guard_name = 'sanctum';`, forcing
-   `spatie/laravel-permission` to use the same guard as Sanctum.
+2. Holds no roles itself: permissions come from the role of the selected member
+   role, see [roles and permissions](../iam/permissions.md).
 
 ## 7. Environment configuration
 

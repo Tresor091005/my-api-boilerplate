@@ -15,32 +15,30 @@ use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Organization\Models\Organization;
 use Lahatre\ResponseSelection\Testing\RendersApiResources;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class, RendersApiResources::class);
 
 beforeEach(function (): void {
     authContext()->clear();
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     app('auth')->forgetGuards();
     $this->withoutMiddleware(ThrottleRequests::class);
     Queue::fake();
 });
 
 afterEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 });
 
 function defaultRoleAssignment(User $user, bool $builtin = false): MemberRole
 {
     $organization = Organization::factory()->create(['owner_id' => $user->id]);
     $member = OrganizationMember::factory()->create(['organization_id' => $organization->id, 'user_id' => $user->id]);
-    $role = Role::factory()->create(['team_id' => $builtin ? null : $organization->id, 'is_builtin' => $builtin]);
+    $role = Role::factory()->create(['team_id' => $builtin ? null : $organization->id]);
     $assignment = MemberRole::factory()->create([
         'organization_id' => $organization->id, 'member_id' => $member->id, 'role_id' => $role->id,
     ]);
-    setPermissionsTeamId($organization->id);
-    $assignment->syncRoles($role);
-    setPermissionsTeamId(null);
 
     return $assignment;
 }
@@ -108,7 +106,6 @@ it('rejects unavailable defaults without changing the profile or existing prefer
         'deleted_member'       => $candidate->organizationMember->delete(),
         'deleted_role'         => $candidate->role->delete(),
         'deleted_organization' => Organization::query()->findOrFail($candidate->organization_id)->delete(),
-        'wrong_guard'          => $candidate->role->update(['guard_name' => 'web']),
         'foreign_role'         => $candidate->role->update(['team_id' => Organization::factory()->create()->id]),
         'incoherent_member'    => $candidate->update(['organization_id' => Organization::factory()->create()->id]),
         default                => null,
@@ -125,7 +122,7 @@ it('rejects unavailable defaults without changing the profile or existing prefer
     $this->postJson('/v1/auth/switch-member-role', ['member_role_id' => $id])->assertNotFound();
 })->with([
     'missing', 'foreign_user', 'inactive_assignment', 'inactive_member', 'inactive_role',
-    'deleted_assignment', 'deleted_member', 'deleted_role', 'deleted_organization', 'wrong_guard', 'foreign_role', 'incoherent_member',
+    'deleted_assignment', 'deleted_member', 'deleted_role', 'deleted_organization', 'foreign_role', 'incoherent_member',
 ]);
 
 it('does not flag an unavailable preference as default and retains it for possible reactivation', function (string $level): void {

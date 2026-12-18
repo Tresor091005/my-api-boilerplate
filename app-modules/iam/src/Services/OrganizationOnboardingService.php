@@ -130,9 +130,7 @@ final readonly class OrganizationOnboardingService
         }
         $systemRoles = Role::query()
             ->whereNull('team_id')
-            ->where('guard_name', config('auth.defaults.guard'))
             ->whereIn('name', array_map(static fn (SysRole $role): string => $role->value, SysRole::cases()))
-            ->where('is_builtin', true)
             ->get();
 
         if ($systemRoles->count() !== count(SysRole::cases())) {
@@ -144,20 +142,12 @@ final readonly class OrganizationOnboardingService
             'organization_id' => $organization->id,
             'user_id'         => $user->id,
         ]);
-        $previousTeamId = getPermissionsTeamId();
-        setPermissionsTeamId($organization->id);
-
-        try {
-            foreach ($systemRoles as $role) {
-                $memberRole = MemberRole::query()->create([
-                    'organization_id' => $organization->id,
-                    'member_id'       => $member->id,
-                    'role_id'         => $role->id,
-                ]);
-                $memberRole->syncRoles($role);
-            }
-        } finally {
-            setPermissionsTeamId($previousTeamId);
+        foreach ($systemRoles as $role) {
+            MemberRole::query()->create([
+                'organization_id' => $organization->id,
+                'member_id'       => $member->id,
+                'role_id'         => $role->id,
+            ]);
         }
 
         $this->trials->start($organization->id);

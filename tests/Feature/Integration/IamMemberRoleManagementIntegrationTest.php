@@ -11,16 +11,17 @@ use Lahatre\Iam\Models\Permission;
 use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     $this->withoutMiddleware(ThrottleRequests::class);
 });
 
 afterEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 });
 
 /** @return array{organization: Organization, member: OrganizationMember} */
@@ -33,9 +34,9 @@ function authenticatedMemberRoleManagementContext(bool $canUpdate = true): array
     $actorAssignment = MemberRole::factory()->create([
         'organization_id' => $organization->id, 'member_id' => $actorMember->id, 'role_id' => $actorRole->id,
     ]);
-    setPermissionsTeamId($organization->id);
+    Sentinel::setTeam($organization->id);
     if ($canUpdate) {
-        $actorAssignment->givePermissionTo(Permission::factory()->create(['name' => 'iam_organization_member.update']));
+        $actorAssignment->role()->firstOrFail()->givePermission(Permission::factory()->create(['name' => 'iam_organization_member.update']));
     }
     $token = $actor->createToken('member-role-management');
     $token->accessToken->update(['metadata' => [
@@ -60,13 +61,6 @@ function existingManagedMemberRole(OrganizationMember $member, ?Role $role = nul
     $assignment = MemberRole::factory()->create([
         'organization_id' => $member->organization_id, 'member_id' => $member->id, 'role_id' => $role->id,
     ]);
-    $previousTeamId = getPermissionsTeamId();
-    setPermissionsTeamId($member->organization_id);
-    try {
-        $assignment->syncRoles($role);
-    } finally {
-        setPermissionsTeamId($previousTeamId);
-    }
 
     return $assignment;
 }
@@ -87,18 +81,15 @@ it('creates a batch with required roles and synchronizes effective team permissi
     $context = authenticatedMemberRoleManagementContext();
     $roles = Role::factory()->count(2)->create(['team_id' => $context['organization']->id]);
     $permission = Permission::factory()->create(['name' => 'catalog_product.list']);
-    $roles->first()->givePermissionTo($permission);
+    $roles->first()->givePermission($permission);
     $response = $this->postJson(memberRoleManagementUrl($context['member']).'?response=resource&include=role', [
         'role_ids' => $roles->modelKeys(),
     ])->assertCreated()->assertJsonCount(2, 'data')->assertJsonMissingPath('data.0.role.permissions')
         ->assertJsonMissingPath('data.0.organization_id');
     expect(collect($response->json('data'))->pluck('role.id')->all())->toEqualCanonicalizing($roles->modelKeys());
     $assignments = MemberRole::query()->where('member_id', $context['member']->id)->get();
-    foreach ($assignments as $assignment) {
-        expect($assignment->roles()->pluck('iam_roles.id')->all())->toBe([$assignment->role_id]);
-    }
     $withPermission = $assignments->firstWhere('role_id', $roles->first()->id);
-    expect($withPermission->hasPermissionTo($permission))->toBeTrue();
+    expect($withPermission->role()->firstOrFail()->hasPermission($permission->name))->toBeTrue();
     $user = User::query()->findOrFail($context['member']->user_id);
     $token = $user->createToken('new-role');
     $token->accessToken->update(['metadata' => [
@@ -124,12 +115,10 @@ it('rejects unavailable role batches without adding any attribution', function (
     $context = authenticatedMemberRoleManagementContext();
     $valid = Role::factory()->create(['team_id' => $context['organization']->id]);
     $invalid = match ($kind) {
-        'builtin'              => Role::factory()->create(['team_id' => null, 'is_builtin' => true, 'name' => SysRole::Administrator->value]),
-        'builtin organization' => Role::factory()->create(['team_id' => $context['organization']->id, 'is_builtin' => true]),
-        'foreign'              => Role::factory()->create(['team_id' => Organization::factory()->create()->id]),
-        'wrong guard'          => Role::factory()->create(['team_id' => $context['organization']->id, 'guard_name' => 'web']),
-        'deleted'              => Role::factory()->create(['team_id' => $context['organization']->id]),
-        default                => throw new InvalidArgumentException('Unsupported unavailable role kind.'),
+        'builtin' => Role::factory()->create(['team_id' => null, 'name' => SysRole::Administrator->value]),
+        'foreign' => Role::factory()->create(['team_id' => Organization::factory()->create()->id]),
+        'deleted' => Role::factory()->create(['team_id' => $context['organization']->id]),
+        default   => throw new InvalidArgumentException('Unsupported unavailable role kind.'),
     };
     if ($kind === 'deleted') {
         $invalid->delete();
@@ -137,7 +126,7 @@ it('rejects unavailable role batches without adding any attribution', function (
     $this->postJson(memberRoleManagementUrl($context['member']), ['role_ids' => [$valid->id, $invalid->id]])
         ->assertUnprocessable()->assertJsonValidationErrors('role_ids.1');
     expect($context['member']->memberRoles()->count())->toBe(0);
-})->with(['builtin', 'builtin organization', 'foreign', 'wrong guard', 'deleted']);
+})->with(['builtin', 'foreign', 'deleted']);
 
 it('rejects active duplicates atomically and issues a new attribution after soft deletion', function (): void {
     $context = authenticatedMemberRoleManagementContext();
@@ -159,7 +148,6 @@ it('removes multiple attributions down to zero without deleting the member or th
     $second = existingManagedMemberRole($context['member']);
     $this->deleteJson(memberRoleManagementUrl($context['member']), ['member_role_ids' => [$first->id, $second->id]])->assertNoContent();
     expect($first->fresh()->trashed())->toBeTrue()->and($second->fresh()->trashed())->toBeTrue()
-        ->and($first->fresh()->roles()->exists())->toBeFalse()->and($second->fresh()->roles()->exists())->toBeFalse()
         ->and($context['member']->fresh()->trashed())->toBeFalse()->and($context['member']->memberRoles()->count())->toBe(0)
         ->and(User::query()->whereKey($context['member']->user_id)->exists())->toBeTrue();
 });
@@ -172,8 +160,6 @@ it('rejects a whole removal batch containing another member attribution', functi
     $this->deleteJson(memberRoleManagementUrl($context['member']), ['member_role_ids' => [$own->id, $other->id]])
         ->assertUnprocessable()->assertJsonValidationErrors('member_role_ids.1');
     expect($own->fresh()->trashed())->toBeFalse()->and($other->fresh()->trashed())->toBeFalse();
-    expect($own->fresh()->roles()->pluck('iam_roles.id')->all())->toBe([$own->role_id])
-        ->and($other->fresh()->roles()->pluck('iam_roles.id')->all())->toBe([$other->role_id]);
 });
 
 it('protects the owner Administrator attribution and rolls back the whole removal batch', function (): void {
@@ -181,23 +167,20 @@ it('protects the owner Administrator attribution and rolls back the whole remova
     $owner = OrganizationMember::factory()->create([
         'organization_id' => $context['organization']->id, 'user_id' => $context['organization']->owner_id,
     ]);
-    $admin = Role::factory()->create(['team_id' => null, 'is_builtin' => true, 'name' => SysRole::Administrator->value]);
+    $admin = Role::factory()->create(['team_id' => null, 'name' => SysRole::Administrator->value]);
     $adminAssignment = existingManagedMemberRole($owner, $admin);
     $custom = existingManagedMemberRole($owner);
     $this->deleteJson(memberRoleManagementUrl($owner), ['member_role_ids' => [$custom->id, $adminAssignment->id]])
         ->assertUnprocessable()->assertJsonPath('message', __('iam::exceptions.member_role.owner_administrator_protected'));
     expect($custom->fresh()->trashed())->toBeFalse()->and($adminAssignment->fresh()->trashed())->toBeFalse();
-    expect($custom->fresh()->roles()->pluck('iam_roles.id')->all())->toBe([$custom->role_id])
-        ->and($adminAssignment->fresh()->roles()->pluck('iam_roles.id')->all())->toBe([$admin->id]);
     $this->deleteJson(memberRoleManagementUrl($owner), ['member_role_ids' => [$custom->id]])->assertNoContent();
     expect($adminAssignment->fresh()->trashed())->toBeFalse();
-    expect($custom->fresh()->roles()->exists())->toBeFalse()
-        ->and($adminAssignment->fresh()->roles()->pluck('iam_roles.id')->all())->toBe([$admin->id]);
+    expect($custom->fresh()->trashed())->toBeTrue();
 });
 
 it('can withdraw a legacy Administrator attribution from a member who is not the owner', function (): void {
     $context = authenticatedMemberRoleManagementContext();
-    $admin = Role::factory()->create(['team_id' => null, 'is_builtin' => true, 'name' => SysRole::Administrator->value]);
+    $admin = Role::factory()->create(['team_id' => null, 'name' => SysRole::Administrator->value]);
     $assignment = existingManagedMemberRole($context['member'], $admin);
     $this->deleteJson(memberRoleManagementUrl($context['member']), ['member_role_ids' => [$assignment->id]])->assertNoContent();
 });

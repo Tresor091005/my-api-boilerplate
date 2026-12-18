@@ -29,7 +29,7 @@ class IamServiceProvider extends ServiceProvider
     {
         $this->app->scoped(AuthContext::class);
 
-        $this->mergeConfigFrom(__DIR__.'/../../config/permission.php', 'permission');
+        $this->app['config']->set('sentinel', array_replace((array) config('sentinel', []), require __DIR__.'/../../config/sentinel.php'));
         $this->mergeConfigFrom(__DIR__.'/../../config/system-permissions.php', 'iam.system_permissions');
     }
 
@@ -78,8 +78,6 @@ class IamServiceProvider extends ServiceProvider
         /*
         TODO use Illuminate\Auth\Access\Response::allow, deny and denyAsNotFound
         Gate::authorize('update', [$post, $request->category]); when multiple element
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
-        after direct actions on permissions or roles table with using given methods
         */
     }
 

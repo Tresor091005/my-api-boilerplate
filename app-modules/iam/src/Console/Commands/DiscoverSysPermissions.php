@@ -10,7 +10,6 @@ use Lahatre\Iam\Models\Permission;
 use Lahatre\Iam\Models\Role;
 use Lahatre\Shared\Registries\MorphMapRegistry;
 use Lahatre\Shared\Support\ModelFinder;
-use Spatie\Permission\PermissionRegistrar;
 
 class DiscoverSysPermissions extends Command
 {
@@ -22,10 +21,6 @@ class DiscoverSysPermissions extends Command
     {
         $this->info(__('iam::console.discovery.starting'));
 
-        // Reset the permission cache
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        $guardName = config('auth.defaults.guard');
         $baseActions = ['list', 'retrieve', 'create', 'update', 'delete'];
         $additionalActions = config('iam.system_permissions.additional_actions', []);
         $skippedModels = config('iam.system_permissions.skip_models', []);
@@ -57,10 +52,7 @@ class DiscoverSysPermissions extends Command
 
             foreach ($actions as $action) {
                 $permissionName = "{$modelName}.{$action}";
-                Permission::firstOrCreate([
-                    'name'       => $permissionName,
-                    'guard_name' => $guardName,
-                ]);
+                Permission::firstOrCreate(['name' => $permissionName]);
                 $this->line(__('iam::console.discovery.created_permission', ['name' => $permissionName]));
             }
         }
@@ -77,21 +69,13 @@ class DiscoverSysPermissions extends Command
         // Create Administrator role and assign all permissions
         $adminRole = Role::updateOrCreate(
             [
-                'team_id'    => null,
-                'name'       => SysRole::Administrator->value,
-                'guard_name' => $guardName,
+                'team_id' => null,
+                'name'    => SysRole::Administrator->value,
             ],
-            [
-                'is_builtin'  => true,
-                'description' => null,
-            ]
+            ['description' => null]
         );
-        $allPermissions = Permission::where('guard_name', $guardName)->get();
-        $adminRole->syncPermissions($allPermissions);
+        $adminRole->syncPermissions(Permission::query()->get());
         $this->line(__('iam::console.discovery.synced_administrator'));
-
-        // Reset the permission cache again
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         $this->info(__('iam::console.discovery.success'));
 

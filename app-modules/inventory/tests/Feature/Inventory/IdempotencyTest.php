@@ -22,6 +22,7 @@ use Lahatre\Master\Models\Currency;
 use Lahatre\Master\Models\Unit;
 use Lahatre\Master\Models\UnitGroup;
 use Lahatre\Organization\Models\ExchangeRate;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class, InteractsWithInventoryTestFixtures::class);
 
@@ -88,7 +89,7 @@ it('keeps the original conversion snapshot when a converted transaction is repla
         'rate'                 => '2',
         'effective_at'         => now()->subMinute(),
     ]);
-    setPermissionsTeamId($this->organizationId);
+    Sentinel::setTeam($this->organizationId);
 
     $payload = idempotentTransactionPayload(
         $this->item,

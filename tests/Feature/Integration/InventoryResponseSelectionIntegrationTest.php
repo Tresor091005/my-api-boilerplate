@@ -22,20 +22,20 @@ use Lahatre\Master\Support\UnitCache;
 use Lahatre\Organization\Models\Organization;
 use Lahatre\ResponseSelection\Testing\AssertsBoundedQueries;
 use Lahatre\ResponseSelection\Testing\AssertsResponseFieldIsolation;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(DatabaseTransactions::class, AssertsBoundedQueries::class, AssertsResponseFieldIsolation::class);
 
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     $this->organization = Organization::factory()->create(['name' => 'Inventory Selection Organization']);
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
 
     $user = User::factory()->create();
     $member = OrganizationMember::create(['user_id' => $user->id, 'organization_id' => $this->organization->id]);
-    $role = Role::query()->firstOrCreate(['name' => 'inventory-selection-reader', 'guard_name' => 'sanctum', 'team_id' => $this->organization->id]);
+    $role = Role::query()->firstOrCreate(['name' => 'inventory-selection-reader', 'team_id' => $this->organization->id]);
     $memberRole = MemberRole::create([
         'organization_id' => $this->organization->id,
         'member_id'       => $member->id,
@@ -46,9 +46,9 @@ beforeEach(function (): void {
         'inventory_stock.list', 'inventory_movement.list', 'inventory_transaction.list', 'inventory_transaction.retrieve',
     ];
     foreach ($permissions as $permission) {
-        Permission::query()->firstOrCreate(['name' => $permission, 'guard_name' => 'sanctum']);
+        Permission::query()->firstOrCreate(['name' => $permission]);
     }
-    $memberRole->givePermissionTo($permissions);
+    $memberRole->role->givePermission($permissions);
 
     $token = $user->createToken('inventory-selection-token');
     $token->accessToken->update(['metadata' => [
@@ -130,9 +130,9 @@ it('shows only movements of the caller organization under stocks and transaction
 
     // the database refuses cross-organization links, so the foreign rows live in their own aggregate
     $otherOrganization = Organization::factory()->create();
-    setPermissionsTeamId($otherOrganization->id);
+    Sentinel::setTeam($otherOrganization->id);
     $foreignMovement = inventorySelectionMovement($this->unit, $this->currency);
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
 
     $stocks = $this->getJson('/v1/inventory/stocks?fields=id&include=movements(id)')->assertOk();
     $transaction = $this->getJson("/v1/inventory/transactions/{$movement->transaction_id}?fields=id&include=movements(id)")->assertOk();
@@ -148,9 +148,9 @@ it('shows only movements of the caller organization under stocks and transaction
 it('lists no movement of another organization through the transaction and stock filters', function (): void {
     inventorySelectionMovement($this->unit, $this->currency);
     $otherOrganization = Organization::factory()->create();
-    setPermissionsTeamId($otherOrganization->id);
+    Sentinel::setTeam($otherOrganization->id);
     $foreignMovement = inventorySelectionMovement($this->unit, $this->currency);
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
 
     $this->getJson("/v1/inventory/movements?transaction_id={$foreignMovement->transaction_id}")->assertOk()->assertJsonCount(0, 'data');
     $this->getJson("/v1/inventory/movements?stock_id={$foreignMovement->stock_id}")->assertOk()->assertJsonCount(0, 'data');

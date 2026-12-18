@@ -103,7 +103,7 @@ class UserResource extends ApiResource
                         'id'          => $memberRole->role->id,
                         'name'        => $memberRole->role->name,
                         'description' => RoleSummaryResource::description($memberRole->role),
-                        'is_builtin'  => $memberRole->role->is_builtin,
+                        'is_builtin'  => $memberRole->role->isBuiltin(),
                     ],
                     'organization' => [
                         'id'   => $organization->id,

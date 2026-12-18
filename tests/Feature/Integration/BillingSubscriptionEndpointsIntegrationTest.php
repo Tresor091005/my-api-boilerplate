@@ -27,12 +27,13 @@ use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Organization\Models\Organization;
 use Lahatre\Organization\Models\OrganizationSetting;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     authContext()->clear();
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     app('auth')->forgetGuards();
     $this->withoutMiddleware(ThrottleRequests::class);
     currentTestCase()->travelTo(CarbonImmutable::parse('2026-08-20 10:00:00'));
@@ -66,9 +67,6 @@ function subscriptionMemberToken(array $permissions): array
     $memberRole = MemberRole::factory()->create([
         'organization_id' => $organization->id, 'member_id' => $member->id, 'role_id' => $role->id,
     ]);
-    setPermissionsTeamId($organization->id);
-    $memberRole->syncRoles($role);
-    setPermissionsTeamId(null);
     $token = $user->createToken('billing-subscription-test');
     $token->accessToken->update(['metadata' => [
         'platform'        => false,

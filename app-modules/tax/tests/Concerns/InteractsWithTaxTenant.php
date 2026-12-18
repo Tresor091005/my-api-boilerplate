@@ -11,6 +11,7 @@ use Lahatre\Iam\Models\Permission;
 use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 use Lahatre\Tax\Data\TaxableLineData;
 use Lahatre\Tax\Data\TaxData;
 use Lahatre\Tax\Data\TaxProfileData;
@@ -18,7 +19,6 @@ use Lahatre\Tax\Models\Tax;
 use Lahatre\Tax\Models\TaxProfile;
 use Lahatre\Tax\Services\TaxProfileService;
 use Lahatre\Tax\Services\TaxService;
-use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Tenant context for tax tests; the organization functional currency is XOF (no decimals).
@@ -48,22 +48,21 @@ trait InteractsWithTaxTenant
     protected function setUpTaxTenant(): void
     {
         $this->organization = Organization::factory()->create();
-        setPermissionsTeamId($this->organization->id);
+        Sentinel::setTeam($this->organization->id);
     }
 
     /** @param list<string> $permissions */
     protected function authenticateTaxMember(array $permissions = self::TAX_PERMISSIONS): void
     {
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        Sentinel::flush();
         $user = User::factory()->create();
         $member = OrganizationMember::create([
             'user_id'         => $user->id,
             'organization_id' => $this->organization->id,
         ]);
         $role = Role::query()->firstOrCreate([
-            'name'       => 'tax-member-'.Str::random(8),
-            'guard_name' => 'sanctum',
-            'team_id'    => $this->organization->id,
+            'name'    => 'tax-member-'.Str::random(8),
+            'team_id' => $this->organization->id,
         ]);
         $memberRole = MemberRole::create([
             'organization_id' => $this->organization->id,
@@ -72,10 +71,10 @@ trait InteractsWithTaxTenant
         ]);
 
         foreach ($permissions as $permission) {
-            Permission::query()->firstOrCreate(['name' => $permission, 'guard_name' => 'sanctum']);
+            Permission::query()->firstOrCreate(['name' => $permission]);
         }
 
-        $memberRole->givePermissionTo($permissions);
+        $memberRole->role->givePermission($permissions);
         $token = $user->createToken('tax-token');
         $token->accessToken->update([
             'metadata' => [

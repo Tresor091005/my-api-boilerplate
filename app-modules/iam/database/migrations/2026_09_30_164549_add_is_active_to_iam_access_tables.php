@@ -10,7 +10,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        foreach (['iam_organization_members', 'iam_member_roles', 'iam_roles'] as $tableName) {
+        foreach (['iam_organization_members', 'iam_member_roles'] as $tableName) {
             Schema::table($tableName, function (Blueprint $table): void {
                 $table->boolean('is_active')->default(true);
             });
@@ -19,7 +19,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        foreach (['iam_organization_members', 'iam_member_roles', 'iam_roles'] as $tableName) {
+        foreach (['iam_organization_members', 'iam_member_roles'] as $tableName) {
             Schema::table($tableName, function (Blueprint $table): void {
                 $table->dropColumn('is_active');
             });

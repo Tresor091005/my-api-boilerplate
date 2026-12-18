@@ -9,8 +9,9 @@ The current direct versions can be inspected with `composer show --direct`.
 - Laravel 13 provides the application framework, routing, validation, queues,
   mail, cache, database, and console foundation.
 - `internachi/modular` loads the `app-modules/*` packages and their providers.
-- Sanctum provides personal access tokens; Spatie Permission provides
-  organization/team-scoped roles and permissions.
+- Sanctum provides personal access tokens; `lahatre/sentinel`
+  (`packages/sentinel`) provides organization/team-scoped roles and
+  permissions.
 - Horizon, Reverb, Telescope, and Scramble provide queue supervision, realtime
   infrastructure, local observability, and generated API documentation.
 - Laravel Doctor provides environment and dependency diagnostics in every
@@ -28,5 +29,6 @@ metadata. These tools are covered by [testing and generation](testing-and-genera
 and [code quality](code-quality.md).
 
 The application-owned caches are instead the Redis-backed cache stores,
-`UnitCache`, request-local inventory selection caching, and Spatie's permission
-registrar cache described in [caching and consistency](caching-and-consistency.md).
+`UnitCache`, request-local inventory selection caching, and sentinel's
+request-local permission memo described in
+[caching and consistency](caching-and-consistency.md).

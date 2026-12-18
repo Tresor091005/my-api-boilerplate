@@ -20,17 +20,17 @@ use Lahatre\Iam\Models\User;
 use Lahatre\Organization\Models\Organization;
 use Lahatre\ResponseSelection\Testing\AssertsBoundedQueries;
 use Lahatre\ResponseSelection\Testing\AssertsResponseFieldIsolation;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(DatabaseTransactions::class, AssertsBoundedQueries::class, AssertsResponseFieldIsolation::class);
 
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
     authContext()->clear();
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     $this->organization = Organization::factory()->create(['name' => 'IAM Selection Organization']);
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
 
     $this->user = User::factory()->create();
     $this->member = OrganizationMember::factory()->create(['user_id' => $this->user->id, 'organization_id' => $this->organization->id]);
@@ -46,11 +46,10 @@ beforeEach(function (): void {
         'iam_organization_member.list', 'iam_organization_member.retrieve',
     ];
     foreach ($permissions as $permission) {
-        Permission::query()->firstOrCreate(['name' => $permission, 'guard_name' => 'sanctum']);
+        Permission::query()->firstOrCreate(['name' => $permission]);
     }
-    $this->memberRole->givePermissionTo($permissions);
-    $this->role->givePermissionTo($permissions);
-    $this->memberRole->syncRoles($this->role);
+    $this->memberRole->role->givePermission($permissions);
+    $this->role->givePermission($permissions);
 
     $token = $this->user->createToken('iam-selection-token');
     $token->accessToken->update(['metadata' => [
@@ -72,7 +71,7 @@ beforeEach(function (): void {
 function iamSelectionRole(string $organizationId): Role
 {
     $role = Role::factory()->create(['team_id' => $organizationId]);
-    $role->givePermissionTo(Permission::factory()->create(['guard_name' => 'sanctum']));
+    $role->givePermission(Permission::factory()->create());
 
     return $role;
 }
@@ -145,7 +144,7 @@ it('runs as many queries for more IAM rows with their includes', function (strin
     ],
     'permissions' => [
         '/v1/iam/permissions',
-        fn (): Permission => Permission::factory()->create(['guard_name' => 'sanctum']),
+        fn (): Permission => Permission::factory()->create(),
     ],
 ]);
 
@@ -195,8 +194,8 @@ it('keeps the auth payload of a sign-in unchanged', function (): void {
 
 it('describes a built-in member role in the request locale in the account payload', function (): void {
     $administrator = Role::query()->updateOrCreate(
-        ['team_id' => null, 'name' => SysRole::Administrator->value, 'guard_name' => 'sanctum'],
-        ['is_builtin' => true, 'description' => 'Stale stored description'],
+        ['team_id' => null, 'name' => SysRole::Administrator->value],
+        ['description' => 'Stale stored description'],
     );
     MemberRole::factory()->create([
         'organization_id' => $this->organization->id,

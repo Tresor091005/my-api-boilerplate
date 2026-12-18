@@ -24,12 +24,13 @@ use Lahatre\Iam\Models\PlatformUser;
 use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     authContext()->clear();
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     app('auth')->forgetGuards();
     $this->withoutMiddleware(ThrottleRequests::class);
     DB::table('master_currencies')->updateOrInsert(
@@ -72,9 +73,6 @@ function billingOrganizationAdministratorToken(): string
     $memberRole = MemberRole::factory()->create([
         'organization_id' => $organization->id, 'member_id' => $member->id, 'role_id' => $role->id,
     ]);
-    setPermissionsTeamId($organization->id);
-    $memberRole->syncRoles($role);
-    setPermissionsTeamId(null);
     $token = $user->createToken('billing-organization-test');
     $token->accessToken->update(['metadata' => [
         'platform'        => false,

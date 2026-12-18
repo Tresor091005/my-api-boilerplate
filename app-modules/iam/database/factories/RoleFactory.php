@@ -6,6 +6,7 @@ namespace Lahatre\Iam\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Lahatre\Iam\Models\Role;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 /**
  * @extends Factory<Role>
@@ -16,10 +17,9 @@ class RoleFactory extends Factory
     {
         return [
             'name'        => fake()->unique()->word(),
-            'is_builtin'  => false,
             'is_active'   => true,
             'description' => fake()->sentence(),
-            'guard_name'  => 'sanctum',
+            'team_id'     => Sentinel::team(),
         ];
     }
 

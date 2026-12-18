@@ -39,22 +39,22 @@ use Lahatre\Master\Support\UnitCache;
 use Lahatre\Organization\Models\Organization;
 use Lahatre\ResponseSelection\Testing\AssertsBoundedQueries;
 use Lahatre\ResponseSelection\Testing\AssertsResponseFieldIsolation;
+use Lahatre\Sentinel\Facades\Sentinel;
 use Lahatre\Tax\Models\Tax;
 use Lahatre\Tax\Models\TaxProfile;
-use Spatie\Permission\PermissionRegistrar;
 
 uses(DatabaseTransactions::class, AssertsBoundedQueries::class, AssertsResponseFieldIsolation::class);
 
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     $this->organization = Organization::factory()->create(['name' => 'Catalog Selection Organization']);
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
 
     $user = User::factory()->create();
     $member = OrganizationMember::create(['user_id' => $user->id, 'organization_id' => $this->organization->id]);
-    $role = Role::query()->firstOrCreate(['name' => 'catalog-selection-reader', 'guard_name' => 'sanctum', 'team_id' => $this->organization->id]);
+    $role = Role::query()->firstOrCreate(['name' => 'catalog-selection-reader', 'team_id' => $this->organization->id]);
     $memberRole = MemberRole::create([
         'organization_id' => $this->organization->id,
         'member_id'       => $member->id,
@@ -67,9 +67,9 @@ beforeEach(function (): void {
         'catalog_stock_location.list', 'catalog_stock_location.create', 'catalog_stock_transfer.list',
     ];
     foreach ($permissions as $permission) {
-        Permission::query()->firstOrCreate(['name' => $permission, 'guard_name' => 'sanctum']);
+        Permission::query()->firstOrCreate(['name' => $permission]);
     }
-    $memberRole->givePermissionTo($permissions);
+    $memberRole->role->givePermission($permissions);
 
     $token = $user->createToken('catalog-selection-token');
     $token->accessToken->update(['metadata' => [

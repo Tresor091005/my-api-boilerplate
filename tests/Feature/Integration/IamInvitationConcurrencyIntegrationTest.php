@@ -16,6 +16,7 @@ use Lahatre\Iam\Models\Permission;
 use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(DatabaseMigrations::class);
 
@@ -23,11 +24,11 @@ beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
     Queue::fake();
     Notification::fake();
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 });
 
 afterEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 });
 
 /** @return array{organization: Organization, role: Role, user: User, invitation: Invitation, token: string, accessToken: string} */
@@ -46,9 +47,9 @@ function invitationConcurrencyContext(): array
     $memberRole = MemberRole::factory()->create([
         'organization_id' => $organization->id, 'member_id' => $member->id, 'role_id' => $role->id,
     ]);
-    setPermissionsTeamId($organization->id);
+    Sentinel::setTeam($organization->id);
     foreach (['create', 'update'] as $ability) {
-        $memberRole->givePermissionTo(Permission::factory()->create(['name' => "iam_invitation.{$ability}"]));
+        $role->givePermission(Permission::factory()->create(['name' => "iam_invitation.{$ability}"]));
     }
     $access = $admin->createToken('concurrent-invitations');
     $access->accessToken->update(['metadata' => [
@@ -221,7 +222,7 @@ it('serializes role deletion with acceptance so a new membership never receives 
     $offeredRole = Role::factory()->create(['team_id' => $context['organization']->id]);
     $context['invitation']->roles()->syncWithPivotValues([$offeredRole->id], ['organization_id' => $context['organization']->id]);
     $manager = MemberRole::query()->where('organization_id', $context['organization']->id)->firstOrFail();
-    $manager->givePermissionTo(Permission::factory()->create(['name' => 'iam_role.delete']));
+    $manager->role()->firstOrFail()->givePermission(Permission::factory()->create(['name' => 'iam_role.delete']));
     $results = concurrentInvitationRequests([
         ['method' => 'POST', 'url' => '/v1/iam/invitations/accept', 'payload' => [
             'email' => $context['user']->email, 'token' => $context['token'],

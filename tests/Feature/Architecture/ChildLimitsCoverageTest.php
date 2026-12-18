@@ -6,10 +6,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOneOrMany;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Lahatre\Sentinel\Facades\Sentinel;
 use Staudenmeir\LaravelAdjacencyList\Eloquent\Traits\HasAdjacencyList;
 
 it('declares a limit, or null on purpose, for every relation from a parent to its children', function (): void {
-    setPermissionsTeamId('00000000-0000-0000-0000-000000000000');
+    Sentinel::setTeam('00000000-0000-0000-0000-000000000000');
     $undeclared = [];
 
     foreach (getAllModels() as $modelClass) {

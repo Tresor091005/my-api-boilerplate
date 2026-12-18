@@ -23,7 +23,7 @@ use Lahatre\Library\Models\FileAttachment;
 use Lahatre\Library\Services\FileService;
 use Lahatre\Library\Services\LibraryService;
 use Lahatre\Organization\Models\Organization;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
@@ -31,16 +31,16 @@ beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
     Storage::fake('local');
     config()->set('library.disk', 'local');
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     $this->organization = Organization::factory()->create();
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
     $this->user = User::factory()->create();
     $member = OrganizationMember::create([
         'user_id'         => $this->user->id,
         'organization_id' => $this->organization->id,
     ]);
-    $role = Role::query()->firstOrCreate(['name' => 'attachment-test-role', 'guard_name' => 'sanctum', 'team_id' => $this->organization->id]);
+    $role = Role::query()->firstOrCreate(['name' => 'attachment-test-role', 'team_id' => $this->organization->id]);
     $memberRole = MemberRole::create([
         'organization_id' => $this->organization->id,
         'member_id'       => $member->id,
@@ -53,9 +53,9 @@ beforeEach(function (): void {
     ];
 
     foreach ($permissions as $name) {
-        Permission::query()->firstOrCreate(['name' => $name, 'guard_name' => 'sanctum']);
+        Permission::query()->firstOrCreate(['name' => $name]);
     }
-    $memberRole->givePermissionTo($permissions);
+    $memberRole->role->givePermission($permissions);
     $this->memberRole = $memberRole;
 
     $token = $this->user->createToken('attachment-test');
@@ -378,9 +378,9 @@ it('enforces MIME, tenant, file lifecycle, and parent permissions', function ():
     $this->get("{$base}/files/{$attachment->id}/content")->assertOk();
     expect(fn () => app(FileService::class)->delete($image))->toThrow(LibraryException::class);
 
-    $this->memberRole->revokePermissionTo('catalog_product.retrieve');
+    $this->memberRole->role->revokePermission('catalog_product.retrieve');
     $this->get("{$base}/files/{$attachment->id}/content")->assertForbidden();
-    $this->memberRole->givePermissionTo('catalog_product.retrieve');
+    $this->memberRole->role->givePermission('catalog_product.retrieve');
     $this->putJson("{$base}/files/main", ['file_id' => null])->assertNoContent();
     app(FileService::class)->delete($image);
     $this->putJson("{$base}/files/main", ['file_id' => $image->id])->assertNotFound();

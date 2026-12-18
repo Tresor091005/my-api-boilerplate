@@ -14,16 +14,16 @@ use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Master\Models\UnitGroup;
 use Lahatre\Organization\Models\Organization;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(DatabaseTransactions::class);
 
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     $this->organization = Organization::factory()->create(['name' => 'Service API Organization']);
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
 
     $user = User::factory()->create();
     $member = OrganizationMember::create([
@@ -31,9 +31,8 @@ beforeEach(function (): void {
         'organization_id' => $this->organization->id,
     ]);
     $role = Role::query()->firstOrCreate([
-        'name'       => 'service-api-admin',
-        'guard_name' => 'sanctum',
-        'team_id'    => $this->organization->id,
+        'name'    => 'service-api-admin',
+        'team_id' => $this->organization->id,
     ]);
     $this->memberRole = MemberRole::create([
         'organization_id' => $this->organization->id,
@@ -49,9 +48,9 @@ beforeEach(function (): void {
         'catalog_service.delete',
     ];
     foreach ($permissions as $permission) {
-        Permission::query()->firstOrCreate(['name' => $permission, 'guard_name' => 'sanctum']);
+        Permission::query()->firstOrCreate(['name' => $permission]);
     }
-    $this->memberRole->givePermissionTo($permissions);
+    $this->memberRole->role->givePermission($permissions);
 
     $token = $user->createToken('service-api-token');
     $token->accessToken->update(['metadata' => [
@@ -143,7 +142,7 @@ it('requires at least one template and enforces service permissions', function (
     ])->assertUnprocessable()
         ->assertJsonValidationErrors('deliverable_templates');
 
-    $this->memberRole->revokePermissionTo('catalog_service.list');
+    $this->memberRole->role->revokePermission('catalog_service.list');
 
     $this->getJson('/v1/catalog/services')->assertForbidden();
 });

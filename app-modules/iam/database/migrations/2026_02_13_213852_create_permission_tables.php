@@ -4,138 +4,74 @@ declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Published from lahatre/sentinel (create_sentinel_tables) for config/sentinel.php: teams on team_id, uuid keys,
+ * soft-deleted roles. Roles also carry a description.
+ */
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
-        $teams = config('permission.teams');
-        $tableNames = config('permission.table_names');
-        $columnNames = config('permission.column_names');
-        $pivotRole = $columnNames['role_pivot_key'] ?? 'role_id';
-        $pivotPermission = $columnNames['permission_pivot_key'] ?? 'permission_id';
-
-        throw_if(empty($tableNames), __('iam::exceptions.migration.config_not_loaded'));
-        throw_if($teams && empty($columnNames['team_foreign_key'] ?? null), __('iam::exceptions.migration.team_key_not_loaded'));
-
-        /**
-         * See `docs/troubleshooting.md` if "string too long" errors are encountered.
-         */
-        Schema::create($tableNames['permissions'], static function (Blueprint $table): void {
+        Schema::create('iam_permissions', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->string('name');
-            $table->string('title')->nullable(); // custom addition
-            $table->string('description')->nullable(); // custom addition
-            $table->string('guard_name');
+            $table->string('scope');
             $table->timestamps();
 
-            $table->unique(['guard_name', 'name'], 'iam_permissions_guard_name_name_unique');
+            $table->unique(['scope', 'name'], 'iam_permissions_scope_name_unique');
         });
 
-        Schema::create($tableNames['roles'], static function (Blueprint $table) use ($teams, $columnNames): void {
+        Schema::create('iam_roles', function (Blueprint $table): void {
             $table->uuid('id')->primary();
-            if ($teams) {
-                $table->uuid($columnNames['team_foreign_key'])->nullable();
-                $table->index($columnNames['team_foreign_key'], 'iam_roles_team_id_index');
-            }
+            $table->uuid('team_id')->nullable();
             $table->string('name');
-            $table->string('guard_name');
-            $table->boolean('is_builtin')->default(false); // custom addition
-            $table->string('description')->nullable(); // custom addition
+            $table->string('scope');
+            $table->string('description')->nullable();
+            $table->boolean('is_active')->default(true);
             $table->timestamps();
-
-            if ($teams) {
-                $table->unique(['guard_name', 'name', $columnNames['team_foreign_key']], 'iam_roles_guard_name_name_team_id_unique');
-            } else {
-                $table->unique(['guard_name', 'name'], 'iam_roles_guard_name_name_unique');
-            }
+            $table->softDeletes();
         });
 
-        Schema::create($tableNames['model_has_permissions'], static function (Blueprint $table) use ($tableNames, $columnNames, $pivotPermission, $teams): void {
-            $table->uuid($pivotPermission)->index();
+        DB::statement(
+            'CREATE UNIQUE INDEX iam_roles_scope_team_name_unique '
+            ."ON iam_roles (scope, (COALESCE(team_id, '00000000-0000-0000-0000-000000000000')), name) "
+            .'WHERE deleted_at IS NULL'
+        );
+        DB::statement('CREATE INDEX iam_roles_team_id_index ON iam_roles (team_id) WHERE deleted_at IS NULL');
 
-            $table->string('model_type');
-            $table->uuid($columnNames['model_morph_key']);
-            $table->index([$columnNames['model_morph_key'], 'model_type'], 'iam_model_has_permissions_model_id_model_type_index');
+        Schema::create('iam_role_has_permissions', function (Blueprint $table): void {
+            $table->uuid('role_id');
+            $table->uuid('permission_id');
 
-            $table->foreign($pivotPermission)
-                ->references('id')
-                ->on($tableNames['permissions'])
-                ->cascadeOnDelete();
-            if ($teams) {
-                $table->uuid($columnNames['team_foreign_key']);
-                $table->index($columnNames['team_foreign_key'], 'iam_model_has_permissions_team_id_index');
-
-                $table->primary([$columnNames['team_foreign_key'], $pivotPermission, $columnNames['model_morph_key'], 'model_type'],
-                    'model_has_permissions_permission_model_type_primary');
-            } else {
-                $table->primary([$pivotPermission, $columnNames['model_morph_key'], 'model_type'],
-                    'model_has_permissions_permission_model_type_primary');
-            }
+            $table->foreign('role_id')->references('id')->on('iam_roles')->cascadeOnDelete();
+            $table->foreign('permission_id')->references('id')->on('iam_permissions')->cascadeOnDelete();
+            $table->primary(['role_id', 'permission_id']);
+            $table->index('permission_id');
         });
 
-        Schema::create($tableNames['model_has_roles'], static function (Blueprint $table) use ($tableNames, $columnNames, $pivotRole, $teams): void {
-            $table->uuid($pivotRole)->index();
+        foreach (['iam_model_has_roles' => ['role_id', 'iam_roles'], 'iam_model_has_permissions' => ['permission_id', 'iam_permissions']] as $tableName => [$pivotKey, $related]) {
+            Schema::create($tableName, function (Blueprint $table) use ($tableName, $pivotKey, $related): void {
+                $table->uuid($pivotKey);
+                $table->string('model_type');
+                $table->uuid('model_id');
+                $table->uuid('team_id');
+                $table->timestamp('expires_at')->nullable();
 
-            $table->string('model_type');
-            $table->uuid($columnNames['model_morph_key']);
-            $table->index([$columnNames['model_morph_key'], 'model_type'], 'iam_model_has_roles_model_id_model_type_index');
-
-            $table->foreign($pivotRole)
-                ->references('id')
-                ->on($tableNames['roles'])
-                ->cascadeOnDelete();
-            if ($teams) {
-                $table->uuid($columnNames['team_foreign_key']);
-                $table->index($columnNames['team_foreign_key'], 'iam_model_has_roles_team_id_index');
-
-                $table->primary([$columnNames['team_foreign_key'], $pivotRole, $columnNames['model_morph_key'], 'model_type'],
-                    'model_has_roles_role_model_type_primary');
-            } else {
-                $table->primary([$pivotRole, $columnNames['model_morph_key'], 'model_type'],
-                    'model_has_roles_role_model_type_primary');
-            }
-        });
-
-        Schema::create($tableNames['role_has_permissions'], static function (Blueprint $table) use ($tableNames, $pivotRole, $pivotPermission): void {
-            $table->uuid($pivotPermission);
-            $table->uuid($pivotRole)->index();
-
-            $table->foreign($pivotPermission)
-                ->references('id')
-                ->on($tableNames['permissions'])
-                ->cascadeOnDelete();
-
-            $table->foreign($pivotRole)
-                ->references('id')
-                ->on($tableNames['roles'])
-                ->cascadeOnDelete();
-
-            $table->primary([$pivotPermission, $pivotRole], 'role_has_permissions_permission_id_role_id_primary');
-        });
-
-        app('cache')
-            ->store(config('permission.cache.store') != 'default' ? config('permission.cache.store') : null)
-            ->forget(config('permission.cache.key'));
+                $table->foreign($pivotKey)->references('id')->on($related)->cascadeOnDelete();
+                $table->unique(['team_id', $pivotKey, 'model_type', 'model_id'], "{$tableName}_unique");
+                $table->index(['model_type', 'model_id', 'team_id'], "{$tableName}_subject_index");
+                $table->index($pivotKey);
+            });
+        }
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
-        $tableNames = config('permission.table_names');
-
-        throw_if(empty($tableNames), __('iam::exceptions.migration.config_not_found'));
-
-        Schema::dropIfExists($tableNames['role_has_permissions']);
-        Schema::dropIfExists($tableNames['model_has_roles']);
-        Schema::dropIfExists($tableNames['model_has_permissions']);
-        Schema::dropIfExists($tableNames['roles']);
-        Schema::dropIfExists($tableNames['permissions']);
+        foreach (['iam_model_has_permissions', 'iam_model_has_roles', 'iam_role_has_permissions', 'iam_roles', 'iam_permissions'] as $tableName) {
+            Schema::dropIfExists($tableName);
+        }
     }
 };

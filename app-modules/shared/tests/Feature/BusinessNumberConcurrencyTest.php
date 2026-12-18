@@ -7,6 +7,7 @@ namespace Lahatre\Shared\Tests\Feature;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Lahatre\Sentinel\Facades\Sentinel;
 use Lahatre\Shared\Services\BusinessNumberService as BusinessNumber;
 
 uses(DatabaseMigrations::class);
@@ -16,7 +17,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 });
 
 it('generates exactly one contiguous sequence for concurrent first-time calls', function (): void {
@@ -51,7 +52,7 @@ function runConcurrentBusinessNumbers(string $organizationId, array $calls): arr
             try {
                 DB::disconnect();
                 DB::purge();
-                setPermissionsTeamId($organizationId);
+                Sentinel::setTeam($organizationId);
 
                 $result = BusinessNumber::next(
                     key: $call['key'],

@@ -29,6 +29,7 @@ use Lahatre\Inventory\Tests\Fixtures\TestInventoryMaterial;
 use Lahatre\Master\Models\Currency;
 use Lahatre\Master\Models\Unit;
 use Lahatre\Master\Models\UnitGroup;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class, InteractsWithInventoryTestFixtures::class);
 
@@ -85,12 +86,12 @@ it('scopes polymorphic inventory relations to the current organization', functio
     $item = $this->service->createItem($material);
     $location = $this->service->createLocation($warehouse);
 
-    setPermissionsTeamId($this->otherOrganizationId);
+    Sentinel::setTeam($this->otherOrganizationId);
 
     expect($material->fresh()->inventoryItem)->toBeNull()
         ->and($warehouse->fresh()->inventoryLocation)->toBeNull();
 
-    setPermissionsTeamId($this->organizationId);
+    Sentinel::setTeam($this->organizationId);
 
     expect($material->fresh()->inventoryItem?->id)->toBe($item->id)
         ->and($warehouse->fresh()->inventoryLocation?->id)->toBe($location->id);
@@ -103,7 +104,7 @@ it('scopes descendant relations and rejects forged stock updates', function (): 
     $location = $this->service->createLocation($warehouse);
     $stock = InventoryStock::factory()->for($item, 'item')->for($location, 'location')->create();
 
-    setPermissionsTeamId($this->otherOrganizationId);
+    Sentinel::setTeam($this->otherOrganizationId);
 
     $foreignMaterial = $this->createTestMaterial([
         'organization_id' => $this->otherOrganizationId,
@@ -123,7 +124,7 @@ it('scopes descendant relations and rejects forged stock updates', function (): 
         ->for($foreignLocation, 'location')
         ->create();
 
-    setPermissionsTeamId($this->organizationId);
+    Sentinel::setTeam($this->organizationId);
 
     $crossTenantItemLink = InventoryItem::factory()->create([
         'organization_id' => $this->organizationId,
@@ -152,21 +153,21 @@ it('scopes descendant relations and rejects forged stock updates', function (): 
 
 it('rejects inventory operations without an organization context', function (): void {
     $material = $this->createTestMaterial();
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 
     expect(fn () => $this->service->createItem($material))
         ->toThrow(AuthorizationException::class);
 });
 
 it('requires an organization context for empty batches', function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 
     expect(fn () => $this->service->createManyItems([]))
         ->toThrow(AuthorizationException::class);
 });
 
 it('rejects foreign organization models for update and delete', function (): void {
-    setPermissionsTeamId($this->otherOrganizationId);
+    Sentinel::setTeam($this->otherOrganizationId);
 
     $foreignMaterial = $this->createTestMaterial([
         'organization_id' => $this->otherOrganizationId,
@@ -177,7 +178,7 @@ it('rejects foreign organization models for update and delete', function (): voi
     $this->service->createItem($foreignMaterial);
     $this->service->createLocation($foreignWarehouse);
 
-    setPermissionsTeamId($this->organizationId);
+    Sentinel::setTeam($this->organizationId);
 
     expect(fn () => $this->service->updateItem($foreignMaterial, ['sku' => 'forbidden']))
         ->toThrow(OrganizationScopeException::class)
@@ -311,10 +312,10 @@ it('deleteManyItems deletes nothing when one of the items still holds stock', fu
 it('deleteManyItems deletes nothing when one of the models belongs to another organization', function (): void {
     $own = $this->createTestMaterial();
     $ownItem = $this->service->createItem($own);
-    setPermissionsTeamId($this->otherOrganizationId);
+    Sentinel::setTeam($this->otherOrganizationId);
     $foreign = $this->createTestMaterial(['organization_id' => $this->otherOrganizationId]);
     $this->service->createItem($foreign);
-    setPermissionsTeamId($this->organizationId);
+    Sentinel::setTeam($this->organizationId);
 
     expect(fn () => $this->service->deleteManyItems([$own, $foreign]))
         ->toThrow(OrganizationScopeException::class)

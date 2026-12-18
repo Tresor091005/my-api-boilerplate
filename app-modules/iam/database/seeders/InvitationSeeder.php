@@ -17,8 +17,7 @@ class InvitationSeeder extends Seeder
         if (!$organization) {
             return;
         }
-        $role = Role::query()->where('team_id', $organization->id)
-            ->where('is_builtin', false)->where('guard_name', config('auth.defaults.guard'))->first();
+        $role = Role::query()->where('team_id', $organization->id)->first();
         if (!$role) {
             return;
         }

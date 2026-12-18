@@ -15,25 +15,24 @@ use Lahatre\Library\Models\File;
 use Lahatre\Master\Models\Address;
 use Lahatre\Master\Models\Contact;
 use Lahatre\Organization\Models\Organization;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(DatabaseTransactions::class);
 
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     $this->organization = Organization::factory()->create();
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
     $this->user = User::factory()->create();
     $this->member = OrganizationMember::create([
         'user_id'         => $this->user->id,
         'organization_id' => $this->organization->id,
     ]);
     $this->role = Role::query()->firstOrCreate([
-        'name'       => 'customer-relations-admin',
-        'guard_name' => 'sanctum',
-        'team_id'    => $this->organization->id,
+        'name'    => 'customer-relations-admin',
+        'team_id' => $this->organization->id,
     ]);
     $this->memberRole = MemberRole::create([
         'organization_id' => $this->organization->id,
@@ -45,9 +44,9 @@ beforeEach(function (): void {
         'customer_customer.update',
     ];
     foreach ($permissions as $permission) {
-        Permission::query()->firstOrCreate(['name' => $permission, 'guard_name' => 'sanctum']);
+        Permission::query()->firstOrCreate(['name' => $permission]);
     }
-    $this->memberRole->givePermissionTo($permissions);
+    $this->memberRole->role->givePermission($permissions);
 
     $token = $this->user->createToken('customer-relations-token');
     $token->accessToken->update([

@@ -39,9 +39,7 @@ class RolePolicy extends BasePolicy
      */
     public function update(Authorizable $user, Role $model): bool
     {
-        return $model->guard_name === config('auth.defaults.guard')
-            && !$model->is_builtin
-            && $model->team_id === currentOrganizationId()
+        return $model->team_id === currentOrganizationId()
             && $this->canModel('update', $model);
     }
 
@@ -50,9 +48,7 @@ class RolePolicy extends BasePolicy
      */
     public function delete(Authorizable $user, Role $model): bool
     {
-        return $model->guard_name === config('auth.defaults.guard')
-            && !$model->is_builtin
-            && $model->team_id === currentOrganizationId()
+        return $model->team_id === currentOrganizationId()
             && $this->canModel('delete', $model);
     }
 

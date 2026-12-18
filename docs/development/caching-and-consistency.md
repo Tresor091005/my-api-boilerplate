@@ -52,7 +52,9 @@ business state. The database remains authoritative.
 
 ## Permission cache
 
-`permissions:discover` clears Spatie's permission cache before and after
-discovering permissions and synchronizing built-in roles. If roles or
-permissions are modified directly, the permission registrar cache must also be
-forgotten before expecting new authorization results.
+Sentinel keeps no persistent permission cache. A role's permission names are
+memoized for one request or one job only (a scoped binding), and every write
+made through the package clears that memo. A write made directly on the tables
+in the same request must call `Sentinel::flush()` before expecting new
+authorization results; `RoleService::delete()` does so after its query
+delete.

@@ -22,16 +22,16 @@ use Lahatre\Inventory\Models\InventoryItem;
 use Lahatre\Master\Models\Unit;
 use Lahatre\Master\Models\UnitGroup;
 use Lahatre\Organization\Models\Organization;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(DatabaseTransactions::class);
 
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     $this->organization = Organization::factory()->create(['name' => 'Bundle API Organization']);
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
 
     $this->user = User::factory()->create();
     $member = OrganizationMember::create([
@@ -39,9 +39,8 @@ beforeEach(function (): void {
         'organization_id' => $this->organization->id,
     ]);
     $role = Role::query()->firstOrCreate([
-        'name'       => 'bundle-api-admin',
-        'guard_name' => 'sanctum',
-        'team_id'    => $this->organization->id,
+        'name'    => 'bundle-api-admin',
+        'team_id' => $this->organization->id,
     ]);
     $this->memberRole = MemberRole::create([
         'organization_id' => $this->organization->id,
@@ -59,9 +58,9 @@ beforeEach(function (): void {
         'catalog_bundle.manage_composition',
     ];
     foreach ($permissions as $permission) {
-        Permission::query()->firstOrCreate(['name' => $permission, 'guard_name' => 'sanctum']);
+        Permission::query()->firstOrCreate(['name' => $permission]);
     }
-    $this->memberRole->givePermissionTo($permissions);
+    $this->memberRole->role->givePermission($permissions);
 
     $token = $this->user->createToken('bundle-api-token');
     $token->accessToken->update(['metadata' => [
@@ -294,7 +293,7 @@ it('creates and exposes bundle stock operation history through nested endpoints'
         ->assertJsonPath('data.id', $operationId)
         ->assertJsonPath('data.bundle_id', $bundleId);
 
-    $this->memberRole->revokePermissionTo('catalog_bundle.assemble');
+    $this->memberRole->role->revokePermission('catalog_bundle.assemble');
 
     $this->getJson("/v1/catalog/bundles/{$bundleId}/stock-operations")
         ->assertForbidden();

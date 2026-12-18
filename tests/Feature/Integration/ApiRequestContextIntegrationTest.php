@@ -18,6 +18,7 @@ use Lahatre\Inventory\Models\InventoryItem;
 use Lahatre\Master\Models\Unit;
 use Lahatre\Master\Models\UnitGroup;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
@@ -33,7 +34,7 @@ afterEach(function (): void {
 function clearApiBindingTestContext(): void
 {
     authContext()->clear();
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     app('auth')->forgetGuards();
 }
 
@@ -47,11 +48,11 @@ function authenticateApiBindingTestContext(): array
     $assignment = MemberRole::factory()->create([
         'organization_id' => $organization->id, 'member_id' => $member->id, 'role_id' => $role->id,
     ]);
-    setPermissionsTeamId($organization->id);
+    Sentinel::setTeam($organization->id);
     $permissions = array_map(fn (string $name): Permission => Permission::factory()->create(['name' => $name]), [
         'catalog_option.retrieve', 'catalog_option.update', 'catalog_product.retrieve', 'catalog_product.update_variant', 'master_unit.list',
     ]);
-    $assignment->givePermissionTo($permissions);
+    $assignment->role->givePermission($permissions);
     $token = $user->createToken('request-context');
     $token->accessToken->update(['metadata' => [
         'organization_id' => $organization->id, 'member_id' => $member->id,

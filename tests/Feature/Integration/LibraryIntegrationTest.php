@@ -17,7 +17,7 @@ use Lahatre\Library\Models\Folder;
 use Lahatre\Library\Services\LibraryMaintenanceService;
 use Lahatre\Organization\Models\Organization;
 use Lahatre\Organization\Models\OrganizationSetting;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
@@ -31,13 +31,13 @@ beforeEach(function (): void {
         'text/plain',
         'application/pdf',
     ]);
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     $this->organization = Organization::factory()->create(['name' => 'Library Test Organization']);
     OrganizationSetting::factory()->create([
         'organization_id' => $this->organization->id,
     ]);
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
 
     $this->user = User::factory()->create();
     $this->member = OrganizationMember::query()->create([
@@ -45,9 +45,8 @@ beforeEach(function (): void {
         'organization_id' => $this->organization->id,
     ]);
     $this->role = Role::query()->firstOrCreate([
-        'name'       => 'library-integration-admin',
-        'guard_name' => 'sanctum',
-        'team_id'    => $this->organization->id,
+        'name'    => 'library-integration-admin',
+        'team_id' => $this->organization->id,
     ]);
     $this->memberRole = MemberRole::query()->create([
         'organization_id' => $this->organization->id,
@@ -70,12 +69,11 @@ beforeEach(function (): void {
 
     foreach ($permissions as $permissionName) {
         Permission::query()->firstOrCreate([
-            'name'       => $permissionName,
-            'guard_name' => 'sanctum',
+            'name' => $permissionName,
         ]);
     }
 
-    $this->memberRole->givePermissionTo($permissions);
+    $this->memberRole->role->givePermission($permissions);
     $token = $this->user->createToken('library-integration-token');
     $token->accessToken->update([
         'metadata' => [
@@ -390,8 +388,8 @@ it('validates the configured mime allowlist', function (): void {
 });
 
 it('requires the matching library permission', function (): void {
-    $this->memberRole->revokePermissionTo('library_file.list');
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    $this->memberRole->role->revokePermission('library_file.list');
+    Sentinel::flush();
 
     $this->getJson('/v1/library/files')->assertForbidden();
 });

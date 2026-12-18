@@ -14,12 +14,11 @@ use Lahatre\Iam\Exceptions\RoleException;
 use Lahatre\Iam\Models\MemberRole;
 use Lahatre\Iam\Models\Permission;
 use Lahatre\Iam\Models\Role;
+use Lahatre\Sentinel\Facades\Sentinel;
 use Lahatre\Shared\Data\MissingValue;
 
 use function Lahatre\Shared\Data\required;
 use function Lahatre\Shared\Data\withoutMissing;
-
-use Spatie\Permission\PermissionRegistrar;
 
 class RoleService
 {
@@ -49,8 +48,6 @@ class RoleService
                     'team_id'     => $organizationId,
                     'name'        => $name,
                     'description' => required($data->description),
-                    'guard_name'  => config('auth.defaults.guard'),
-                    'is_builtin'  => false,
                     'is_active'   => required($data->isActive),
                 ]);
                 $role->syncPermissions($permissions);
@@ -76,7 +73,6 @@ class RoleService
             $updated = DB::transaction(function () use ($role, $data, $organizationId): Role {
                 $lockedRole = Role::query()
                     ->where('team_id', $organizationId)
-                    ->where('guard_name', config('auth.defaults.guard'))
                     ->whereKey($role->id)
                     ->lockForUpdate()
                     ->first();
@@ -120,7 +116,6 @@ class RoleService
         DB::transaction(function () use ($role, $organizationId): void {
             $lockedRole = Role::query()
                 ->where('team_id', $organizationId)
-                ->where('guard_name', config('auth.defaults.guard'))
                 ->whereKey($role->id)
                 ->lockForUpdate()
                 ->first();
@@ -139,7 +134,7 @@ class RoleService
                 ->delete();
         });
 
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        Sentinel::flush();
     }
 
     private function assertVisible(Role $role): void
@@ -151,18 +146,17 @@ class RoleService
 
     private function assertMutable(?Role $role, string $roleId, string $organizationId): void
     {
+        if ($role?->isBuiltin()) {
+            throw RoleException::systemRole($roleId);
+        }
         if (!$role || $role->team_id !== $organizationId) {
             throw RoleException::unavailable($roleId);
-        }
-        if ($role->is_builtin) {
-            throw RoleException::systemRole($roleId);
         }
     }
 
     private function assertNameAvailable(string $name, string $organizationId, ?string $exceptRoleId = null): void
     {
         $exists = Role::query()
-            ->where('guard_name', config('auth.defaults.guard'))
             ->where('name', $name)
             ->where(function ($query) use ($organizationId): void {
                 $query->where('team_id', $organizationId)->orWhereNull('team_id');
@@ -183,7 +177,6 @@ class RoleService
     {
         $uniqueIds = array_values(array_unique($permissionIds));
         $permissions = Permission::query()
-            ->where('guard_name', config('auth.defaults.guard'))
             ->whereIn('id', $uniqueIds)
             ->get();
 

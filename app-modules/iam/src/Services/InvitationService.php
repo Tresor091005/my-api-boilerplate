@@ -195,19 +195,12 @@ final readonly class InvitationService
             'organization_id' => $organizationId,
             'user_id'         => $user->id,
         ]);
-        $previousTeamId = getPermissionsTeamId();
-        setPermissionsTeamId($organizationId);
-        try {
-            foreach ($roles as $role) {
-                $memberRole = MemberRole::query()->create([
-                    'organization_id' => $organizationId,
-                    'member_id'       => $member->id,
-                    'role_id'         => $role->id,
-                ]);
-                $memberRole->syncRoles($role);
-            }
-        } finally {
-            setPermissionsTeamId($previousTeamId);
+        foreach ($roles as $role) {
+            MemberRole::query()->create([
+                'organization_id' => $organizationId,
+                'member_id'       => $member->id,
+                'role_id'         => $role->id,
+            ]);
         }
         $invitation->accepted_at = now();
         $invitation->token_hash = null;
@@ -286,8 +279,8 @@ final readonly class InvitationService
     private function resolveRoles(string $organizationId, array $roleIds): Collection
     {
         $roleIds = array_values(array_unique($roleIds));
-        $roles = Role::query()->where('team_id', $organizationId)->where('is_builtin', false)
-            ->where('guard_name', config('auth.defaults.guard'))->whereIn('id', $roleIds)
+        $roles = Role::query()->where('team_id', $organizationId)
+            ->whereIn('id', $roleIds)
             ->orderBy('id')->lockForUpdate()->get();
         if ($roleIds === [] || $roles->count() !== count($roleIds)) {
             throw InvitationException::rolesUnavailable();

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Lahatre\Iam\Enums\SysRole;
 use Lahatre\Iam\Models\MemberRole;
@@ -13,18 +12,19 @@ use Lahatre\Iam\Models\Permission;
 use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     authContext()->clear();
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     $this->withoutMiddleware(ThrottleRequests::class);
 });
 
 afterEach(function (): void {
     authContext()->clear();
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 });
 
 function iamActivationAccessToken(User $user, MemberRole $assignment): string
@@ -41,7 +41,7 @@ function iamActivationAccessToken(User $user, MemberRole $assignment): string
 function useIamActivationAccessToken(string $token): void
 {
     authContext()->clear();
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     app('auth')->forgetGuards();
     currentTestCase()->withToken($token);
 }
@@ -52,13 +52,6 @@ function iamActivationAssignment(OrganizationMember $member, Role $role, bool $i
         'organization_id' => $member->organization_id, 'member_id' => $member->id,
         'role_id'         => $role->id, 'is_active' => $isActive,
     ]);
-    $previousTeamId = getPermissionsTeamId();
-    setPermissionsTeamId($member->organization_id);
-    try {
-        $assignment->syncRoles($role);
-    } finally {
-        setPermissionsTeamId($previousTeamId);
-    }
 
     return $assignment;
 }
@@ -75,7 +68,7 @@ function iamActivationManagementContext(bool $authorized = true): array
         $permissions = array_map(fn (string $name): Permission => Permission::factory()->create(['name' => $name]), [
             'iam_role.create', 'iam_role.update', 'iam_role.retrieve', 'iam_organization_member.update', 'iam_organization_member.retrieve',
         ]);
-        $actorRole->givePermissionTo($permissions);
+        $actorRole->givePermission($permissions);
     }
     $member = OrganizationMember::factory()->create(['organization_id' => $organization->id]);
     $role = Role::factory()->create(['team_id' => $organization->id]);
@@ -102,7 +95,7 @@ it('creates inactive roles and preserves activation when omitted from partial up
 it('changes only role activation and restores access on the same token after reactivation', function (): void {
     $context = iamActivationManagementContext();
     $permission = Permission::factory()->create(['name' => 'catalog_product.retrieve']);
-    $context['role']->givePermissionTo($permission);
+    $context['role']->givePermission($permission);
     foreach ([false, true] as $isActive) {
         useIamActivationAccessToken($context['actorToken']);
         $this->patchJson('/v1/iam/roles/'.$context['role']->id, ['is_active' => $isActive])->assertNoContent();
@@ -134,14 +127,12 @@ it('changes only member activation and includes its user profile in resource res
     $this->putJson('/v1/iam/organization-members/'.$context['member']->id, ['is_active' => true])->assertNoContent();
 });
 
-it('updates a complete assignment batch without deleting records or clearing Spatie roles', function (): void {
+it('updates a complete assignment batch without deleting records', function (): void {
     $context = iamActivationManagementContext();
     $otherRole = Role::factory()->create(['team_id' => $context['organization']->id]);
     $other = iamActivationAssignment($context['member'], $otherRole);
     $otherToken = iamActivationAccessToken($context['member']->user, $other);
     $ids = [$context['assignment']->id, $other->id];
-    $pivotCount = DB::table('iam_model_has_roles')->where('team_id', $context['organization']->id)
-        ->where('model_type', $other->getMorphClass())->whereIn('model_id', $ids)->count();
     $url = '/v1/iam/organization-members/'.$context['member']->id.'/member-roles';
     foreach ([false, true] as $isActive) {
         useIamActivationAccessToken($context['actorToken']);
@@ -156,9 +147,7 @@ it('updates a complete assignment batch without deleting records or clearing Spa
             $this->getJson('/v1/auth/current-permissions')->assertStatus($isActive ? 200 : 403);
         }
         expect($context['member']->fresh()->is_active)->toBeTrue()
-            ->and(MemberRole::query()->where('organization_id', $context['organization']->id)->whereIn('id', $ids)->count())->toBe(2)
-            ->and(DB::table('iam_model_has_roles')->where('team_id', $context['organization']->id)
-                ->where('model_type', $other->getMorphClass())->whereIn('model_id', $ids)->count())->toBe($pivotCount);
+            ->and(MemberRole::query()->where('organization_id', $context['organization']->id)->whereIn('id', $ids)->count())->toBe(2);
     }
     useIamActivationAccessToken($context['actorToken']);
     $this->putJson($url, ['member_role_ids' => $ids, 'is_active' => true])->assertNoContent();
@@ -166,7 +155,7 @@ it('updates a complete assignment batch without deleting records or clearing Spa
         ->assertUnprocessable()->assertJsonValidationErrors('include');
 });
 
-it('creates suspended assignments with Spatie roles ready for reactivation', function (): void {
+it('creates suspended assignments ready for reactivation', function (): void {
     $context = iamActivationManagementContext();
     $role = Role::factory()->create(['team_id' => $context['organization']->id]);
     $url = '/v1/iam/organization-members/'.$context['member']->id.'/member-roles';
@@ -203,7 +192,7 @@ it('requires authentication and the parent update ability for activation changes
 it('preserves built-in and foreign roles when activation is requested', function (string $kind): void {
     $context = iamActivationManagementContext();
     $role = Role::factory()->create($kind === 'builtin'
-        ? ['team_id' => null, 'is_builtin' => true, 'name' => SysRole::Administrator->value]
+        ? ['team_id' => null, 'name' => SysRole::Administrator->value]
         : ['team_id' => Organization::factory()->create()->id]);
     $this->patchJson('/v1/iam/roles/'.$role->id, ['is_active' => false])->assertForbidden();
     expect($role->fresh()->is_active)->toBeTrue();
@@ -221,7 +210,7 @@ it('rejects foreign and deleted members on activation routes', function (): void
 
 it('protects the owner membership and Administrator assignment before any batch change', function (): void {
     $context = iamActivationManagementContext();
-    $adminRole = Role::factory()->create(['team_id' => null, 'is_builtin' => true, 'name' => SysRole::Administrator->value]);
+    $adminRole = Role::factory()->create(['team_id' => null, 'name' => SysRole::Administrator->value]);
     $admin = iamActivationAssignment($context['owner'], $adminRole);
     $otherRole = Role::factory()->create(['team_id' => $context['organization']->id]);
     $other = iamActivationAssignment($context['owner'], $otherRole);
@@ -244,7 +233,6 @@ it('rejects an unavailable assignment atomically with the rest of its batch', fu
     } else {
         $role = Role::factory()->create(match ($kind) {
             'foreign role' => ['team_id' => Organization::factory()->create()->id],
-            'wrong guard'  => ['team_id' => $context['organization']->id, 'guard_name' => 'web'],
             default        => ['team_id' => $context['organization']->id],
         });
         $invalid = MemberRole::factory()->create([
@@ -261,7 +249,7 @@ it('rejects an unavailable assignment atomically with the rest of its batch', fu
         'member_role_ids' => [$context['assignment']->id, $invalid->id], 'is_active' => false,
     ])->assertUnprocessable();
     expect($context['assignment']->fresh()->is_active)->toBeTrue()->and($invalid->fresh()->is_active)->toBeTrue();
-})->with(['foreign', 'other member', 'deleted assignment', 'foreign role', 'wrong guard', 'deleted role']);
+})->with(['foreign', 'other member', 'deleted assignment', 'foreign role', 'deleted role']);
 
 it('validates required activation and complete assignment batches before mutation', function (array $payload, array $errors): void {
     $context = iamActivationManagementContext();

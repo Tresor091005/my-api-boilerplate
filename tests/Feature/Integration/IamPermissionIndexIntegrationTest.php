@@ -10,6 +10,7 @@ use Lahatre\Iam\Models\Permission;
 use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
@@ -26,7 +27,7 @@ it('requires an authenticated organization role to list permissions', function (
         ->assertForbidden();
 });
 
-it('lists every permission for the active guard, including unassigned permissions', function (): void {
+it('lists every permission, including unassigned permissions', function (): void {
     $organization = Organization::factory()->create();
     $user = User::factory()->create();
     $member = OrganizationMember::factory()->create([
@@ -39,7 +40,7 @@ it('lists every permission for the active guard, including unassigned permission
         'member_id'       => $member->id,
         'role_id'         => $role->id,
     ]);
-    setPermissionsTeamId($organization->id);
+    Sentinel::setTeam($organization->id);
     $token = $user->createToken('permissions-test');
     $token->accessToken->update(['metadata' => [
         'organization_id' => $organization->id,
@@ -51,13 +52,12 @@ it('lists every permission for the active guard, including unassigned permission
     $first = Permission::factory()->create(['name' => 'catalog_product.list']);
     $second = Permission::factory()->create(['name' => 'catalog_product.retrieve']);
     $listPermission = Permission::factory()->create(['name' => 'iam_permission.list']);
-    Permission::factory()->create(['name' => 'other_guard.list', 'guard_name' => 'web']);
 
     $this->withToken($token->plainTextToken)
         ->getJson('/v1/iam/permissions')
         ->assertForbidden();
 
-    $memberRole->givePermissionTo($listPermission);
+    $memberRole->role->givePermission($listPermission);
 
     $this->getJson('/v1/iam/permissions')
         ->assertOk()
@@ -68,7 +68,8 @@ it('lists every permission for the active guard, including unassigned permission
         ->assertJsonPath('data.0.description', 'Allow list catalog_product.')
         ->assertJsonPath('data.1.id', $second->id)
         ->assertJsonPath('data.2.id', $listPermission->id)
-        ->assertJsonMissingPath('data.0.guard_name');
+        ->assertJsonMissingPath('data.0.guard_name')
+        ->assertJsonMissingPath('data.0.scope');
 });
 
 it('describes permissions in the request locale from their name', function (): void {
@@ -81,8 +82,8 @@ it('describes permissions in the request locale from their name', function (): v
         'member_id'       => $member->id,
         'role_id'         => $role->id,
     ]);
-    setPermissionsTeamId($organization->id);
-    $memberRole->givePermissionTo(Permission::factory()->create(['name' => 'iam_permission.list']));
+    Sentinel::setTeam($organization->id);
+    $memberRole->role->givePermission(Permission::factory()->create(['name' => 'iam_permission.list']));
     $token = $user->createToken('permissions-test');
     $token->accessToken->update(['metadata' => [
         'organization_id' => $organization->id,

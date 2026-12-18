@@ -29,13 +29,13 @@ required by business module routes.
 `ResolveAuthContext` reads the current personal access token metadata and
 resolves the selected organization, member, member role, and role. An
 incoherent token context raises an authentication error. `SetTeamPermissionsId`
-then configures Spatie's permission team to the selected organization and
-clears previously loaded role/permission relations.
+then sets sentinel's team to the selected organization (`Sentinel::setTeam()`),
+the organization `currentOrganizationId()` returns.
 
 Middleware priority places `ResolveAuthContext` and `SetTeamPermissionsId`
 before `SubstituteBindings`, after Sanctum authentication. Nested model binding
 can therefore use organization-scoped relations on the first request, without
-depending on an already initialized Spatie team context.
+depending on an already initialized team context.
 
 Authentication routes that only need a user use `auth:sanctum` and
 `ResolveAuthContext`. Routes that authorize organization-scoped behavior use

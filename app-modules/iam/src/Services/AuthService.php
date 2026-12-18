@@ -165,7 +165,7 @@ class AuthService
 
     public function currentPermissions(MemberRole $memberRole): Collection
     {
-        return $memberRole->getPermissionsViaRoles();
+        return $memberRole->role->permissions()->orderBy('name')->get();
     }
 
     private function findAccessibleMemberRole(User $user, string $memberRoleId): MemberRole

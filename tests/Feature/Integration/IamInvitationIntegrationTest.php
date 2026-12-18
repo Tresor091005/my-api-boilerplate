@@ -21,12 +21,13 @@ use Lahatre\Iam\Models\User;
 use Lahatre\Iam\Notifications\InvitationLinkNotification;
 use Lahatre\Iam\Services\InvitationService;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 use Lahatre\Shared\Enums\QueueName;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     $this->withoutMiddleware(ThrottleRequests::class);
     Queue::fake();
     Notification::fake();
@@ -34,7 +35,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 });
 
 /** @return array{organization: Organization, user: User, role: Role} */
@@ -43,13 +44,13 @@ function authenticatedInvitationContext(array $abilities = ['list', 'retrieve', 
     $organization = Organization::factory()->create();
     $user = User::factory()->create();
     $member = OrganizationMember::factory()->create(['organization_id' => $organization->id, 'user_id' => $user->id]);
-    setPermissionsTeamId($organization->id);
+    Sentinel::setTeam($organization->id);
     $role = Role::factory()->create(['team_id' => $organization->id]);
     $memberRole = MemberRole::factory()->create([
         'organization_id' => $organization->id, 'member_id' => $member->id, 'role_id' => $role->id,
     ]);
     foreach ($abilities as $ability) {
-        $memberRole->givePermissionTo(Permission::factory()->create(['name' => "iam_invitation.{$ability}"]));
+        $memberRole->role()->firstOrFail()->givePermission(Permission::factory()->create(['name' => "iam_invitation.{$ability}"]));
     }
     $token = $user->createToken('invitation-api-test');
     $token->accessToken->update(['metadata' => [
@@ -110,7 +111,7 @@ it('creates one normalized invitation without creating an account or membership 
 it('lists and retrieves only the current tenant invitations with optional roles and no permission include', function (): void {
     $context = authenticatedInvitationContext();
     $permission = Permission::factory()->create(['name' => 'catalog_product.list']);
-    $context['role']->givePermissionTo($permission);
+    $context['role']->givePermission($permission);
     $own = createInvitationThroughApi('own@example.com', [$context['role']->id]);
     $other = Invitation::factory()->create();
     $deleted = Invitation::factory()->create(['organization_id' => $context['organization']->id]);
@@ -205,7 +206,7 @@ it('replaces offered roles without changing the emailed token and acceptance use
     $job = queuedInvitationLinks()->first();
     $roles = Role::factory()->count(2)->create(['team_id' => $context['organization']->id]);
     $permission = Permission::factory()->create(['name' => 'catalog_product.list']);
-    $roles->first()->givePermissionTo($permission);
+    $roles->first()->givePermission($permission);
     $this->putJson("/v1/iam/invitations/{$invitation->id}/roles", ['role_ids' => $roles->modelKeys()])->assertNoContent();
     expect($invitation->fresh()->token_hash)->toBe(hash('sha256', $job->token));
     Queue::assertPushed(SendInvitationLink::class, 1);
@@ -218,8 +219,8 @@ it('replaces offered roles without changing the emailed token and acceptance use
     expect($memberRoles->pluck('role_id')->all())->toEqualCanonicalizing($roles->modelKeys())
         ->and($user->first_name)->toBe('Invited')->and($user->email_verified_at)->not->toBeNull()
         ->and($user->tokens()->count())->toBe(1);
-    setPermissionsTeamId($context['organization']->id);
-    expect($memberRoles->firstWhere('role_id', $roles->first()->id)->hasPermissionTo($permission))->toBeTrue();
+    Sentinel::setTeam($context['organization']->id);
+    expect($memberRoles->firstWhere('role_id', $roles->first()->id)->role()->firstOrFail()->hasPermission($permission->name))->toBeTrue();
     $this->withToken($accepted->json('data.access_token'));
     app('auth')->forgetGuards();
     $activeMemberRole = $memberRoles->firstWhere('role_id', $roles->first()->id);
@@ -381,12 +382,11 @@ it('protects accepted invitations while the recipient is still a member and reus
     expect(OrganizationMember::query()->where('organization_id', $context['organization']->id)->where('user_id', $user->id)->count())->toBe(1);
 });
 
-it('rejects empty, duplicate, foreign, system, other guard and deleted offered roles', function (string $kind): void {
+it('rejects empty, duplicate, foreign, system and deleted offered roles', function (string $kind): void {
     $context = authenticatedInvitationContext();
     $role = match ($kind) {
         'foreign' => Role::factory()->create(['team_id' => Organization::factory()->create()->id]),
-        'system'  => Role::factory()->create(['team_id' => null, 'is_builtin' => true]),
-        'guard'   => Role::factory()->create(['team_id' => $context['organization']->id, 'guard_name' => 'web']),
+        'system'  => Role::factory()->create(['team_id' => null]),
         default   => $context['role'],
     };
     if ($kind === 'deleted') {
@@ -401,7 +401,7 @@ it('rejects empty, duplicate, foreign, system, other guard and deleted offered r
         ->assertUnprocessable()->assertJsonValidationErrors($error);
     expect(Invitation::query()->count())->toBe(0);
     Queue::assertNotPushed(SendInvitationLink::class);
-})->with(['empty', 'duplicate', 'foreign', 'system', 'guard', 'deleted']);
+})->with(['empty', 'duplicate', 'foreign', 'system', 'deleted']);
 
 it('rolls back acceptance if any offered role was deleted after sending and permits replacing it', function (): void {
     $context = authenticatedInvitationContext();

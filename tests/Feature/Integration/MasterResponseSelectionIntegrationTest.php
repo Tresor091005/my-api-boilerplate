@@ -24,20 +24,20 @@ use Lahatre\Master\Support\UnitCache;
 use Lahatre\Organization\Models\Organization;
 use Lahatre\ResponseSelection\Testing\AssertsBoundedQueries;
 use Lahatre\ResponseSelection\Testing\AssertsResponseFieldIsolation;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(DatabaseTransactions::class, AssertsBoundedQueries::class, AssertsResponseFieldIsolation::class);
 
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     $this->organization = Organization::factory()->create(['name' => 'Master Selection Organization']);
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
 
     $user = User::factory()->create();
     $this->member = OrganizationMember::create(['user_id' => $user->id, 'organization_id' => $this->organization->id]);
-    $role = Role::query()->firstOrCreate(['name' => 'master-selection-reader', 'guard_name' => 'sanctum', 'team_id' => $this->organization->id]);
+    $role = Role::query()->firstOrCreate(['name' => 'master-selection-reader', 'team_id' => $this->organization->id]);
     $memberRole = MemberRole::create([
         'organization_id' => $this->organization->id,
         'member_id'       => $this->member->id,
@@ -49,9 +49,9 @@ beforeEach(function (): void {
         'master_note.create', 'master_note.visibility_organization', 'master_unit.list', 'master_unit.create',
     ];
     foreach ($permissions as $permission) {
-        Permission::query()->firstOrCreate(['name' => $permission, 'guard_name' => 'sanctum']);
+        Permission::query()->firstOrCreate(['name' => $permission]);
     }
-    $memberRole->givePermissionTo($permissions);
+    $memberRole->role->givePermission($permissions);
 
     $token = $user->createToken('master-selection-token');
     $token->accessToken->update(['metadata' => [

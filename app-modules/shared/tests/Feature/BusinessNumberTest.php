@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Lahatre\Sentinel\Facades\Sentinel;
 use Lahatre\Shared\Exceptions\AssertionException;
 use Lahatre\Shared\Exceptions\BusinessNumberException;
 use Lahatre\Shared\Services\BusinessNumberService as BusinessNumber;
@@ -19,11 +20,11 @@ use function Pest\Laravel\travelTo;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    setPermissionsTeamId(Str::uuid7()->toString());
+    Sentinel::setTeam(Str::uuid7()->toString());
 });
 
 afterEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     travelBack();
 });
 
@@ -96,13 +97,13 @@ it('isolates counters by organization', function (): void {
     $organizationB = Str::uuid7()->toString();
     travelTo('2026-08-21');
 
-    setPermissionsTeamId($organizationA);
+    Sentinel::setTeam($organizationA);
     expect(BusinessNumber::next('invoice'))->toBe('INV-2026-000001');
 
-    setPermissionsTeamId($organizationB);
+    Sentinel::setTeam($organizationB);
     expect(BusinessNumber::next('invoice'))->toBe('INV-2026-000001');
 
-    setPermissionsTeamId($organizationA);
+    Sentinel::setTeam($organizationA);
     expect(BusinessNumber::next('invoice'))->toBe('INV-2026-000002');
 });
 

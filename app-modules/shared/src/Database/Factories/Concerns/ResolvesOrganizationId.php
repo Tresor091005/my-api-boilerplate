@@ -6,12 +6,13 @@ namespace Lahatre\Shared\Database\Factories\Concerns;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 trait ResolvesOrganizationId
 {
     protected function resolveOrganizationId(): string
     {
-        $organizationId = getPermissionsTeamId();
+        $organizationId = Sentinel::team();
 
         if (is_string($organizationId) && $organizationId !== '') {
             return $organizationId;

@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace Lahatre\Shared\Policies;
 
 use Illuminate\Database\Eloquent\Model;
+use Lahatre\Sentinel\Exceptions\UnknownPermission;
 use Lahatre\Shared\Registries\MorphMapRegistry;
-use Spatie\Permission\Exceptions\PermissionDoesNotExist;
 
 abstract class BasePolicy
 {
     protected function can(string $permission): bool
     {
         try {
-            return authContext()->memberRole()->hasPermissionTo($permission);
-        } catch (PermissionDoesNotExist) {
+            return authContext()->role()?->hasPermission($permission) ?? false;
+        } catch (UnknownPermission) {
             return false;
         }
     }

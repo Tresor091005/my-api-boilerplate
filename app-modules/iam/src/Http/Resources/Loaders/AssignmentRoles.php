@@ -24,7 +24,6 @@ final class AssignmentRoles implements VirtualIncludeLoader
     public function load(Collection $parents, BuiltValues $built): array
     {
         $roles = Role::query()
-            ->where('guard_name', config('auth.defaults.guard'))
             ->whereIn('id', $parents->map(fn (Model $memberRole): mixed => $memberRole->getAttribute('role_id'))->unique()->values()->all())
             ->get()
             ->keyBy('id');

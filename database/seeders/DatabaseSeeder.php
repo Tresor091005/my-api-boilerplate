@@ -24,6 +24,7 @@ use Lahatre\Iam\Services\OrganizationOnboardingService;
 use Lahatre\Organization\Data\OrganizationData;
 use Lahatre\Organization\Models\Organization;
 use Lahatre\Sale\Database\Seeders\SaleSeeder;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 class DatabaseSeeder extends Seeder
 {
@@ -66,7 +67,7 @@ class DatabaseSeeder extends Seeder
             ->where('organization_id', $organization->id)
             ->firstOrFail();
 
-        setPermissionsTeamId($organization->id);
+        Sentinel::setTeam($organization->id);
 
         $this->call([
             CategorySeeder::class,
@@ -90,12 +91,10 @@ class DatabaseSeeder extends Seeder
 
     public function assignRole(OrganizationMember $member, Role $role)
     {
-        $memberRole = MemberRole::firstOrCreate([
+        MemberRole::firstOrCreate([
             'organization_id' => $member->organization_id,
             'member_id'       => $member->id,
             'role_id'         => $role->id,
         ]);
-
-        $memberRole->syncRoles($role);
     }
 }

@@ -9,6 +9,7 @@ use Lahatre\Catalog\Models\StockLocation;
 use Lahatre\Catalog\Tests\Concerns\InteractsWithCatalogTenantContext;
 use Lahatre\Inventory\Contracts\InventoryInterface;
 use Lahatre\Inventory\Data\InventoryLocationConfigurationData;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class, InteractsWithCatalogTenantContext::class);
 
@@ -34,9 +35,9 @@ it('counts only the active stock locations of the organization', function (): vo
     $location($this->organizationId);
     $location($this->organizationId);
     $location($this->organizationId, isActive: false);
-    setPermissionsTeamId($this->otherOrganizationId);
+    Sentinel::setTeam($this->otherOrganizationId);
     $location($this->otherOrganizationId);
-    setPermissionsTeamId($this->organizationId);
+    Sentinel::setTeam($this->organizationId);
 
     expect(app(FeatureRegistry::class)->count('catalog.stock_locations', $this->organizationId))->toBe(2);
 });

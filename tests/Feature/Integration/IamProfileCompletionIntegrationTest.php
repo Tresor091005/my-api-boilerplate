@@ -11,12 +11,13 @@ use Lahatre\Iam\Models\Invitation;
 use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     authContext()->clear();
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     app('auth')->forgetGuards();
     $this->withoutMiddleware(ThrottleRequests::class);
     Queue::fake();

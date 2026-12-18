@@ -23,6 +23,7 @@ use Lahatre\Catalog\Models\VariantOptionValue;
 use Lahatre\Catalog\ViewData\SellableItemViewData;
 use Lahatre\Master\Contracts\MasterInterface;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 use Lahatre\Tax\Tests\Concerns\InteractsWithTaxTenant;
 
 uses(DatabaseTransactions::class, InteractsWithTaxTenant::class);
@@ -303,6 +304,7 @@ it('runs as many queries for 12 requests as for 2', function (): void {
 
     $countQueries = function (array $requested) use ($pairs, $vat): int {
         app()->forgetScopedInstances();
+        Sentinel::setTeam($this->organization->id);
         cache()->flush();
         DB::flushQueryLog();
         DB::enableQueryLog();

@@ -17,12 +17,13 @@ use Lahatre\Iam\Models\User;
 use Lahatre\Iam\Notifications\EmailLoginCodeNotification;
 use Lahatre\Iam\Services\EmailLoginService;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 use Lahatre\Shared\Enums\QueueName;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     app('auth')->forgetGuards();
     $this->withoutMiddleware(ThrottleRequests::class);
     Queue::fake();
@@ -30,7 +31,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 });
 
 /** @return array{id: string, job: SendLoginCode} */

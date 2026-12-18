@@ -11,16 +11,16 @@ use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Library\Models\Folder;
 use Lahatre\Organization\Models\Organization;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     $this->organization = Organization::factory()->create(['name' => 'Folder Test Organization']);
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
 
     $this->user = User::factory()->create();
     $this->member = OrganizationMember::query()->create([
@@ -28,9 +28,8 @@ beforeEach(function (): void {
         'organization_id' => $this->organization->id,
     ]);
     $this->role = Role::query()->firstOrCreate([
-        'name'       => 'folder-endpoints-admin',
-        'guard_name' => 'sanctum',
-        'team_id'    => $this->organization->id,
+        'name'    => 'folder-endpoints-admin',
+        'team_id' => $this->organization->id,
     ]);
     $this->memberRole = MemberRole::query()->create([
         'organization_id' => $this->organization->id,
@@ -48,12 +47,11 @@ beforeEach(function (): void {
 
     foreach ($permissions as $permissionName) {
         Permission::query()->firstOrCreate([
-            'name'       => $permissionName,
-            'guard_name' => 'sanctum',
+            'name' => $permissionName,
         ]);
     }
 
-    $this->memberRole->givePermissionTo($permissions);
+    $this->memberRole->role->givePermission($permissions);
     $token = $this->user->createToken('folder-endpoints-token');
     $token->accessToken->update([
         'metadata' => [

@@ -10,16 +10,17 @@ use Lahatre\Iam\Models\Permission;
 use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     $this->withoutMiddleware(ThrottleRequests::class);
 });
 
 afterEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 });
 
 /**
@@ -31,13 +32,13 @@ function authenticatedOrganizationMemberReadContext(array $abilities = ['list', 
     $organization = Organization::factory()->create();
     $user = User::factory()->create();
     $member = OrganizationMember::factory()->create(['organization_id' => $organization->id, 'user_id' => $user->id]);
-    setPermissionsTeamId($organization->id);
+    Sentinel::setTeam($organization->id);
     $role = Role::factory()->create(['team_id' => $organization->id]);
     $memberRole = MemberRole::factory()->create([
         'organization_id' => $organization->id, 'member_id' => $member->id, 'role_id' => $role->id,
     ]);
     foreach ($abilities as $ability) {
-        $memberRole->givePermissionTo(Permission::factory()->create(['name' => "iam_organization_member.{$ability}"]));
+        $memberRole->role->givePermission(Permission::factory()->create(['name' => "iam_organization_member.{$ability}"]));
     }
     $token = $user->createToken('organization-member-read-test');
     $token->accessToken->update(['metadata' => [
@@ -92,7 +93,7 @@ it('always loads user profiles and loads active member roles only through reques
     $context = authenticatedOrganizationMemberReadContext();
     $member = $context['member'];
     $otherMembership = OrganizationMember::factory()->create(['user_id' => $context['user']->id]);
-    $systemRole = Role::factory()->create(['team_id' => null, 'is_builtin' => true]);
+    $systemRole = Role::factory()->create(['team_id' => null]);
     $systemAssignment = MemberRole::factory()->create([
         'organization_id' => $context['organization']->id, 'member_id' => $member->id, 'role_id' => $systemRole->id,
     ]);

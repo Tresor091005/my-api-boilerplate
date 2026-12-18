@@ -27,7 +27,7 @@ use Lahatre\Master\Models\Currency;
 use Lahatre\Master\Models\Unit;
 use Lahatre\Master\Models\UnitGroup;
 use Lahatre\Master\Support\UnitCache;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class, InteractsWithInventoryTestFixtures::class);
 
@@ -39,7 +39,7 @@ beforeEach(function (): void {
         SetTeamPermissionsId::class,
     ]);
     $this->ensureInventoryTestTables();
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     $user = User::factory()->create();
     $member = OrganizationMember::create([
@@ -47,9 +47,8 @@ beforeEach(function (): void {
         'organization_id' => $this->organizationId,
     ]);
     $role = Role::query()->create([
-        'name'       => 'inventory-read-test-role',
-        'guard_name' => 'sanctum',
-        'team_id'    => $this->organizationId,
+        'name'    => 'inventory-read-test-role',
+        'team_id' => $this->organizationId,
     ]);
     $memberRole = MemberRole::create([
         'organization_id' => $this->organizationId,
@@ -65,11 +64,10 @@ beforeEach(function (): void {
     ];
     foreach ($permissions as $permission) {
         Permission::query()->create([
-            'name'       => $permission,
-            'guard_name' => 'sanctum',
+            'name' => $permission,
         ]);
     }
-    $memberRole->givePermissionTo($permissions);
+    $memberRole->role->givePermission($permissions);
     authContext()->setContext($user, [
         'organization_id' => $this->organizationId,
         'member_id'       => $member->id,

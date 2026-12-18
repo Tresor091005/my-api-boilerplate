@@ -11,11 +11,9 @@ uses(RefreshDatabase::class);
 it('finds in the database exactly the roles it accepts one by one in an organization', function (): void {
     $organization = Organization::factory()->create();
     $roles = [
-        'own'                  => Role::factory()->create(['team_id' => $organization->id]),
-        'built-in'             => Role::factory()->create(['team_id' => null, 'is_builtin' => true]),
-        'other organization'   => Role::factory()->create(['team_id' => Organization::factory()->create()->id]),
-        'global, not built-in' => Role::factory()->create(['team_id' => null]),
-        'other guard'          => Role::factory()->create(['team_id' => $organization->id, 'guard_name' => 'web']),
+        'own'                => Role::factory()->create(['team_id' => $organization->id]),
+        'built-in'           => Role::factory()->create(['team_id' => null]),
+        'other organization' => Role::factory()->create(['team_id' => Organization::factory()->create()->id]),
     ];
 
     $accepted = array_keys(array_filter($roles, fn (Role $role): bool => $role->isUsableIn($organization->id)));

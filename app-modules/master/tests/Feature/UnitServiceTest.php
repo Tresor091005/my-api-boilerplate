@@ -15,13 +15,14 @@ use Lahatre\Master\Models\Unit;
 use Lahatre\Master\Models\UnitGroup;
 use Lahatre\Master\Services\UnitService;
 use Lahatre\Master\Support\UnitCache;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     $this->service = app(UnitService::class);
     $this->organizationId = Str::uuid7()->toString();
-    setPermissionsTeamId($this->organizationId);
+    Sentinel::setTeam($this->organizationId);
 });
 
 it('lists both system units and tenant units but excludes other tenant units', function (): void {

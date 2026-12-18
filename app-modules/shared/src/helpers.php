@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Lahatre\Iam\Auth\AuthContext;
+use Lahatre\Sentinel\Facades\Sentinel;
 use Lahatre\Shared\Support\DeterministicCursorPagination;
 
 if (!function_exists('authContext')) {
@@ -22,7 +23,7 @@ if (!function_exists('currentOrganizationId')) {
     /** Resolve the organization identifier established for the current request. */
     function currentOrganizationId(): string
     {
-        $organizationId = getPermissionsTeamId();
+        $organizationId = Sentinel::team();
 
         if (!is_string($organizationId) || $organizationId === '') {
             throw new AuthorizationException(__('shared::exceptions.organization_context_required'));

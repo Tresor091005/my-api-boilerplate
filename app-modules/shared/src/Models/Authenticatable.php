@@ -8,7 +8,6 @@ use Illuminate\Foundation\Auth\User as BaseAuthenticatable;
 use Illuminate\Notifications\Notifiable;
 use Lahatre\Shared\Traits\SharedTraits;
 use Laravel\Sanctum\HasApiTokens;
-use Spatie\Permission\Traits\HasRoles;
 
 /**
  * @property string $id
@@ -16,15 +15,6 @@ use Spatie\Permission\Traits\HasRoles;
  */
 abstract class Authenticatable extends BaseAuthenticatable
 {
-    use HasApiTokens, HasRoles, Notifiable;
+    use HasApiTokens, Notifiable;
     use SharedTraits;
-
-    // This config force use of a single guard by spatie/laravel-permissions
-    // Should be equal to config('auth.defaults.guard') value
-    protected string $guard_name = 'sanctum';
-
-    protected function getDefaultGuardName(): string
-    {
-        return $this->guard_name;
-    }
 }

@@ -13,6 +13,7 @@ use Lahatre\Iam\Models\Permission;
 use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
@@ -28,7 +29,7 @@ afterEach(function (): void {
 function resetIamActiveContext(): void
 {
     authContext()->clear();
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     app('auth')->forgetGuards();
 }
 
@@ -46,9 +47,6 @@ function createIamActiveContext(
     $assignment = MemberRole::factory()->create([
         'organization_id' => $organization->id, 'member_id' => $member->id, 'role_id' => $role->id,
     ]);
-    setPermissionsTeamId($organization->id);
-    $assignment->syncRoles($role);
-    setPermissionsTeamId(null);
 
     return ['organization' => $organization, 'user' => $user, 'member' => $member, 'role' => $role, 'assignment' => $assignment];
 }
@@ -212,14 +210,9 @@ it('clears a previous context before resolving user-only or invalid metadata', f
         ->and($resolver->role())->toBeNull();
 });
 
-it('rejects a role from another organization or guard, or a global role not built in, before using or selecting its context', function (string $mismatch): void {
+it('rejects a role from another organization before using or selecting its context', function (): void {
     $context = createIamActiveContext();
-    $context['role']->update(match ($mismatch) {
-        'organization' => ['team_id' => Organization::factory()->create()->id],
-        'guard'        => ['guard_name' => 'web'],
-        'global'       => ['team_id' => null, 'is_builtin' => false],
-        default        => throw new LogicException("Unknown mismatch [{$mismatch}]."),
-    });
+    $context['role']->update(['team_id' => Organization::factory()->create()->id]);
     useIamActiveContextToken($context['user'], $context['assignment']);
     $this->getJson('/v1/auth/current-permissions')->assertForbidden();
     resetIamActiveContext();
@@ -227,10 +220,10 @@ it('rejects a role from another organization or guard, or a global role not buil
     $this->withToken($token->plainTextToken)
         ->postJson('/v1/auth/switch-member-role', ['member_role_id' => $context['assignment']->id])->assertNotFound();
     expect(array_diff_key($token->accessToken->fresh()->getAttribute('metadata'), ['session' => true]))->toBe([]);
-})->with(['organization', 'guard', 'global']);
+});
 
 it('accepts active global built-in roles', function (): void {
-    $role = Role::factory()->create(['team_id' => null, 'is_builtin' => true]);
+    $role = Role::factory()->create(['team_id' => null]);
     $context = createIamActiveContext(role: $role);
     useIamActiveContextToken($context['user'], $context['assignment']);
     $this->getJson('/v1/auth/current-permissions')->assertOk();
@@ -243,8 +236,8 @@ it('exposes independent activation states when reading a member and its role ass
     foreach (['member', 'assignment', 'role'] as $level) {
         $target[$level]->update(['is_active' => false]);
     }
-    setPermissionsTeamId($actor['organization']->id);
-    $actor['assignment']->givePermissionTo(Permission::factory()->create(['name' => 'iam_organization_member.retrieve']));
+    Sentinel::setTeam($actor['organization']->id);
+    $actor['role']->givePermission(Permission::factory()->create(['name' => 'iam_organization_member.retrieve']));
     useIamActiveContextToken($actor['user'], $actor['assignment']);
     $this->getJson('/v1/iam/organization-members/'.$target['member']->id.'?include=member_roles.role')
         ->assertOk()->assertJsonPath('data.is_active', false)

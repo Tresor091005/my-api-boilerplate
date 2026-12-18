@@ -10,8 +10,9 @@ remain the schema authority; this page explains how the tables work together.
 - `iam_organization_members` links users to organizations.
 - `iam_member_roles` assigns roles to organization members and carries the
   selected role context used in Sanctum token metadata.
-- `iam_roles`, `iam_permissions`, and their Spatie pivot tables implement role
-  and permission authorization.
+- `iam_roles`, `iam_permissions`, and `iam_role_has_permissions` implement
+  role and permission authorization through sentinel. A member's role is
+  `iam_member_roles.role_id`; sentinel's `iam_model_has_*` tables stay empty.
 - `personal_access_tokens` stores Sanctum tokens, including JSON metadata used
   to restore the selected organization/member-role context.
 

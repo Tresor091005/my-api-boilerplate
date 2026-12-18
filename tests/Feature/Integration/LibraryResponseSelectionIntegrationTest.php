@@ -18,20 +18,20 @@ use Lahatre\Organization\Models\Organization;
 use Lahatre\ResponseSelection\Testing\AssertsBoundedQueries;
 use Lahatre\ResponseSelection\Testing\AssertsResponseFieldIsolation;
 use Lahatre\ResponseSelection\Testing\RendersApiResources;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(DatabaseTransactions::class, AssertsBoundedQueries::class, AssertsResponseFieldIsolation::class, RendersApiResources::class);
 
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     $this->organization = Organization::factory()->create(['name' => 'Library Selection Organization']);
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
 
     $user = User::factory()->create();
     $this->member = OrganizationMember::create(['user_id' => $user->id, 'organization_id' => $this->organization->id]);
-    $role = Role::query()->firstOrCreate(['name' => 'library-selection-reader', 'guard_name' => 'sanctum', 'team_id' => $this->organization->id]);
+    $role = Role::query()->firstOrCreate(['name' => 'library-selection-reader', 'team_id' => $this->organization->id]);
     $memberRole = MemberRole::create([
         'organization_id' => $this->organization->id,
         'member_id'       => $this->member->id,
@@ -40,9 +40,9 @@ beforeEach(function (): void {
 
     $permissions = ['library_file.list', 'library_file.retrieve', 'library_folder.list', 'library_folder.retrieve'];
     foreach ($permissions as $permission) {
-        Permission::query()->firstOrCreate(['name' => $permission, 'guard_name' => 'sanctum']);
+        Permission::query()->firstOrCreate(['name' => $permission]);
     }
-    $memberRole->givePermissionTo($permissions);
+    $memberRole->role->givePermission($permissions);
 
     $token = $user->createToken('library-selection-token');
     $token->accessToken->update(['metadata' => [

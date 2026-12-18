@@ -23,7 +23,7 @@ and the global API rate limiter. Business module routes additionally use
 | POST | `/v1/auth/switch-member-role` | Sanctum user | Select another member role on the current token; `204` by default, the account with `?response=resource`. |
 | POST | `/v1/auth/switch-platform` | Sanctum user | Move the current token to the platform level and clear its organization context; 403 unless the user is a platform user. `204` by default, the account with `?response=resource`. |
 | GET | `/v1/auth/current-permissions` | `auth.api` | Return permissions for the selected organization/role. |
-| GET | `/v1/iam/permissions` | `auth.api` + `iam_permission.list` | List all permissions for the active guard, including permissions not assigned to the current role. |
+| GET | `/v1/iam/permissions` | `auth.api` + `iam_permission.list` | List all permissions, including permissions not assigned to the current role. |
 
 Organization registration begins with only `email`. The mail links to the configured frontend
 URL with a single-use `token` and a display-only `has_account` flag. The final
@@ -196,8 +196,7 @@ per role: more than the system defines, so an editor reads a role's whole set
 before sending `permission_ids` back. Create requires `name` and `permission_ids`;
 `description` and `is_active` are optional; activation defaults to `true` on create.
 On update, omitting `is_active` preserves the stored state. Omitting `permission_ids` preserves the
-assignments, while `[]` clears them. The server sets `team_id`, `is_builtin`,
-and `guard_name`. System roles are readable but cannot be changed or deleted.
+assignments, while `[]` clears them. The server sets `team_id`; `is_builtin` is true for global roles only. System roles are readable but cannot be changed or deleted.
 Mutations return `204` by default; create and update accept
 `?response=resource` to return the role.
 
@@ -230,7 +229,7 @@ Administrator assignment is protected from withdrawal and deactivation; other re
 zero roles. Addition returns `204` by default, or a `201` collection with
 `?response=resource`. A returned assignment includes its role with `include=role`,
 without its permissions. Updates return `204` by default, or a `200` collection with
-`?response=resource`. They retain Spatie role associations and change neither
+`?response=resource`. They keep each assignment's role and change neither
 membership nor role activation.
 See [member role batches](../modules/iam.md#member-role-batches).
 

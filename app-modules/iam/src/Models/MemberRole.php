@@ -6,14 +6,12 @@ namespace Lahatre\Iam\Models;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Lahatre\Iam\Database\Factories\MemberRoleFactory;
 use Lahatre\Shared\Models\Authenticatable;
 use Lahatre\Shared\Traits\SharedTraits;
-use Spatie\Permission\Traits\HasRoles;
 
 /**
  * @property string $id
@@ -26,10 +24,6 @@ use Spatie\Permission\Traits\HasRoles;
  * @property CarbonImmutable|null $deleted_at
  * @property-read OrganizationMember $organizationMember
  * @property-read Role $role
- * @property-read Collection<int, Permission> $permissions
- * @property-read int|null $permissions_count
- * @property-read Collection<int, Role> $roles
- * @property-read int|null $roles_count
  *
  * @method static Builder<static>|MemberRole newModelQuery()
  * @method static Builder<static>|MemberRole newQuery()
@@ -39,27 +33,19 @@ use Spatie\Permission\Traits\HasRoles;
  * @method static Builder<static>|MemberRole whereMemberId($value)
  * @method static Builder<static>|MemberRole whereRoleId($value)
  * @method static Builder<static>|MemberRole whereUpdatedAt($value)
- * @method static Builder<static>|MemberRole permission($permissions, bool $without = false)
- * @method static Builder<static>|MemberRole withoutPermission($permissions)
- * @method static Builder<static>|MemberRole withoutRole($roles, ?string $guard = null)
  * @method static Builder<static>|MemberRole whereOrganizationId($value)
  * @method static MemberRoleFactory factory($count = null, $state = [])
  * @method static Builder<static>|MemberRole onlyTrashed()
  * @method static Builder<static>|MemberRole withTrashed(bool $withTrashed = true)
  * @method static Builder<static>|MemberRole withoutTrashed()
  * @method static Builder<static>|MemberRole whereDeletedAt($value)
- * @method static Builder<static>|MemberRole team($teams, bool $without = false)
- * @method static Builder<static>|MemberRole withoutTeam($teams)
  *
  * @mixin \Eloquent
  */
 class MemberRole extends Model
 {
-    use HasRoles;
     use SharedTraits;
     use SoftDeletes;
-
-    protected string $guard_name = 'sanctum';
 
     protected $table = 'iam_member_roles';
 
@@ -84,11 +70,6 @@ class MemberRole extends Model
         'updated_at'      => 'immutable_datetime',
         'deleted_at'      => 'immutable_datetime',
     ];
-
-    protected function getDefaultGuardName(): string
-    {
-        return $this->guard_name;
-    }
 
     /** Validate already resolved access records without loading relations. */
     public function hasValidContextFor(Authenticatable $user, ?OrganizationMember $member, ?Role $role): bool

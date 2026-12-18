@@ -24,14 +24,14 @@ use Lahatre\Master\Models\Unit;
 use Lahatre\Master\Models\UnitGroup;
 use Lahatre\Master\Support\UnitCache;
 use Lahatre\Organization\Models\Organization;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(DatabaseTransactions::class);
 
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
 
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     $this->organization = Organization::factory()->create([
         'name' => 'Catalog Tenant A',
@@ -40,7 +40,7 @@ beforeEach(function (): void {
         'name' => 'Catalog Tenant B',
     ]);
 
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
 
     $this->user = User::factory()->create();
     $this->member = OrganizationMember::create([
@@ -49,9 +49,8 @@ beforeEach(function (): void {
     ]);
 
     $this->role = Role::query()->firstOrCreate([
-        'name'       => 'catalog-tenant-admin',
-        'guard_name' => 'sanctum',
-        'team_id'    => $this->organization->id,
+        'name'    => 'catalog-tenant-admin',
+        'team_id' => $this->organization->id,
     ]);
     $this->memberRole = MemberRole::create([
         'organization_id' => $this->organization->id,
@@ -72,11 +71,10 @@ beforeEach(function (): void {
 
     collect($permissions)->each(function (string $permissionName): void {
         Permission::query()->firstOrCreate([
-            'name'       => $permissionName,
-            'guard_name' => 'sanctum',
+            'name' => $permissionName,
         ]);
     });
-    $this->memberRole->givePermissionTo($permissions);
+    $this->memberRole->role->givePermission($permissions);
 
     $token = $this->user->createToken('tenant-token');
     $token->accessToken->update([

@@ -61,9 +61,4 @@ return [
         'roles_unavailable' => 'One or more offered roles are unavailable. Replace the invitation roles before continuing.',
         'unavailable_email' => 'This email address cannot be invited.',
     ],
-    'migration' => [
-        'config_not_loaded'   => 'Error: config/permission.php not loaded. Run [php artisan config:clear] and try again.',
-        'config_not_found'    => 'Error: config/permission.php not found and defaults could not be merged. Please publish the package configuration before proceeding, or drop the tables manually.',
-        'team_key_not_loaded' => 'Error: team_foreign_key on config/permission.php not loaded. Run [php artisan config:clear] and try again.',
-    ],
 ];

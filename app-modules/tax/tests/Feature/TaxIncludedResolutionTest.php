@@ -6,6 +6,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Lahatre\Master\Contracts\MasterInterface;
+use Lahatre\Sentinel\Facades\Sentinel;
 use Lahatre\Tax\Contracts\TaxInterface;
 use Lahatre\Tax\Data\IncludedTaxAmountData;
 use Lahatre\Tax\Exceptions\TaxException;
@@ -248,6 +249,7 @@ it('resolves amounts with and without contained taxes together, with as many que
     $profile = $this->createProfile([['tax_id' => $this->vat->id, 'treatment' => 'standard']]);
     $countQueries = function (int $lineCount) use ($profile): int {
         app()->forgetScopedInstances();
+        Sentinel::setTeam($this->organization->id);
         cache()->flush();
         $lines = collect(range(1, $lineCount))->mapWithKeys(fn (int $index): array => [
             "line-{$index}" => $this->taxableLine($profile->id, (string) ($index * 1180), [

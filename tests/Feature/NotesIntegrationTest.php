@@ -24,18 +24,18 @@ use Lahatre\Master\Models\NoteMention;
 use Lahatre\Master\Models\Unit;
 use Lahatre\Master\Services\NoteService;
 use Lahatre\Organization\Models\Organization;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(DatabaseTransactions::class);
 
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
 
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     $this->organization = Organization::factory()->create(['name' => 'Notes Organization']);
     $this->otherOrganization = Organization::factory()->create(['name' => 'Other Notes Organization']);
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
 
     $this->user = User::factory()->create();
     $this->member = OrganizationMember::create([
@@ -44,9 +44,8 @@ beforeEach(function (): void {
     ]);
 
     $this->role = Role::query()->firstOrCreate([
-        'name'       => 'notes-admin',
-        'guard_name' => 'sanctum',
-        'team_id'    => $this->organization->id,
+        'name'    => 'notes-admin',
+        'team_id' => $this->organization->id,
     ]);
     $this->memberRole = MemberRole::create([
         'organization_id' => $this->organization->id,
@@ -67,12 +66,11 @@ beforeEach(function (): void {
 
     foreach ($permissions as $permissionName) {
         Permission::query()->firstOrCreate([
-            'name'       => $permissionName,
-            'guard_name' => 'sanctum',
+            'name' => $permissionName,
         ]);
     }
 
-    $this->memberRole->givePermissionTo($permissions);
+    $this->memberRole->role->givePermission($permissions);
 
     $this->token = $this->user->createToken('notes-token');
     $this->token->accessToken->update([
@@ -361,9 +359,8 @@ it('enforces note ownership, collective permissions, and visible reply counts', 
         'organization_id' => $this->organization->id,
     ]);
     $secondRole = Role::query()->firstOrCreate([
-        'name'       => 'notes-observer-'.$secondMember->id,
-        'guard_name' => 'sanctum',
-        'team_id'    => $this->organization->id,
+        'name'    => 'notes-observer-'.$secondMember->id,
+        'team_id' => $this->organization->id,
     ]);
     $secondMemberRole = MemberRole::create([
         'organization_id' => $this->organization->id,
@@ -427,7 +424,7 @@ it('enforces note ownership, collective permissions, and visible reply counts', 
         'member_ids' => [$secondMember->id],
     ])->assertNoContent();
 
-    $this->memberRole->revokePermissionTo([
+    $this->memberRole->role->revokePermission([
         'master_note.pin',
         'master_note.mention',
         'master_note.visibility_organization',
@@ -457,7 +454,7 @@ it('enforces note ownership, collective permissions, and visible reply counts', 
         'member_ids'   => [$secondMember->id],
     ])->assertForbidden();
 
-    $this->memberRole->givePermissionTo([
+    $this->memberRole->role->givePermission([
         'master_note.pin',
         'master_note.mention',
         'master_note.visibility_organization',
@@ -535,7 +532,7 @@ it('returns models and a paginator from the note service and reports missing mem
 
 it('creates coherent notes and mentions without request context', function (): void {
     authContext()->clear();
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 
     $note = Note::factory()->create();
     $author = OrganizationMember::query()->findOrFail($note->author_id);

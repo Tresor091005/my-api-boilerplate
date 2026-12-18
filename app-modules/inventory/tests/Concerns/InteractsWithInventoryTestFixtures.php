@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use Lahatre\Inventory\Tests\Fixtures\TestInventoryAltMaterial;
 use Lahatre\Inventory\Tests\Fixtures\TestInventoryMaterial;
 use Lahatre\Inventory\Tests\Fixtures\TestInventoryWarehouse;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 trait InteractsWithInventoryTestFixtures
 {
@@ -58,7 +59,7 @@ trait InteractsWithInventoryTestFixtures
             ],
         ]);
 
-        setPermissionsTeamId($this->organizationId);
+        Sentinel::setTeam($this->organizationId);
     }
 
     protected function ensureInventoryTestTables(): void

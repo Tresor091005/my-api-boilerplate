@@ -18,6 +18,7 @@ use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Iam\Services\AuthService;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
@@ -35,7 +36,7 @@ afterEach(function (): void {
 function resetPlatformAccessContext(): void
 {
     authContext()->clear();
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     app('auth')->forgetGuards();
 }
 
@@ -49,9 +50,6 @@ function platformAccessOrganizationToken(?User $user = null, ?Role $role = null)
     $memberRole = MemberRole::factory()->create([
         'organization_id' => $organization->id, 'member_id' => $member->id, 'role_id' => $role->id,
     ]);
-    setPermissionsTeamId($organization->id);
-    $memberRole->syncRoles($role);
-    setPermissionsTeamId(null);
 
     $token = $user->createToken('platform-access-test');
     $token->accessToken->update(['metadata' => [

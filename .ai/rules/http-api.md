@@ -150,7 +150,8 @@ paths:
 - `app-modules/iam/src/Http/Middleware/EnsurePlatformAccess.php` checks the
   platform token marker and the platform membership once per request.
 - `app-modules/iam/src/Http/Middleware/SetTeamPermissionsId.php` requires a
-  valid organization/member-role context and sets the permission team scope.
+  valid organization/member-role context and sets sentinel's team
+  (`Sentinel::setTeam()`), which `currentOrganizationId()` reads.
 - `app-modules/iam/routes/iam-routes.php` shows the distinction between public
   authentication endpoints and authenticated IAM endpoints.
 - `app-modules/inventory/routes/inventory-routes.php` shows the standard

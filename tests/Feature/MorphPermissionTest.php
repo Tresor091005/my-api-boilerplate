@@ -47,6 +47,6 @@ it('discovers namespaced permissions without basename collisions', function (): 
         ->and(Permission::query()->where('name', 'master_address.create')->exists())->toBeFalse()
         ->and(Permission::query()->where('name', 'master_contact.create')->exists())->toBeFalse()
         ->and(app(MorphMapRegistry::class)->getAlias(Note::class))->toBe('master_note')
-        ->and(Role::query()->whereNull('team_id')->where('is_builtin', true)->pluck('name')->all())
+        ->and(Role::query()->whereNull('team_id')->pluck('name')->all())
         ->toBe([SysRole::Administrator->value]);
 });

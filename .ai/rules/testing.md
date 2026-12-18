@@ -25,7 +25,8 @@ paths:
   when the module contract does not need them; use the minimum foreign-key rows
   through `DB::table()` when importing another module would violate the
   dependency boundary.
-- Set the permissions team context explicitly when a test needs it. For API
+- Set the organization context explicitly with `Sentinel::setTeam()` when a
+  test needs it; `forgetScopedInstances()` clears it, as a new request does. For API
   endpoint tests that are about behavior rather than throttling, disable or
   neutralize the limiter explicitly instead of letting rate limits make the
   test order-dependent.

@@ -11,7 +11,7 @@ use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Master\Models\Currency;
 use Lahatre\Organization\Models\Organization;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
@@ -19,7 +19,7 @@ beforeEach(function (): void {
     authContext()->clear();
     app('auth')->forgetGuards();
     $this->withoutMiddleware(ThrottleRequests::class);
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     foreach (['USD', 'EUR'] as $code) {
         Currency::query()->firstOrCreate(['code' => $code], [
@@ -33,14 +33,14 @@ beforeEach(function (): void {
         'enable_currencies' => ['XOF'],
         'timezone'          => 'Africa/Porto-Novo',
     ]);
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
     $user = User::factory()->create();
     $this->user = $user;
     $member = OrganizationMember::create([
         'user_id'         => $user->id,
         'organization_id' => $this->organization->id,
     ]);
-    $role = Role::query()->firstOrCreate(['name' => 'organization-settings-admin', 'guard_name' => 'sanctum', 'team_id' => $this->organization->id]);
+    $role = Role::query()->firstOrCreate(['name' => 'organization-settings-admin', 'team_id' => $this->organization->id]);
     $memberRole = MemberRole::create([
         'organization_id' => $this->organization->id,
         'member_id'       => $member->id,
@@ -50,10 +50,10 @@ beforeEach(function (): void {
     $permissions = ['organization_setting.retrieve', 'organization_setting.update'];
 
     foreach ($permissions as $permission) {
-        Permission::query()->firstOrCreate(['name' => $permission, 'guard_name' => 'sanctum']);
+        Permission::query()->firstOrCreate(['name' => $permission]);
     }
 
-    $memberRole->givePermissionTo($permissions);
+    $memberRole->role->givePermission($permissions);
     $token = $user->createToken('organization-settings-token');
     $token->accessToken->update(['metadata' => [
         'organization_id' => $this->organization->id,
@@ -65,7 +65,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 });
 
 it('reads and updates the organization currency whitelist', function (): void {
@@ -93,8 +93,8 @@ it('reads and updates the organization currency whitelist', function (): void {
 });
 
 it('lets any member read the current settings, but only a permitted one manage them', function (): void {
-    $this->memberRole->syncPermissions([]);
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    $this->memberRole->role->syncPermissions([]);
+    Sentinel::flush();
 
     $this->getJson('/v1/organization/current-settings')
         ->assertOk()
@@ -167,7 +167,7 @@ it('does not change the organization name or timezone when currencies are invali
 })->with([[['USD']], [['XOF', 'ZZZ']]]);
 
 it('requires settings permissions to retrieve or rename the organization', function (): void {
-    $this->memberRole->syncPermissions([]);
+    $this->memberRole->role->syncPermissions([]);
     $this->getJson('/v1/organization/settings')->assertForbidden();
     $this->patchJson('/v1/organization/settings', ['name' => 'Unauthorized'])->assertForbidden();
     expect($this->organization->fresh()->name)->toBe($this->organization->name);

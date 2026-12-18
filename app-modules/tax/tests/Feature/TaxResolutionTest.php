@@ -6,6 +6,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Lahatre\Master\Contracts\MasterInterface;
+use Lahatre\Sentinel\Facades\Sentinel;
 use Lahatre\Tax\Contracts\TaxInterface;
 use Lahatre\Tax\Data\TaxData;
 use Lahatre\Tax\Exceptions\TaxException;
@@ -550,6 +551,7 @@ it('resolves many lines with a number of queries independent of their count', fu
     ];
     $countQueries = function (int $lineCount) use ($profiles): int {
         app()->forgetScopedInstances();
+        Sentinel::setTeam($this->organization->id);
         cache()->flush();
         $lines = collect(range(1, $lineCount))->mapWithKeys(fn (int $index): array => [
             "line-{$index}" => $this->taxableLine($profiles[$index % 2]->id, (string) ($index * 1000)),
@@ -575,6 +577,7 @@ it('produces the same result for the same configuration and inputs', function ()
 
     $first = $this->engine->resolve($this->taxableLine($profile->id, '12345'))->toArray();
     app()->forgetScopedInstances();
+    Sentinel::setTeam($this->organization->id);
     cache()->flush();
     $second = app(TaxInterface::class)->resolve($this->taxableLine($profile->id, '12345'))->toArray();
 
@@ -620,11 +623,13 @@ it('reuses compiled profiles from a serializing cache store until the configurat
     app()->forgetInstance('cache.store');
     Cache::clearResolvedInstances();
     app()->forgetScopedInstances();
+    Sentinel::setTeam($this->organization->id);
     $vat = $this->createPercentageTax('18', ['code' => 'VAT']);
     $profile = $this->createProfile([['tax_id' => $vat->id, 'treatment' => 'standard']]);
     $line = $this->taxableLine($profile->id, '10000');
     $resolveInNewRequest = function () use ($line): array {
         app()->forgetScopedInstances();
+        Sentinel::setTeam($this->organization->id);
         DB::flushQueryLog();
         DB::enableQueryLog();
         $total = app(TaxInterface::class)->resolve($line)->totalTaxAmount;
@@ -727,6 +732,7 @@ it('names the dependencies missing from a profile when it compiles a dependencie
     DB::table('tax_profile_lines')->where('tax_profile_id', $profile->id)->where('tax_id', $vat->id)->delete();
     cache()->flush();
     app()->forgetScopedInstances();
+    Sentinel::setTeam($this->organization->id);
 
     try {
         app(TaxInterface::class)->resolve($this->taxableLine($profile->id, '10000'));

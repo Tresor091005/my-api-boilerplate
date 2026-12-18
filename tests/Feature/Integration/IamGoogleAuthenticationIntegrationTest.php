@@ -23,13 +23,14 @@ use Lahatre\Iam\Models\Permission;
 use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     authContext()->clear();
     app('auth')->forgetGuards();
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     $this->withoutMiddleware(ThrottleRequests::class);
     Queue::fake();
     config([
@@ -42,7 +43,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 });
 
 /** @return array{private: string, jwk: array<string, string>} */
@@ -314,8 +315,8 @@ it('fails cleanly when Google is not configured or cannot provide verification k
 it('creates an organization for a Google session without email registration and provisions working permissions', function (): void {
     $permission = Permission::factory()->create(['name' => 'iam_role.list']);
     foreach (SysRole::cases() as $systemRole) {
-        $role = Role::factory()->create(['name' => $systemRole->value, 'team_id' => null, 'is_builtin' => true]);
-        $role->givePermissionTo($permission);
+        $role = Role::factory()->create(['name' => $systemRole->value, 'team_id' => null]);
+        $role->givePermission($permission);
     }
     $login = googleSignIn()->assertOk();
     $user = User::query()->findOrFail($login->json('data.user.id'));
@@ -335,8 +336,8 @@ it('creates an organization for a Google session without email registration and 
 
 it('accepts an invitation for the Google account and uses the current offered roles', function (): void {
     $organization = Organization::factory()->create();
-    $oldRole = Role::factory()->create(['team_id' => $organization->id, 'is_builtin' => false]);
-    $role = Role::factory()->create(['team_id' => $organization->id, 'is_builtin' => false]);
+    $oldRole = Role::factory()->create(['team_id' => $organization->id]);
+    $role = Role::factory()->create(['team_id' => $organization->id]);
     $token = Str::random(64);
     $invitation = Invitation::factory()->create(['organization_id' => $organization->id, 'email' => 'new.google@gmail.com', 'token_hash' => hash('sha256', $token)]);
     $invitation->roles()->syncWithPivotValues([$oldRole->id], ['organization_id' => $organization->id]);
@@ -347,8 +348,8 @@ it('accepts an invitation for the Google account and uses the current offered ro
     $assignment = MemberRole::query()->where('organization_id', $organization->id)->where('member_id', $member->id)->firstOrFail();
     expect($assignment->role_id)->toBe($role->id)->and($invitation->fresh()->accepted_at)->not->toBeNull();
     $this->postJson('/v1/auth/switch-member-role', ['member_role_id' => $assignment->id])->assertNoContent();
-    setPermissionsTeamId($organization->id);
-    expect($assignment->fresh()->hasRole($role))->toBeTrue();
+    Sentinel::setTeam($organization->id);
+    expect($assignment->fresh()->role_id === $role->id)->toBeTrue();
     $this->postJson('/v1/auth/invitations/accept', ['token' => $token])->assertUnprocessable();
 });
 

@@ -19,8 +19,8 @@ class RoleSummaryResource extends ApiResource
         $resource
             ->field('id')
             ->field('name')
-            ->field('description', columns: ['name', 'description', 'is_builtin'], computedBy: fn (Model $role): ?string => self::description($role))
-            ->field('is_builtin')
+            ->field('description', columns: ['name', 'description', 'team_id'], computedBy: fn (Model $role): ?string => self::description($role))
+            ->field('is_builtin', columns: ['team_id'], computedBy: fn (Model $role): bool => $role->getAttribute('team_id') === null)
             ->field('is_active');
     }
 
@@ -29,7 +29,7 @@ class RoleSummaryResource extends ApiResource
      */
     public static function description(Model $role): ?string
     {
-        $builtinRole = $role->getAttribute('is_builtin') ? SysRole::tryFrom((string) $role->getAttribute('name')) : null;
+        $builtinRole = $role->getAttribute('team_id') === null ? SysRole::tryFrom((string) $role->getAttribute('name')) : null;
 
         return $builtinRole?->description() ?? $role->getAttribute('description');
     }

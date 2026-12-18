@@ -11,12 +11,13 @@ use Lahatre\Master\Models\Currency;
 use Lahatre\Master\Models\Unit;
 use Lahatre\Master\Models\UnitGroup;
 use Lahatre\Master\Support\UnitCache;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     $this->organizationId = (string) str()->uuid();
-    setPermissionsTeamId($this->organizationId);
+    Sentinel::setTeam($this->organizationId);
 
     $this->cache = new UnitCache;
     $this->group = UnitGroup::factory()->create([
@@ -94,7 +95,7 @@ it('scopes cached units to system units and the current organization', function 
         'organization_id' => $otherOrganizationId,
     ]);
 
-    setPermissionsTeamId($organizationId);
+    Sentinel::setTeam($organizationId);
 
     $tenantCache = new UnitCache;
     $units = $tenantCache->units();
@@ -141,7 +142,7 @@ it('resets local memory when rewarming units', function (): void {
 });
 
 it('requires an active organization to load units', function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 
     (new UnitCache)->units();
 })->throws(AuthorizationException::class);

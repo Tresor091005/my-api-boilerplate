@@ -37,6 +37,7 @@ use Lahatre\Billing\Services\PlanService;
 use Lahatre\Billing\Services\PlanVersionService;
 use Lahatre\Billing\Services\SubscriptionService;
 use Lahatre\Billing\Services\TrialService;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
@@ -60,7 +61,7 @@ beforeEach(function (): void {
         );
     }
 
-    setPermissionsTeamId($this->organizationId);
+    Sentinel::setTeam($this->organizationId);
 });
 
 function insertBillingOrganization(string $ownerId): string

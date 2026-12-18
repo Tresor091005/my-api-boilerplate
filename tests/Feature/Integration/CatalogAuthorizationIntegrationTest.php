@@ -17,20 +17,20 @@ use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Master\Models\UnitGroup;
 use Lahatre\Organization\Models\Organization;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(DatabaseTransactions::class);
 
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
 
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     $this->organization = Organization::factory()->create([
         'name' => 'Integration Test Org',
     ]);
 
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
 
     $this->user = User::factory()->create();
     $this->member = OrganizationMember::create([
@@ -39,9 +39,8 @@ beforeEach(function (): void {
     ]);
 
     $this->role = Role::query()->firstOrCreate([
-        'name'       => 'integration-admin',
-        'guard_name' => 'sanctum',
-        'team_id'    => $this->organization->id,
+        'name'    => 'integration-admin',
+        'team_id' => $this->organization->id,
     ]);
 
     $this->memberRole = MemberRole::create([
@@ -61,11 +60,10 @@ beforeEach(function (): void {
 
     collect($permissions)->each(function (string $permissionName): void {
         Permission::query()->firstOrCreate([
-            'name'       => $permissionName,
-            'guard_name' => 'sanctum',
+            'name' => $permissionName,
         ]);
     });
-    $this->memberRole->givePermissionTo($permissions);
+    $this->memberRole->role->givePermission($permissions);
 
     $token = $this->user->createToken('integration-token');
     $token->accessToken->update([
@@ -96,7 +94,7 @@ it('enforces catalog permissions at http layer', function (): void {
     ]);
     $unitGroup = UnitGroup::factory()->create();
 
-    $this->memberRole->revokePermissionTo(Permission::query()->pluck('name')->all());
+    $this->memberRole->role->revokePermission(Permission::query()->pluck('name')->all());
 
     $this->getJson('/v1/catalog/categories')->assertForbidden();
     $this->getJson('/v1/catalog/bundles')->assertForbidden();

@@ -1,48 +1,55 @@
-# Roles and Permissions with Spatie
+# Roles and Permissions
 
-This project uses `spatie/laravel-permission` as the foundation for a
-team-aware role and permission system. This document describes the
-project-specific conventions and runtime behavior.
+This project uses `lahatre/sentinel` (`packages/sentinel`, see its
+[README](../../packages/sentinel/README.md)) for team-aware roles and
+permissions. This document describes the project-specific conventions and
+runtime behavior.
 
 ## 1. Philosophy and goals
 
 - **UUIDs by default:** All primary and foreign keys use UUIDs.
-- **Team context:** The permission system is designed to be multi-tenant. Each
-  user operates in a team context (`team_id`).
+- **Team context:** Each request operates in one organization, which is the
+  sentinel team (`team_id`).
 - **Built-in permissions:** The system discovers and registers system
   permissions and roles that users cannot modify, providing a stable baseline.
 - **Simple naming:** Permissions follow a predictable `[model].[action]`
-  convention, for example `posts.create`.
+  convention, for example `catalog_product.create`. Sentinel refuses any other
+  shape: lowercase segments of letters, digits and underscores joined by dots.
+- **One function per session:** A member acts under one role at a time, the
+  `MemberRole` their token selects. Its permissions are those of that role
+  only, so a member does only what the chosen function allows.
 
-## 2. Configuration (`permission.php`)
+## 2. Configuration (`sentinel.php`)
 
-The `@app-modules/iam/config/permission.php` configuration has been adapted
-for this project:
+`@app-modules/iam/config/sentinel.php`, applied by `IamServiceProvider` over
+the package defaults:
 
-- **Custom models:** It uses `Lahatre\Iam\Models\Permission` and
-  `Lahatre\Iam\Models\Role`, which extend Spatie's models.
-- **Table names:** Tables use the `iam_` prefix to avoid conflicts and make
-  ownership by the identity module explicit.
-- **UUID primary keys:** `column_names.model_morph_key` is `model_id`, and the
-  migrations use UUID helpers such as `uuid()`, `foreignUuid()`, and
-  `uuidMorphs()`.
-- **Team support (`teams`):** The feature is enabled (`'teams' => true`), which
-  adds a `team_id` column to the required tables and relations.
+- **Custom models:** `Lahatre\Iam\Models\Permission` and
+  `Lahatre\Iam\Models\Role`, which extend sentinel's models.
+- **Table names:** Tables use the `iam_` prefix to make ownership by the
+  identity module explicit.
+- **Keys:** `key_type` is `uuid`.
+- **Teams:** enabled. A role belongs to one organization (`team_id`) or is
+  global (`team_id = null`); only built-in global roles are usable, see
+  `Role::isUsableIn()`.
 
 ## 3. Migrations
 
-The `@app-modules/iam/database/migrations/..._create_permission_tables.php`
-migration customizes Spatie's base structure:
+`@app-modules/iam/database/migrations/..._create_permission_tables.php` runs
+sentinel's migration under that configuration, then adds the iam columns:
 
-- All primary keys (`id`) are `uuid()`.
-- Foreign keys and pivots use UUIDs.
 - **`iam_permissions`:** Stores no display text. `PermissionResource` derives
   `title` and `description` from the name `<model_alias>.<action>` with the
-  `iam::console.permissions.*` keys, in the request locale. A later migration
-  dropped the `title` and `description` columns that discovery once filled.
-- **`iam_roles`:** Adds `is_builtin` to identify system roles and `description`
-  for organization roles. A built-in role stores no description: the role
-  resources translate it from `SysRole` in the request locale.
+  `iam::console.permissions.*` keys, in the request locale.
+- **`iam_roles`:** Adds `description` for organization roles. A built-in role
+  is a global one (`team_id` null): the API renders `is_builtin` from it. It
+  stores no description: the role
+  resources translate it from `SysRole` in the request locale. `Role` uses
+  `SoftDeletes`, so sentinel adds `deleted_at`, ignores deleted roles and lets
+  their names be reused.
+- `iam_model_has_roles` and `iam_model_has_permissions` are created but stay
+  empty: a member's role is `iam_member_roles.role_id`, and no model uses
+  `HasRoles` or `HasPermissions` today.
 
 ## 4. Morph Map And System Permission Discovery
 
@@ -84,12 +91,12 @@ policy authorization denies access by returning `false`.
 
 The role API uses `iam_role.list`, `retrieve`, `create`, `update`, and `delete`.
 Its policy allows reads for built-in global roles and current-organization
-roles. Updates and deletes require a current-organization role with
-`is_builtin = false`. Role responses render permissions only when
+roles. Updates and deletes require a current-organization role. Role responses render permissions only when
 `include=permissions` is requested. `permission_ids` replaces role permissions on create and, when
 supplied, on update. An omitted update field leaves them unchanged.
 Roles are soft-deleted only when they have no active member-role assignment;
-deleted roles are excluded from API reads and their names can be reused.
+deleted roles are excluded from API reads and permission checks, and their
+names can be reused.
 
 After adding, removing, or renaming a model or morph alias, run the commands in
 this order:
@@ -163,27 +170,24 @@ Note policies may intentionally bypass standard CRUD permissions for
 author-owned operations while retaining these explicit permissions for
 collective display and visibility actions.
 
-## 5. User model integration
+## 5. Checking a permission
 
-The `Lahatre\Shared\Traits\HasAuthenticatableTraits` trait is applied to all
-models that can authenticate. It:
-
-1. Imports `Spatie\Permission\Traits\HasRoles`.
-2. Defines `protected string $guard_name = 'sanctum';`, forcing Spatie to use
-   the same guard as Sanctum and therefore the correct authentication context.
+`BasePolicy::can()` asks the role of the current session:
+`authContext()->role()->hasPermission($name)`. `AuthContext` has already
+checked that the member, its assignment and the role are active and belong to
+the organization. Sentinel keeps a role's permission names in memory for the
+request, so a request runs one query per role whatever the number of checks.
+A permission name missing from the catalog denies access (`UnknownPermission`
+is caught), as for a permission the role does not hold.
 
 ## 6. Team-context middleware
 
-The `Lahatre\Iam\Http\Middleware\SetTeamPermissionsId` middleware ensures
-permissions are checked in the correct team context.
-
-- It runs on every authenticated request through the `auth.api` middleware
-  group in `bootstrap/app.php`.
-- **Role:** It retrieves the team associated with the authenticated user through
-  `AuthContext` and calls Spatie's `setPermissionsTeamId()`.
-- This ensures that later role or permission checks, such as
-  `authContext()->memberRole()->hasPermissionTo('...')`, remain limited to the
-  user's team.
+`Lahatre\Iam\Http\Middleware\SetTeamPermissionsId` runs on every
+authenticated request through the `auth.api` middleware group in
+`bootstrap/app.php`. It requires a valid organization and member-role context
+and calls `Sentinel::setTeam()` with the organization. `currentOrganizationId()`
+and the factories read it back through `Sentinel::team()`. The context is
+scoped: it is empty again at the start of every request and every queue job.
 
 ## 7. Platform access
 

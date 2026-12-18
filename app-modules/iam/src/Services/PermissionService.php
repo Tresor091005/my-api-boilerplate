@@ -13,7 +13,6 @@ class PermissionService
     public function all(): Collection
     {
         return Permission::query()
-            ->where('guard_name', config('auth.defaults.guard'))
             ->orderBy('name')
             ->get();
     }

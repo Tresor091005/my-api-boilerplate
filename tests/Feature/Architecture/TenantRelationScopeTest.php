@@ -13,9 +13,10 @@ use Lahatre\Library\Models\Folder;
 use Lahatre\Master\Models\Note;
 use Lahatre\Master\Models\Unit;
 use Lahatre\Master\Models\UnitGroup;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 it('scopes a relation to tenant rows by the current organization', function (string $modelClass, string $relation, string $table): void {
-    setPermissionsTeamId((string) Str::uuid7());
+    Sentinel::setTeam((string) Str::uuid7());
 
     /** @var Model $model */
     $model = new $modelClass;

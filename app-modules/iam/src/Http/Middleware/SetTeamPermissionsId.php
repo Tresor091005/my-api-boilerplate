@@ -7,6 +7,7 @@ namespace Lahatre\Iam\Http\Middleware;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
+use Lahatre\Sentinel\Facades\Sentinel;
 use Symfony\Component\HttpFoundation\Response;
 
 class SetTeamPermissionsId
@@ -22,11 +23,7 @@ class SetTeamPermissionsId
             throw new AuthorizationException(__('iam::exceptions.auth.invalid_session_context'));
         }
 
-        setPermissionsTeamId(authContext()->organization()->getKey());
-
-        authContext()->user()->unsetRelation('roles')->unsetRelation('permissions');
-
-        authContext()->memberRole()->unsetRelation('roles')->unsetRelation('permissions');
+        Sentinel::setTeam(authContext()->organization()->getKey());
 
         return $next($request);
     }

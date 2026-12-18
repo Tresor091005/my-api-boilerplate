@@ -14,18 +14,19 @@ use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Iam\Services\AuthService;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     authContext()->clear();
     app('auth')->forgetGuards();
     $this->withoutMiddleware(ThrottleRequests::class);
 });
 
 afterEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 });
 
 /** @return array{user: User, organization: Organization, member: OrganizationMember, role: Role, assignment: MemberRole, token: string, record: PersonalAccessToken} */
@@ -36,9 +37,6 @@ function sessionManagementContext(): array
     $member = OrganizationMember::factory()->create(['organization_id' => $organization->id, 'user_id' => $user->id]);
     $role = Role::factory()->create(['team_id' => $organization->id]);
     $assignment = MemberRole::factory()->create(['organization_id' => $organization->id, 'member_id' => $member->id, 'role_id' => $role->id]);
-    setPermissionsTeamId($organization->id);
-    $assignment->syncRoles($role);
-    setPermissionsTeamId(null);
     $result = app(AuthService::class)->issueToken($user, SessionData::fromArray(['ip_address' => '127.0.0.1', 'user_agent' => 'First Client']));
     $token = $result['token'];
     $record = PersonalAccessToken::query()->firstOrFail();
@@ -154,9 +152,6 @@ it('switches away from an invalid context while preserving unrelated session met
     $assignment = MemberRole::factory()->create([
         'organization_id' => $context['organization']->id, 'member_id' => $context['member']->id, 'role_id' => $role->id,
     ]);
-    setPermissionsTeamId($context['organization']->id);
-    $assignment->syncRoles($role);
-    setPermissionsTeamId(null);
     currentTestCase()->withHeader('User-Agent', 'Switch Client')->postJson('/v1/auth/switch-member-role', ['member_role_id' => $assignment->id])->assertNoContent();
     $record = $context['record']->fresh();
     expect($record->getMeta('member_role_id'))->toBe($assignment->id)

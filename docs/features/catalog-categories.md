@@ -97,7 +97,7 @@ The `Lahatre\Catalog\Http\Resources\CategoryResource` is responsible for transfo
 
 Security is handled by `Lahatre\Catalog\Policies\CategoryPolicy`.
 
--   **Permission-Based:** It uses the project's permission system (Spatie Permissions) to check if the authenticated user has the required permission (e.g., `categories.create`, `categories.update`). This aligns with the conventions defined in the [Permissions documentation](./../iam/permissions.md).
+-   **Permission-Based:** It uses the project's permission system (sentinel) to check if the authenticated user has the required permission (e.g., `categories.create`, `categories.update`). This aligns with the conventions defined in the [Permissions documentation](./../iam/permissions.md).
 -   **Integration:** It is automatically registered and used by the `Gate` facade in the controller.
 
 ## 3. Ensuring Hierarchical Integrity: Beyond a Simple CRUD

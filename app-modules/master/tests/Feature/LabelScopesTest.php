@@ -9,6 +9,7 @@ use Lahatre\Master\Models\Unit;
 use Lahatre\Master\Models\UnitGroup;
 use Lahatre\Master\Tests\Concerns\InteractsWithMasterTenantContext;
 use Lahatre\Master\Tests\Support\Models\TestLabelableUnit;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class, InteractsWithMasterTenantContext::class);
 
@@ -105,9 +106,9 @@ it('does not return labelable models from another organization', function (): vo
         'group_id'        => $foreignGroup->id,
     ])->id);
 
-    setPermissionsTeamId($this->otherOrganizationId);
+    Sentinel::setTeam($this->otherOrganizationId);
     $foreignUnit->attachLabels(['status' => ['active']]);
-    setPermissionsTeamId($this->organizationId);
+    Sentinel::setTeam($this->organizationId);
 
     $ids = TestLabelableUnit::query()
         ->withAnyLabelsOfGroup('status', ['active'])

@@ -9,8 +9,8 @@ description and a link to detailed documentation for each one.
   communication without a third-party dependency. [Read more](../broadcasting/reverb.md)
 - **Laravel Sanctum:** The secure and extensible token-authentication approach.
   [Read more](../authentication/sanctum.md)
-- **Spatie Permissions:** The team-aware role and permission system with
-  automatic permission discovery. [Read more](../iam/permissions.md)
+- **Sentinel:** The team-aware role and permission package
+  (`packages/sentinel`), with automatic permission discovery. [Read more](../iam/permissions.md)
 - **API Responses and Error Handling:** The standardized API response and
   business-error strategy. [Read more](../api/responses-and-errors.md)
 - **Dedoc Scramble:** An OpenAPI documentation generator that keeps API

@@ -11,16 +11,16 @@ use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Master\Models\Currency;
 use Lahatre\Organization\Models\Organization;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(DatabaseTransactions::class);
 
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     $organization = Organization::factory()->create();
-    setPermissionsTeamId($organization->id);
+    Sentinel::setTeam($organization->id);
     $user = User::factory()->create();
     $member = OrganizationMember::factory()->create(['user_id' => $user->id, 'organization_id' => $organization->id]);
     $role = Role::factory()->create(['team_id' => $organization->id]);
@@ -29,8 +29,8 @@ beforeEach(function (): void {
         'member_id'       => $member->id,
         'role_id'         => $role->id,
     ]);
-    Permission::query()->firstOrCreate(['name' => 'master_currency.list', 'guard_name' => 'sanctum']);
-    $memberRole->givePermissionTo('master_currency.list');
+    Permission::query()->firstOrCreate(['name' => 'master_currency.list']);
+    $memberRole->role->givePermission('master_currency.list');
 
     $token = $user->createToken('currency-test');
     $token->accessToken->update(['metadata' => [

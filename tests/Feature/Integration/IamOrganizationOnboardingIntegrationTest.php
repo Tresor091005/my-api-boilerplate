@@ -23,12 +23,13 @@ use Lahatre\Iam\Models\User;
 use Lahatre\Iam\Notifications\OrganizationRegistrationLinkNotification;
 use Lahatre\Iam\Services\OrganizationOnboardingService;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 use Lahatre\Shared\Enums\QueueName;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     $this->withoutMiddleware(ThrottleRequests::class);
     Queue::fake();
     Notification::fake();
@@ -37,12 +38,12 @@ beforeEach(function (): void {
         RateLimiter::clear('organization-registration:'.hash('sha256', $email));
     }
     foreach (SysRole::cases() as $systemRole) {
-        Role::factory()->create(['name' => $systemRole->value, 'team_id' => null, 'is_builtin' => true]);
+        Role::factory()->create(['name' => $systemRole->value, 'team_id' => null]);
     }
 });
 
 afterEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 });
 
 /** @return Collection<int, SendOrganizationRegistrationLink> */
@@ -64,7 +65,7 @@ it('removes the ambiguous registration endpoint', function (): void {
 it('creates no user or organization until the email token completes organization registration', function (): void {
     $permission = Permission::factory()->create(['name' => 'iam_role.list']);
     foreach (Role::query()->with('permissions')->whereIn('name', [SysRole::Administrator->value])->get() as $role) {
-        $role->givePermissionTo($permission);
+        $role->givePermission($permission);
     }
 
     $this->postJson('/v1/auth/organization-registration-tokens', ['email' => 'ADA@EXAMPLE.COM'])
@@ -106,7 +107,7 @@ it('creates no user or organization until the email token completes organization
         ->and($organization->settings->timezone)->toBe('Africa/Porto-Novo')
         ->and($organization->settings->enable_currencies)->toBe(['XOF'])
         ->and($memberRoles->keys()->all())->toEqualCanonicalizing([SysRole::Administrator->value]);
-    expect(getPermissionsTeamId())->toBeNull();
+    expect(Sentinel::team())->toBeNull();
 
     $this->postJson('/v1/auth/organization-registrations', [
         'email'        => $user->email,

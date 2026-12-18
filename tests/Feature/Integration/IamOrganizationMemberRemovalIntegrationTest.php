@@ -11,16 +11,17 @@ use Lahatre\Iam\Models\Permission;
 use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
     $this->withoutMiddleware(ThrottleRequests::class);
 });
 
 afterEach(function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 });
 
 /** @return array{organization: Organization, member: OrganizationMember, user: User} */
@@ -33,9 +34,9 @@ function authenticatedMemberRemovalContext(bool $canDelete = true): array
     $memberRole = MemberRole::factory()->create([
         'organization_id' => $organization->id, 'member_id' => $member->id, 'role_id' => $role->id,
     ]);
-    setPermissionsTeamId($organization->id);
+    Sentinel::setTeam($organization->id);
     if ($canDelete) {
-        $memberRole->givePermissionTo(Permission::factory()->create(['name' => 'iam_organization_member.delete']));
+        $memberRole->role->givePermission(Permission::factory()->create(['name' => 'iam_organization_member.delete']));
     }
     currentTestCase()->withToken(memberRemovalAccessToken($user, $memberRole));
 
@@ -60,13 +61,6 @@ function assignMemberRemovalRole(OrganizationMember $member, ?Role $role = null)
     $assignment = MemberRole::factory()->create([
         'organization_id' => $member->organization_id, 'member_id' => $member->id, 'role_id' => $role->id,
     ]);
-    $previousTeamId = getPermissionsTeamId();
-    setPermissionsTeamId($member->organization_id);
-    try {
-        $assignment->syncRoles($role);
-    } finally {
-        setPermissionsTeamId($previousTeamId);
-    }
 
     return $assignment;
 }
@@ -105,18 +99,17 @@ it('cleans up a legacy Administrator assignment when removing a member who is no
     $context = authenticatedMemberRemovalContext();
     $member = OrganizationMember::factory()->create(['organization_id' => $context['organization']->id]);
     assignMemberRemovalRole($member);
-    $admin = Role::factory()->create(['team_id' => null, 'is_builtin' => true, 'name' => SysRole::Administrator->value]);
+    $admin = Role::factory()->create(['team_id' => null, 'name' => SysRole::Administrator->value]);
     $adminAssignment = assignMemberRemovalRole($member, $admin);
     $this->deleteJson("/v1/iam/organization-members/{$member->id}")->assertNoContent();
     expect($member->fresh()->trashed())->toBeTrue()->and($adminAssignment->fresh()->trashed())->toBeTrue()
-        ->and($adminAssignment->fresh()->roles()->exists())->toBeFalse()
         ->and($member->memberRoles()->count())->toBe(0);
 });
 
 it('allows removal after the Administrator assignment was deleted', function (): void {
     $context = authenticatedMemberRemovalContext();
     $member = OrganizationMember::factory()->create(['organization_id' => $context['organization']->id]);
-    $admin = Role::factory()->create(['team_id' => null, 'is_builtin' => true, 'name' => SysRole::Administrator->value]);
+    $admin = Role::factory()->create(['team_id' => null, 'name' => SysRole::Administrator->value]);
     $assignment = assignMemberRemovalRole($member, $admin);
     $assignment->delete();
     $deletedAt = $assignment->fresh()->deleted_at;
@@ -133,23 +126,16 @@ it('soft deletes membership and roles while keeping the account and its other or
     $firstAssignment = assignMemberRemovalRole($member);
     $secondAssignment = assignMemberRemovalRole($member);
     $otherMember = OrganizationMember::factory()->create(['user_id' => $user->id]);
-    $admin = Role::factory()->create(['team_id' => null, 'is_builtin' => true, 'name' => SysRole::Administrator->value]);
+    $admin = Role::factory()->create(['team_id' => null, 'name' => SysRole::Administrator->value]);
     $otherAssignment = assignMemberRemovalRole($otherMember, $admin);
     $removedToken = memberRemovalAccessToken($user, $firstAssignment);
     $otherToken = memberRemovalAccessToken($user, $otherAssignment);
     $this->deleteJson("/v1/iam/organization-members/{$member->id}")->assertNoContent();
     expect($member->fresh()->trashed())->toBeTrue()
         ->and($firstAssignment->fresh()->trashed())->toBeTrue()->and($secondAssignment->fresh()->trashed())->toBeTrue()
-        ->and($firstAssignment->fresh()->roles()->exists())->toBeFalse()->and($secondAssignment->fresh()->roles()->exists())->toBeFalse()
         ->and($otherMember->fresh()->trashed())->toBeFalse()->and($otherAssignment->fresh()->trashed())->toBeFalse()
         ->and($user->fresh()->trashed())->toBeFalse();
-    $previousTeamId = getPermissionsTeamId();
-    setPermissionsTeamId($otherMember->organization_id);
-    try {
-        expect($otherAssignment->fresh()->roles()->pluck('iam_roles.id')->all())->toBe([$admin->id]);
-    } finally {
-        setPermissionsTeamId($previousTeamId);
-    }
+    expect($otherAssignment->fresh()->role_id)->toBe($admin->id);
     app('auth')->forgetGuards();
     $this->withToken($removedToken)->getJson('/v1/auth/current-permissions')->assertForbidden();
     app('auth')->forgetGuards();
@@ -169,7 +155,7 @@ it('does not treat an organization role named administrator as the built-in Admi
     $context = authenticatedMemberRemovalContext();
     $member = OrganizationMember::factory()->create(['organization_id' => $context['organization']->id]);
     $role = Role::factory()->create([
-        'team_id' => $context['organization']->id, 'name' => SysRole::Administrator->value, 'is_builtin' => false,
+        'team_id' => $context['organization']->id, 'name' => SysRole::Administrator->value,
     ]);
     $assignment = assignMemberRemovalRole($member, $role);
     $this->deleteJson("/v1/iam/organization-members/{$member->id}")->assertNoContent();

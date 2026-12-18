@@ -23,6 +23,7 @@ use Lahatre\Master\Services\LabelService;
 use Lahatre\Master\Tests\Concerns\InteractsWithMasterTenantContext;
 use Lahatre\Master\Tests\Support\Models\TestLabelableCurrency;
 use Lahatre\Master\Tests\Support\Models\TestLabelableUnit;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class, InteractsWithMasterTenantContext::class);
 
@@ -130,7 +131,7 @@ it('keeps labels with shared positions in deterministic value order', function (
 
 it('does not ignore non-unique database errors during label creation', function (): void {
     $missingOrganizationId = (string) Str::uuid7();
-    setPermissionsTeamId($missingOrganizationId);
+    Sentinel::setTeam($missingOrganizationId);
 
     expect(fn () => app(LabelService::class)->create(LabelCreateData::fromArray([
         'labels' => ['status' => ['active']],
@@ -289,7 +290,7 @@ it('rejects a model with a null organization_id', function (): void {
 });
 
 it('rejects label operations without an active organization context', function (): void {
-    setPermissionsTeamId(null);
+    Sentinel::setTeam(null);
 
     expect(fn () => app(LabelService::class)->attach($this->labelableUnit, [
         'status' => ['without-context'],

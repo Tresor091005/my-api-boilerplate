@@ -110,7 +110,7 @@ l’attribution de rôles ont des contraintes spécifiques. Quels rôles doivent
 pouvoir gérer d’autres membres sans pouvoir retirer le propriétaire ?
 
 Sources : [MemberRoleService](../../app-modules/iam/src/Services/MemberRoleService.php),
-[MemberRoleDeletionService](../../app-modules/iam/src/Services/MemberRoleDeletionService.php),
+[MemberRoleAssertion](../../app-modules/iam/src/Assertions/MemberRoleAssertion.php),
 [InvitationService](../../app-modules/iam/src/Services/InvitationService.php).
 
 ### Q11. Pourquoi partager l’UUID entre CatalogItem et son objet métier ?

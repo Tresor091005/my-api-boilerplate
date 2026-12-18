@@ -16,13 +16,13 @@ use Lahatre\Organization\Exceptions\OrganizationException;
 use Lahatre\Organization\Models\ExchangeRate;
 use Lahatre\Organization\Models\Organization;
 use Lahatre\Organization\Services\ExchangeRateService;
-use Spatie\Permission\PermissionRegistrar;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(DatabaseTransactions::class);
 
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    Sentinel::flush();
 
     Currency::query()->firstOrCreate([
         'code' => 'USD',
@@ -39,7 +39,7 @@ beforeEach(function (): void {
 
     $this->organization = Organization::factory()->create();
     $this->organization->settings()->create(['enable_currencies' => ['XOF', 'USD', 'EUR']]);
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
 
     $this->user = User::factory()->create();
     $this->member = OrganizationMember::create([
@@ -47,9 +47,8 @@ beforeEach(function (): void {
         'organization_id' => $this->organization->id,
     ]);
     $this->role = Role::query()->firstOrCreate([
-        'name'       => 'exchange-rate-admin',
-        'guard_name' => 'sanctum',
-        'team_id'    => $this->organization->id,
+        'name'    => 'exchange-rate-admin',
+        'team_id' => $this->organization->id,
     ]);
     $this->memberRole = MemberRole::create([
         'organization_id' => $this->organization->id,
@@ -67,12 +66,11 @@ beforeEach(function (): void {
 
     foreach ($permissions as $permission) {
         Permission::query()->firstOrCreate([
-            'name'       => $permission,
-            'guard_name' => 'sanctum',
+            'name' => $permission,
         ]);
     }
 
-    $this->memberRole->givePermissionTo($permissions);
+    $this->memberRole->role->givePermission($permissions);
 
     $token = $this->user->createToken('exchange-rate-token');
     $token->accessToken->update([

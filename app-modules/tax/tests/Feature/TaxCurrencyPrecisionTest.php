@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 use Lahatre\Tax\Contracts\TaxInterface;
 use Lahatre\Tax\Data\TaxableLineData;
 use Lahatre\Tax\Exceptions\TaxException;
@@ -15,7 +16,7 @@ uses(DatabaseTransactions::class, InteractsWithTaxTenant::class);
 /** Amounts in these tests are euro cents: the functional currency is EUR (2 decimals). */
 beforeEach(function (): void {
     $this->organization = Organization::factory()->create(['functional_currency_code' => 'EUR']);
-    setPermissionsTeamId($this->organization->id);
+    Sentinel::setTeam($this->organization->id);
     $this->engine = app(TaxInterface::class);
 });
 

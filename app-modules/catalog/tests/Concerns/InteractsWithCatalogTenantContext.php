@@ -6,6 +6,7 @@ namespace Lahatre\Catalog\Tests\Concerns;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 trait InteractsWithCatalogTenantContext
 {
@@ -37,6 +38,6 @@ trait InteractsWithCatalogTenantContext
             ],
         ]);
 
-        setPermissionsTeamId($this->organizationId);
+        Sentinel::setTeam($this->organizationId);
     }
 }

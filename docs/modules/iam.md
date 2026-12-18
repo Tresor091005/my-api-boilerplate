@@ -17,9 +17,8 @@ The IAM module owns authentication and organization-scoped authorization.
    names; existing accounts must omit those fields.
    The API rechecks the email and token, sets `email_verified_at`, then creates
    the organization, settings, membership, one member role and the billing
-   trial, in one transaction. The owner receives the built-in Administrator role,
-   assigned through Spatie's team-scoped pivot so its permissions work after
-   role switching.
+   trial, in one transaction. The owner receives the built-in Administrator role
+   through a member role, whose `role_id` alone gives its permissions.
    Registration returns a success message without user data or an access token.
    Account signup without an organization uses the email OTP flow described
    below; there is no generic `/v1/auth/register` endpoint.
@@ -28,7 +27,8 @@ The IAM module owns authentication and organization-scoped authorization.
 4. The token metadata records the selected organization/member-role context.
 5. `ResolveAuthContext` validates that metadata against the authenticated user
    and loads the organization, membership, member role, and role.
-6. `SetTeamPermissionsId` sets Spatie's team ID before permission checks.
+6. `SetTeamPermissionsId` sets sentinel's team (`Sentinel::setTeam()`) to the
+   organization before permission checks.
 
 An incoherent or missing organization context is rejected on routes that use
 `auth.api`. A plain `auth:sanctum` route can authenticate a user without
@@ -44,11 +44,11 @@ assignment using it.
 For a selected organization, `AuthContext::setContext()` reads the membership,
 assignment, and role from the database on each authenticated request. All three
 must exist, remain non-deleted, and be active; the membership must belong to the
-user and organization, and the role must use the current guard and either be
+user and organization, and the role must either be
 a global built-in role or belong to that organization (`Role::isUsableIn()`,
 the one rule every role check and query uses). The organization must also remain
 non-deleted. An unavailable context returns `403` on organization endpoints, including for tokens issued
-before deactivation. Token metadata and Spatie assignments are retained.
+before deactivation. Token metadata and assignments are retained.
 The context is cleared before resolution and is populated only after all checks
 pass. Authentication without a selected organization remains available.
 
@@ -123,8 +123,8 @@ endpoint is exposed.
 
 `default_member_role_id` is a nullable UUID pointing to an already assigned
 member role. Omission preserves the preference; explicit `null` clears it.
-Selecting a role requires the same ownership, activation, organization, and
-guard checks as switching contexts. Invalid choices return `422` without
+Selecting a role requires the same ownership, activation, and organization
+checks as switching contexts. Invalid choices return `422` without
 changing names or the previous preference. Builtin roles already assigned to
 the account may be selected.
 
@@ -249,7 +249,7 @@ be recovered through rollback. No separate verify-email enforcement is added.
 The module supports registration, login, logout, current-user retrieval,
 member-role switching, current-permission retrieval, permission catalog listing,
 email-code challenges, and session listing and revocation. `GET /v1/iam/permissions` lists all
-permissions for the active guard, including those not assigned to the current
+permissions, including those not assigned to the current
 role. It requires an active organization role with `iam_permission.list` and has
 no mutation or detail routes. Invitations provide the member onboarding API;
 direct administration of existing member roles remains separate.
@@ -268,14 +268,15 @@ organization creation and invitation acceptance, and logout. The sign-in payload
 
 `/v1/iam/roles` supports listing, retrieving, creating, updating, and deleting
 roles. Reads include global built-in roles and roles belonging to the current
-organization. The API creates roles with the current organization's `team_id`,
-`is_builtin = false`, and the active guard; clients cannot set those fields.
+organization. The API creates roles with the current organization's `team_id`;
+clients cannot set it. `is_builtin` is rendered from a null `team_id`.
 Only roles belonging to the current organization can be changed, and built-in
 roles are immutable. A role with a non-deleted member-role assignment cannot be
 deleted. Otherwise deletion is soft, retaining the role and its permission
 assignments in storage while excluding it from normal reads. Role responses
 render permissions only with `include=permissions`. Deletion uses a scoped database
-query and explicitly clears Spatie's permission cache.
+query and then calls `Sentinel::flush()`, since a query delete fires no model
+event.
 
 Role creation accepts optional `is_active`, defaulting to `true`. Role updates
 accept it independently of names, descriptions, and permissions; omission
@@ -285,13 +286,12 @@ assignments and permission associations remain stored for reactivation.
 `permissions:discover` scans direct PHP files under each module's
 `src/Models` directory, keeps only classes that extend Eloquent's `Model`, and
 creates the CRUD permissions `list`, `retrieve`, `create`, `update`, and
-`delete`. It also synchronizes the built-in Administrator role and
-clears the Spatie permission cache before and after the operation. It does not
+`delete`. It also synchronizes the built-in Administrator role. It does not
 remove permissions for models that no longer exist.
 
 The module policies use the shared `BasePolicy`. Collection actions check a
 permission globally; model actions additionally require the model's
-`organization_id` to match the current Spatie team ID. Restore and force-delete
+`organization_id` to match the current organization (`Sentinel::team()`). Restore and force-delete
 are explicitly denied by the catalog policies, while master currencies are
 read-only and units expose a dedicated `upsert` policy operation. Inventory stock
 updates use the same organization-scoped model check.
@@ -319,7 +319,7 @@ user's own current-user, profile-update, and role-switch responses, where their 
 is available; the sign-in payload shows the same values. Member roles exclude deleted assignments and are
 scoped to the member's organization (`OrganizationMember::organizationMemberRoles()`).
 Nested roles are available only when they belong to that organization or are global
-built-ins for the active guard (`Role::isUsableIn()`); unavailable or deleted
+built-ins (`Role::isUsableIn()`); unavailable or deleted
 roles resolve to `null`.
 
 Pagination accepts `per_page` (1–100, default 50), `cursor`, `sort_by`
@@ -329,11 +329,10 @@ Pagination accepts `per_page` (1–100, default 50), `cursor`, `sort_by`
 `DELETE /v1/iam/organization-members/{organizationMember}` requires
 `iam_organization_member.delete` and returns `204`. Removal soft-deletes the
 member and all active MemberRole assignments in that organization in one
-transaction. The owner cannot be removed (`422`). Assignments belonging to other
-members, including legacy Administrator assignments, are cleared through
-`MemberRoleDeletionService`. The service locks the membership and active
-assignments before cleanup. Member-role mutations share the same membership
-lock before changing its assignments.
+transaction. The owner cannot be removed (`422`), so its Administrator
+assignment is never cleared this way. The service locks the membership before
+cleanup. Member-role mutations share the same membership lock before changing
+its assignments.
 
 The user account and memberships in other organizations stay active. Tokens
 selecting a removed assignment are rejected on subsequent requests; the user
@@ -355,34 +354,32 @@ same `include` options as the reads.
 `iam_organization_member.update` through the parent member policy. Lists must
 contain 1–100 distinct UUIDs. There are no standalone assignment list or detail routes.
 
-Addition accepts only non-deleted custom roles in the current organization and guard.
+Addition accepts only non-deleted custom roles in the current organization.
 Already non-deleted assignments reject the complete batch. Regranting a soft-deleted
 assignment creates a new MemberRole ID, so an old token cannot regain access.
-The service inserts MemberRole records in one batch, fetches them once keyed by
-role, then calls `syncRoles($role)` for each assignment in the organization's
-Spatie team context. All steps share one transaction, and the previous team
-context is restored afterward. Creation returns `204` by default,
+The service inserts MemberRole records in one batch and fetches them once, in
+one transaction. An assignment's `role_id` is all its permissions need.
+Creation returns `204` by default,
 or `201` with the newly created assignments for `?response=resource`.
 A returned assignment shows its role with `include=role`, without its
 permissions. Creation accepts optional `is_active`, defaulting to
-`true`, and still synchronizes Spatie roles for suspended assignments.
+`true`.
 
 `PUT/PATCH` on the same URI takes `member_role_ids` and required `is_active`.
 It updates 1–100 distinct assignments in one batch, locked after their parent
 membership. All targets must belong to that member and organization and retain
-a non-deleted role in the current guard and organization or a global built-in.
+a non-deleted role in the current organization or a global built-in.
 An unavailable target rejects the entire batch. Deactivation protects the
-owner's Administrator assignment through the same `MemberRoleDeletionService`
+owner's Administrator assignment through the same `MemberRoleAssertion`
 check as removal. Assignment activation is independent of membership and role
-activation, including when either remains suspended. No Spatie roles are cleared
-or reassigned. Updates return `204` by default or a `200` collection for
+activation, including when either remains suspended. Roles are never
+reassigned. Updates return `204` by default or a `200` collection for
 `?response=resource`, with roles through `include=role` and without their permissions.
 
-Removal calls `syncRoles([])` on each selected assignment before their bulk
-soft delete, scoped to the current organization and parent member. Member
-removal reuses the same transactional cleanup before deleting the membership.
-The previous Spatie team context is restored even on failure.
-An unavailable assignment rejects the whole batch. `MemberRoleDeletionService`
+Removal soft-deletes the selected assignments in bulk, scoped to the current
+organization and parent member. Member removal clears all of them before
+deleting the membership.
+An unavailable assignment rejects the whole batch. `MemberRoleAssertion`
 protects the owner's built-in Administrator assignment before any mutation,
 including mixed batches. Other removals may leave the member with zero roles. The
 account and membership remain active. Grants, withdrawals, and member removal
@@ -404,7 +401,7 @@ Expiry is evaluated at query time, so no stored status or scheduled transition
 is needed. Accepted records remain available for reuse after member departure.
 
 Create takes `email` and a nonempty `role_ids` list. Only active, non-built-in
-roles belonging to the current organization and guard are accepted. There is one
+roles belonging to the current organization are accepted. There is one
 record per organization and normalized email, including cancelled records.
 Creating another invitation restores or reuses that record, replaces the roles,
 and rotates its token. A recipient who is already an active member cannot be
@@ -426,9 +423,7 @@ The frontend link uses `frontend.invitation_acceptance_path` (`/accept-invitatio
 and `token`. Names are optional for a new account and
 must be omitted for an existing account. The API rechecks account existence and
 rejects soft-deleted accounts. Acceptance marks `email_verified_at` when absent,
-creates membership and one MemberRole per current offered role, and calls
-`syncRoles()` under the organization's Spatie team scope. The previous scope is
-restored even on failure. The response is `201` with the common AuthResource:
+creates membership and one MemberRole per current offered role. The response is `201` with the common AuthResource:
 `data.access_token`, `data.token_type`, and `data.user`. The seven-day invitation
 link also proves email ownership for a new 24-hour Sanctum session, labeled
 `session.authentication_method = email_invitation`. Membership creation, token

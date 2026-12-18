@@ -6,6 +6,7 @@ namespace Lahatre\Master\Tests\Concerns;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 trait InteractsWithMasterTenantContext
 {
@@ -37,6 +38,6 @@ trait InteractsWithMasterTenantContext
             ],
         ]);
 
-        setPermissionsTeamId($this->organizationId);
+        Sentinel::setTeam($this->organizationId);
     }
 }

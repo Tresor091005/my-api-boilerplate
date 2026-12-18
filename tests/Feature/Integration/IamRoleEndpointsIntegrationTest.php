@@ -13,6 +13,7 @@ use Lahatre\Iam\Models\Permission;
 use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Organization\Models\Organization;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class);
 
@@ -30,7 +31,7 @@ function authenticatedRoleContext(array $abilities = ['list', 'retrieve', 'creat
         'organization_id' => $organization->id,
         'user_id'         => $user->id,
     ]);
-    setPermissionsTeamId($organization->id);
+    Sentinel::setTeam($organization->id);
     $activeRole = Role::factory()->create(['team_id' => $organization->id]);
     $memberRole = MemberRole::factory()->create([
         'organization_id' => $organization->id,
@@ -40,7 +41,7 @@ function authenticatedRoleContext(array $abilities = ['list', 'retrieve', 'creat
 
     foreach ($abilities as $ability) {
         $permission = Permission::factory()->create(['name' => "iam_role.{$ability}"]);
-        $memberRole->givePermissionTo($permission);
+        $memberRole->role->givePermission($permission);
     }
 
     $token = $user->createToken('role-api-test');
@@ -58,11 +59,11 @@ function authenticatedRoleContext(array $abilities = ['list', 'retrieve', 'creat
 it('lists organization roles and system roles with permissions, excluding other organizations', function (): void {
     $context = authenticatedRoleContext();
     $organization = $context['organization'];
-    $builtin = Role::factory()->create(['name' => 'administrator', 'team_id' => null, 'is_builtin' => true]);
+    $builtin = Role::factory()->create(['name' => 'administrator', 'team_id' => null]);
     $own = Role::factory()->create(['name' => 'editor', 'team_id' => $organization->id]);
     $other = Role::factory()->create(['name' => 'outsider', 'team_id' => Organization::factory()->create()->id]);
     $permission = Permission::factory()->create(['name' => 'catalog_product.list']);
-    $own->givePermissionTo($permission);
+    $own->givePermission($permission);
 
     $this->getJson('/v1/iam/roles?per_page=20')
         ->assertOk()
@@ -137,8 +138,7 @@ it('creates a tenant role and synchronizes its permissions', function (): void {
         ->assertJsonPath('data.permissions.0.id', $permission->id);
 
     $role = Role::query()->where('team_id', $organization->id)->where('name', 'Sales Manager')->firstOrFail();
-    expect($role->guard_name)->toBe('sanctum')
-        ->and($role->team_id)->toBe($organization->id)
+    expect($role->team_id)->toBe($organization->id)
         ->and($role->permissions->pluck('id')->all())->toBe([$permission->id]);
 });
 
@@ -146,7 +146,7 @@ it('updates a tenant role and distinguishes omitted permissions from an empty li
     $organization = authenticatedRoleContext()['organization'];
     $role = Role::factory()->create(['team_id' => $organization->id]);
     $permission = Permission::factory()->create(['name' => 'catalog_product.list']);
-    $role->givePermissionTo($permission);
+    $role->givePermission($permission);
 
     $this->patchJson("/v1/iam/roles/{$role->id}", ['name' => 'Revised role', 'description' => 'Revised'])
         ->assertNoContent();
@@ -167,7 +167,7 @@ it('updates a tenant role and distinguishes omitted permissions from an empty li
 
 it('protects system roles and roles from another organization', function (): void {
     authenticatedRoleContext();
-    $builtin = Role::factory()->create(['team_id' => null, 'is_builtin' => true]);
+    $builtin = Role::factory()->create(['team_id' => null]);
     $other = Role::factory()->create(['team_id' => Organization::factory()->create()->id]);
 
     $this->patchJson("/v1/iam/roles/{$builtin->id}", ['name' => 'Changed'])->assertForbidden();
@@ -177,16 +177,15 @@ it('protects system roles and roles from another organization', function (): voi
     expect($builtin->fresh()->name)->not->toBe('Changed');
 });
 
-it('rejects invalid names and permission identifiers', function (): void {
+it('rejects invalid names and unknown permission identifiers', function (): void {
     $organization = authenticatedRoleContext()['organization'];
-    Role::factory()->create(['name' => 'administrator', 'team_id' => null, 'is_builtin' => true]);
+    Role::factory()->create(['name' => 'administrator', 'team_id' => null]);
     Role::factory()->create(['name' => 'Team editor', 'team_id' => Organization::factory()->create()->id]);
-    $webPermission = Permission::factory()->create(['name' => 'other_guard.list', 'guard_name' => 'web']);
 
     $this->postJson('/v1/iam/roles', ['name' => 'administrator', 'permission_ids' => []])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('name');
-    $this->postJson('/v1/iam/roles', ['name' => 'New', 'permission_ids' => [$webPermission->id]])
+    $this->postJson('/v1/iam/roles', ['name' => 'New', 'permission_ids' => ['00000000-0000-7000-8000-000000000000']])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('permission_ids.0');
 
@@ -213,7 +212,7 @@ it('soft-deletes a role when its only member assignment was deleted', function (
     $context = authenticatedRoleContext();
     $organization = $context['organization'];
     $role = Role::factory()->create(['team_id' => $organization->id, 'name' => 'Former editor']);
-    $role->givePermissionTo(Permission::factory()->create(['name' => 'catalog_product.list']));
+    $role->givePermission(Permission::factory()->create(['name' => 'catalog_product.list']));
     $assignment = MemberRole::factory()->create([
         'organization_id' => $organization->id,
         'member_id'       => $context['member']->id,

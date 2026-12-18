@@ -20,6 +20,7 @@ use Lahatre\Master\Models\Currency;
 use Lahatre\Master\Models\Unit;
 use Lahatre\Master\Models\UnitGroup;
 use Lahatre\Organization\Models\ExchangeRate;
+use Lahatre\Sentinel\Facades\Sentinel;
 
 uses(RefreshDatabase::class, InteractsWithInventoryTestFixtures::class);
 
@@ -98,7 +99,7 @@ it('converts an enabled transaction currency and stores its functional snapshot'
         'rate'                 => '2.5',
         'effective_at'         => now()->subMinute(),
     ]);
-    setPermissionsTeamId($this->organizationId);
+    Sentinel::setTeam($this->organizationId);
 
     $transaction = $this->service->recordTransaction([
         'reference_type'   => 'purchase_order',

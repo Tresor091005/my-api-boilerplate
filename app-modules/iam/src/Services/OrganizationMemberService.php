@@ -8,7 +8,6 @@ use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Support\Facades\DB;
 use Lahatre\Iam\Data\OrganizationMemberFilterData;
 use Lahatre\Iam\Data\OrganizationMemberUpdateData;
-use Lahatre\Iam\Exceptions\MemberRoleException;
 use Lahatre\Iam\Exceptions\OrganizationMemberException;
 use Lahatre\Iam\Models\MemberRole;
 use Lahatre\Iam\Models\OrganizationMember;
@@ -18,7 +17,6 @@ final readonly class OrganizationMemberService
 {
     public function __construct(
         private OrganizationInterface $organizations,
-        private MemberRoleDeletionService $memberRoleDeletions,
     ) {}
 
     public function paginate(OrganizationMemberFilterData $filters): CursorPaginator
@@ -69,10 +67,9 @@ final readonly class OrganizationMemberService
 
     /**
      * Remove a member and their active role assignments in the current organization.
-     * Owns the transaction and locks the member before checking protected roles.
+     * Owns the transaction and locks the member; the owner cannot be removed.
      *
      * @throws OrganizationMemberException
-     * @throws MemberRoleException
      */
     public function delete(OrganizationMember $member): void
     {
@@ -86,9 +83,7 @@ final readonly class OrganizationMemberService
             if ($locked->user_id === $this->organizations->findOrganizationById($organizationId)->owner_id) {
                 throw OrganizationMemberException::owner();
             }
-            $memberRoles = MemberRole::query()->where('organization_id', $organizationId)
-                ->where('member_id', $locked->id)->orderBy('id')->lockForUpdate()->get();
-            $this->memberRoleDeletions->delete($locked, $memberRoles);
+            MemberRole::query()->where('organization_id', $organizationId)->where('member_id', $locked->id)->delete();
             $locked->delete();
         });
     }

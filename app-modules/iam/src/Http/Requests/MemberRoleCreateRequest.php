@@ -16,9 +16,7 @@ class MemberRoleCreateRequest extends FormRequest
         return [
             'role_ids' => ['required', 'array', 'list', 'min:1', 'max:'.config('child-limits.iam_member_roles.member_id'), new BulkExists(
                 'iam_roles', handleSoftDelete: true, extraConditions: [
-                    'team_id'    => currentOrganizationId(),
-                    'is_builtin' => false,
-                    'guard_name' => config('auth.defaults.guard'),
+                    'team_id' => currentOrganizationId(),
                 ],
             )],
             'role_ids.*' => ['required', 'uuid', 'distinct'],
