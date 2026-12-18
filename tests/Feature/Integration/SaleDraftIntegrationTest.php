@@ -603,7 +603,7 @@ describe('replacing a draft', function (): void {
         expect(Sale::query()->whereKey($saleId)->value('version'))->toBe(1);
 
         $this->postJson("/v1/sale/sales/{$saleId}/abandon", ['reason' => 'Created by a colleague.'])->assertNoContent();
-        expect(Sale::query()->whereKey($saleId)->value('status'))->toBe(SaleStatus::Abandoned->value);
+        expect(Sale::query()->whereKey($saleId)->value('status'))->toBe(SaleStatus::Abandoned);
     });
 
     it('has no PATCH nor DELETE', function (): void {

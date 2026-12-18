@@ -24,5 +24,13 @@ return new class extends Migration
         });
     }
 
-    public function down(): void {}
+    /** Passwords were dropped with their values, so they come back empty and nullable. */
+    public function down(): void
+    {
+        Schema::table('iam_users', function (Blueprint $table): void {
+            $table->text('password')->nullable();
+            $table->rememberToken();
+        });
+        Schema::dropIfExists('iam_email_login_challenges');
+    }
 };

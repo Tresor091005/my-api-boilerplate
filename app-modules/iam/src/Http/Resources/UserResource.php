@@ -66,7 +66,8 @@ class UserResource extends ApiResource
     }
 
     /**
-     * The user's usable member roles in every organization, from the loaded memberships.
+     * The user's usable member roles in every organization, from the loaded memberships, oldest first:
+     * the relations are loaded without an order, and uuid7 ids follow creation.
      *
      * @return list<array<string, mixed>>
      */
@@ -112,6 +113,8 @@ class UserResource extends ApiResource
                 ];
             }
         }
+
+        usort($memberRoles, static fn (array $first, array $second): int => strcmp((string) $first['id'], (string) $second['id']));
 
         return $memberRoles;
     }
