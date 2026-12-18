@@ -41,6 +41,7 @@ use Lahatre\Master\Contracts\MasterInterface;
 use Lahatre\Organization\Contracts\OrganizationInterface;
 use Lahatre\Organization\Enums\ExchangeRateContext;
 use Lahatre\Organization\Exceptions\OrganizationException;
+use Lahatre\Shared\Support\Decimal;
 
 class InventoryService implements InventoryInterface
 {
@@ -912,12 +913,8 @@ class InventoryService implements InventoryInterface
             throw new InsufficientStockException(
                 $movement->itemId,
                 $movement->locationId,
-                $this->masterInterface->convertUnit(
-                    $quantityToDeduct,
-                    $item->base_unit_code,
-                    $movement->unitCode
-                ),
-                $this->masterInterface->convertUnit($totalAvailable, $item->base_unit_code, $movement->unitCode),
+                Decimal::normalize($this->masterInterface->convertUnit($quantityToDeduct, $item->base_unit_code, $movement->unitCode)),
+                Decimal::normalize($this->masterInterface->convertUnit($totalAvailable, $item->base_unit_code, $movement->unitCode)),
                 $movement->unitCode
             );
         }

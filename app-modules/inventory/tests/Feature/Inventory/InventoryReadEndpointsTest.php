@@ -86,59 +86,49 @@ beforeEach(function (): void {
     ]);
 });
 
-it('returns active lots for an item and location', function (): void {
-    $item = InventoryItem::factory()->create([
-        'base_unit_code'     => $this->unit->code,
-        'deduction_strategy' => DeductionStrategy::Fefo,
-        'is_expirable'       => true,
-    ]);
+it('groups open lots by item and location, each in the order they are deducted, across cursor pages', function (): void {
+    $expirable = InventoryItem::factory()->create(['base_unit_code' => $this->unit->code, 'deduction_strategy' => DeductionStrategy::Fefo, 'is_expirable' => true]);
+    $plain = InventoryItem::factory()->create(['base_unit_code' => $this->unit->code, 'deduction_strategy' => null, 'is_expirable' => false]);
     $locationA = InventoryLocation::factory()->create();
     $locationB = InventoryLocation::factory()->create();
-
-    $lot1 = InventoryStock::factory()->for($item, 'item')->for($locationA, 'location')->create([
+    $lot = fn (InventoryItem $item, InventoryLocation $location, int $daysAgo, ?int $expiresIn, int $remaining = 10): InventoryStock => InventoryStock::factory()->for($item, 'item')->for($location, 'location')->create([
         'base_unit_code'  => $this->unit->code,
         'currency_code'   => $this->currency->code,
-        'unit_cost'       => 1500,
-        'quantity'        => 120,
-        'remaining'       => 120,
-        'expiration_date' => today()->addDays(10),
-        'created_at'      => now()->subDays(2),
-        'metadata'        => ['lot_number' => 'LOT-A1'],
-    ]);
-    $lot2 = InventoryStock::factory()->for($item, 'item')->for($locationA, 'location')->create([
-        'base_unit_code'  => $this->unit->code,
-        'currency_code'   => $this->currency->code,
-        'unit_cost'       => 2500,
-        'quantity'        => 80,
-        'remaining'       => 80,
-        'expiration_date' => today()->addDays(5),
-        'created_at'      => now()->subDay(),
-        'metadata'        => ['lot_number' => 'LOT-A2'],
-    ]);
-    InventoryStock::factory()->for($item, 'item')->for($locationB, 'location')->create([
-        'base_unit_code' => $this->unit->code,
-        'currency_code'  => $this->currency->code,
-        'quantity'       => 40,
-        'remaining'      => 40,
+        'quantity'        => 10,
+        'remaining'       => $remaining,
+        'expiration_date' => $expiresIn === null ? null : today()->addDays($expiresIn),
+        'created_at'      => now()->subDays($daysAgo),
     ]);
 
-    $this->getJson("/v1/inventory/items/{$item->id}/locations/{$locationA->id}/lots")
-        ->assertOk()
-        ->assertJsonPath('data.item_id', $item->id)
-        ->assertJsonPath('data.location_id', $locationA->id)
-        ->assertJsonPath('data.deduction_strategy', DeductionStrategy::Fefo->value)
-        ->assertJsonPath('data.total_remaining', 200)
-        ->assertJsonPath('data.base_unit_code', $this->unit->code)
-        ->assertJsonPath('data.lots.0.id', $lot2->id)
-        ->assertJsonPath('data.lots.0.base_unit_code', $this->unit->code)
-        ->assertJsonPath('data.lots.0.unit_cost', '25.00')
-        ->assertJsonPath('data.lots.1.id', $lot1->id);
+    $groups = [
+        $expirable->id.$locationA->id => [$lot($expirable, $locationA, 1, 5)->id, $lot($expirable, $locationA, 3, 10)->id],
+        $expirable->id.$locationB->id => [$lot($expirable, $locationB, 2, 7)->id],
+        $plain->id.$locationA->id     => [$lot($plain, $locationA, 4, null)->id, $lot($plain, $locationA, 2, null)->id, $lot($plain, $locationA, 1, null)->id],
+        $plain->id.$locationB->id     => [$lot($plain, $locationB, 1, null)->id],
+    ];
+    $lot($plain, $locationA, 5, null, 0);
+    ksort($groups);
 
-    $this->getJson("/v1/inventory/items/{$item->id}/locations/{$locationA->id}/lots?strategy=fifo")
-        ->assertOk()
-        ->assertJsonPath('data.deduction_strategy', DeductionStrategy::Fifo->value)
-        ->assertJsonPath('data.lots.0.id', $lot1->id)
-        ->assertJsonPath('data.lots.1.id', $lot2->id);
+    $ids = [];
+    $cursor = null;
+    do {
+        $page = $this->getJson("/v1/inventory/stocks?item_id[]={$expirable->id}&item_id[]={$plain->id}&location_id[]={$locationA->id}&location_id[]={$locationB->id}&sort_by=deduction&per_page=2".($cursor ? "&cursor={$cursor}" : ''))->assertOk();
+        $ids = [...$ids, ...array_column($page->json('data'), 'id')];
+        $cursor = $page->json('meta.next_cursor');
+    } while ($cursor !== null);
+
+    expect($ids)->toBe(array_merge(...array_values($groups)));
+});
+
+it('lists only the lots with stock left, or only the empty ones', function (): void {
+    $item = InventoryItem::factory()->create(['base_unit_code' => $this->unit->code]);
+    $location = InventoryLocation::factory()->create();
+    $open = InventoryStock::factory()->for($item, 'item')->for($location, 'location')->create(['base_unit_code' => $this->unit->code, 'currency_code' => $this->currency->code, 'quantity' => 5, 'remaining' => 5]);
+    $empty = InventoryStock::factory()->for($item, 'item')->for($location, 'location')->create(['base_unit_code' => $this->unit->code, 'currency_code' => $this->currency->code, 'quantity' => 5, 'remaining' => 0]);
+
+    $this->getJson("/v1/inventory/stocks?item_id[]={$item->id}&has_remaining=1")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $open->id);
+    $this->getJson("/v1/inventory/stocks?item_id[]={$item->id}&has_remaining=0")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $empty->id);
+    $this->getJson("/v1/inventory/stocks?item_id[]={$item->id}&sort_by=deduction")->assertOk()->assertJsonCount(1, 'data');
 });
 
 it('returns stock summary and expiring lots with pagination metadata', function (): void {
