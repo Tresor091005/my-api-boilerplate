@@ -24,7 +24,7 @@ beforeEach(function (): void {
 
                 return $missingIds->mapWithKeys(fn (string $id): array => [$id => strtoupper($id)]);
             },
-            fn (string $entry): array  => ['value' => $entry],
+            fn (string $entry): array => ['value' => $entry],
             fn (mixed $stored): string => $stored['value'],
         )->all();
     };

@@ -32,13 +32,14 @@ clients share its bucket unless the proxy is trusted.
   from right to left and keeps the first address that is not a trusted proxy,
   so an address forged by the client at the left of the header is skipped.
   Prefer this for nginx or Docker, for example the proxy's network range.
-- **`*`:** every caller is treated as a proxy and the leftmost
-  `X-Forwarded-For` address becomes the client IP. Use it only when the API
-  cannot be reached except through a proxy that overwrites `X-Forwarded-For`,
-  such as Vercel, whose egress addresses are not a fixed list. If the API is
-  also reachable directly, any client can send its own `X-Forwarded-For`, take
-  a new IP on every request, bypass the `auth` and `google-auth` limits, and
-  falsify session IPs.
+- **`*`:** the calling peer is trusted as one proxy, whatever its address:
+  the client IP is the last `X-Forwarded-For` address, the one that peer
+  added, and addresses forged further left are skipped (Laravel 13.45 and
+  later). Use it only when the API cannot be reached except through a proxy
+  that sets `X-Forwarded-For`, such as Vercel, whose egress addresses are not
+  a fixed list. If the API is also reachable directly, any client can send its
+  own `X-Forwarded-For`, take a new IP on every request, bypass the `auth` and
+  `google-auth` limits, and falsify session IPs.
 
 Only `X-Forwarded-For` and `X-Forwarded-Proto` are trusted
 (`bootstrap/app.php`). Forwarded host, port, and prefix headers are ignored so

@@ -38,9 +38,9 @@ final class BundleSeeder extends Seeder
 
         $definitions = [
             ['iphone-starter-pack', 'iPhone Starter Pack', ['IP15P-BLA-128' => 1, 'USB-C-HUB-SIL' => 1]],
-            ['laptop-hub-combo', 'Laptop & Hub Combo', ['MBP16-SG-16-512'       => 1, 'USB-C-HUB-SIL' => 2]],
+            ['laptop-hub-combo', 'Laptop & Hub Combo', ['MBP16-SG-16-512' => 1, 'USB-C-HUB-SIL' => 2]],
             ['smartphone-power-pack', 'Smartphone Power Pack', ['SGS24-WHI-256' => 1, 'USB-C-HUB-SIL' => 3]],
-            ['home-office-furniture', 'Home Office Furniture', ['WDT-OAK'       => 1, 'USB-C-HUB-SIL' => 1]],
+            ['home-office-furniture', 'Home Office Furniture', ['WDT-OAK' => 1, 'USB-C-HUB-SIL' => 1]],
         ];
 
         foreach ($definitions as [$handle, $name, $quantitiesBySku]) {

@@ -74,14 +74,15 @@ it('ignores forwarded headers sent by a peer that is not a trusted proxy', funct
         ->assertJsonPath('ip', '198.51.100.9');
 });
 
-it('skips a client-forged address when explicit proxies are trusted but not when any proxy is', function (): void {
+it('skips a client-forged address whether explicit proxies or any proxy are trusted', function (): void {
     $forwardedFor = ['X-Forwarded-For' => '1.2.3.4, 203.0.113.7'];
 
     config(['trustedproxy.proxies' => '10.0.0.0/8']);
     requestClientIp('10.0.0.5', $forwardedFor)->assertJsonPath('ip', '203.0.113.7');
 
+    // "*" trusts only the calling peer, so the forged address on the left is still skipped
     config(['trustedproxy.proxies' => '*']);
-    requestClientIp('10.0.0.5', $forwardedFor)->assertJsonPath('ip', '1.2.3.4');
+    requestClientIp('10.0.0.5', $forwardedFor)->assertJsonPath('ip', '203.0.113.7');
 });
 
 it('gives each forwarded client its own auth rate-limit bucket behind a trusted proxy', function (): void {

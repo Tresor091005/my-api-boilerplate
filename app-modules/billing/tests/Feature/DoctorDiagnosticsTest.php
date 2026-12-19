@@ -40,7 +40,7 @@ it('skips the billing check when neither subscriptions nor entitlements are enfo
 
 it('fails when the trial plan is missing', function (): void {
     config(['billing.subscription_required' => true]);
-    Plan::query()->where('is_trial', true)->forceDelete();
+    Plan::query()->where('is_trial', true)->delete();
 
     $result = app(BillingIsUsable::class)->check();
 

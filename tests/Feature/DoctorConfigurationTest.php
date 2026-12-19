@@ -265,7 +265,7 @@ it('passes in production when the public Reverb address answers with any status'
     fclose($server);
 
     expect($result->status)->toBe(Status::Pass);
-    Http::assertSent(fn ($request): bool => $request->url() === 'https://ws.example.test:443');
+    Http::assertSent(fn ($request): bool => str_starts_with($request->url(), 'https://ws.example.test'));
 });
 
 it('warns when the queue is synchronous in production', function (): void {

@@ -41,7 +41,7 @@ return [
     */
 
     'environments' => [
-        'local'      => ['local'],
+        'local'      => ['local', 'testing'],
         'production' => ['production', 'staging'],
     ],
 

@@ -106,7 +106,8 @@ class TransactionalProductVariantService
             $variantsById->get($catalogItem->id)?->attachLabels($variantData->labels);
         }
 
-        return $variants;
+        // answer in the order the variants were sent
+        return new EloquentCollection($variantRows->map(fn (array $row): ProductVariant => $variantsById->get($row['id']))->all());
     }
 
     /**
