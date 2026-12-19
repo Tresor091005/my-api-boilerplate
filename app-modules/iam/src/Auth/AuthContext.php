@@ -38,14 +38,14 @@ class AuthContext
     {
         $this->clear();
 
-        if (($metadata['platform'] ?? false) === true) {
+        if (($metadata[TokenMetadata::PLATFORM] ?? false) === true) {
             $this->user = $user;
             $this->platformToken = true;
 
             return;
         }
 
-        if ($metadata === null || $metadata === [] || empty($metadata['organization_id'])) {
+        if ($metadata === null || $metadata === [] || empty($metadata[TokenMetadata::ORGANIZATION_ID])) {
             $this->user = $user;
 
             return;
@@ -54,10 +54,10 @@ class AuthContext
         /** @var MemberRole|null $memberRole */
         $memberRole = MemberRole::query()
             ->with(['organizationMember.organization', 'role'])
-            ->where('id', $metadata['member_role_id'] ?? null)
-            ->where('member_id', $metadata['member_id'] ?? null)
-            ->where('organization_id', $metadata['organization_id'])
-            ->where('role_id', $metadata['role_id'] ?? null)
+            ->where('id', $metadata[TokenMetadata::MEMBER_ROLE_ID] ?? null)
+            ->where('member_id', $metadata[TokenMetadata::MEMBER_ID] ?? null)
+            ->where('organization_id', $metadata[TokenMetadata::ORGANIZATION_ID])
+            ->where('role_id', $metadata[TokenMetadata::ROLE_ID] ?? null)
             ->first();
 
         $member = $memberRole?->organizationMember;

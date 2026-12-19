@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lahatre\Iam\Http\Resources;
 
 use Illuminate\Database\Eloquent\Model;
+use Lahatre\Iam\Auth\TokenMetadata;
 use Lahatre\ResponseSelection\ApiResource;
 use Lahatre\ResponseSelection\ResourceDefinition;
 
@@ -22,9 +23,9 @@ class SessionResource extends ApiResource
             ->field('created_at')
             ->field('last_used_at')
             ->field('expires_at')
-            ->field('authentication_method', columns: ['metadata'], computedBy: fn (Model $session): mixed => self::meta($session, 'session.authentication_method'))
+            ->field('authentication_method', columns: ['metadata'], computedBy: fn (Model $session): mixed => self::meta($session, TokenMetadata::AUTHENTICATION_METHOD))
             ->field('last_request', columns: ['metadata'], computedBy: function (Model $session): ?array {
-                $lastRequest = self::meta($session, 'session.last_request');
+                $lastRequest = self::meta($session, TokenMetadata::LAST_REQUEST);
 
                 return is_array($lastRequest) ? [
                     'at'       => $lastRequest['at'] ?? null,

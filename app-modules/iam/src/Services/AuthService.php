@@ -10,8 +10,10 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Lahatre\Iam\Auth\PersonalAccessToken;
+use Lahatre\Iam\Auth\TokenMetadata;
 use Lahatre\Iam\Data\SessionData;
 use Lahatre\Iam\Data\UserUpdateData;
+use Lahatre\Iam\Enums\AuthenticationMethod;
 use Lahatre\Iam\Exceptions\MemberRoleException;
 use Lahatre\Iam\Models\MemberRole;
 use Lahatre\Iam\Models\User;
@@ -31,22 +33,15 @@ class AuthService
      *
      * @return array{user: User, token: string}
      */
-    public function issueToken(User $user, SessionData $session, string $authenticationMethod = 'email_otp'): array
+    public function issueToken(User $user, SessionData $session, AuthenticationMethod $authenticationMethod = AuthenticationMethod::EmailOtp): array
     {
         $token = $user->createToken('auth_token', ['*'], now()->addDay());
         $token->accessToken->update([
-            'metadata' => [
-                'platform'        => false,
-                'organization_id' => null,
-                'member_id'       => null,
-                'member_role_id'  => null,
-                'role_id'         => null,
-                'session'         => [
-                    'authentication_method' => $authenticationMethod,
-                    'enrichment_key'        => $session->fingerprint(),
-                    'last_request'          => [...$session->toArray(), 'at' => now()->toISOString(), 'device' => null, 'location' => null],
-                ],
-            ],
+            'metadata' => TokenMetadata::issued(
+                $authenticationMethod,
+                $session->fingerprint(),
+                [...$session->toArray(), 'at' => now()->toISOString(), 'device' => null, 'location' => null],
+            ),
         ]);
         $this->sessions->queueEnrichment($token->accessToken, $session);
         // the auth payload shows the user's member roles in every organization
@@ -107,15 +102,7 @@ class AuthService
 
         $metadata = DB::transaction(function () use ($user, $token, $memberRole): array {
             $locked = $user->tokens()->whereKey($token->id)->lockForUpdate()->firstOrFail();
-            $locked->update([
-                'metadata' => array_replace($locked->getAttribute('metadata') ?? [], [
-                    'platform'        => false,
-                    'organization_id' => $memberRole->organization_id,
-                    'member_id'       => $memberRole->member_id,
-                    'member_role_id'  => $memberRole->id,
-                    'role_id'         => $memberRole->role_id,
-                ]),
-            ]);
+            $locked->update(['metadata' => TokenMetadata::withMemberRole($locked->getAttribute('metadata'), $memberRole)]);
 
             return $locked->getAttribute('metadata');
         });
@@ -144,15 +131,7 @@ class AuthService
 
         $metadata = DB::transaction(function () use ($user, $token): array {
             $locked = $user->tokens()->whereKey($token->id)->lockForUpdate()->firstOrFail();
-            $locked->update([
-                'metadata' => array_replace($locked->getAttribute('metadata') ?? [], [
-                    'platform'        => true,
-                    'organization_id' => null,
-                    'member_id'       => null,
-                    'member_role_id'  => null,
-                    'role_id'         => null,
-                ]),
-            ]);
+            $locked->update(['metadata' => TokenMetadata::withPlatform($locked->getAttribute('metadata'))]);
 
             return $locked->getAttribute('metadata');
         });

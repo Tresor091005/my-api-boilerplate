@@ -100,7 +100,7 @@ in token metadata. Account read/update, logout, and session management remain
 available. `GoogleAuthService::link()` requires
 a current matching account and an email OTP session issued within ten minutes.
 Successful linking preserves that session. Google login uses
-`AuthService::issueToken(..., 'google')`, including existing session enrichment,
+`AuthService::issueToken(..., AuthenticationMethod::Google)`, including existing session enrichment,
 UUIDv7 IDs, expiration, role preferences, and revocation behavior.
 
 Authenticated creation at `POST /v1/auth/organizations` uses the current user

@@ -32,6 +32,13 @@ Schema::table('personal_access_tokens', function (Blueprint $table): void {
 `Lahatre\Iam\Auth\PersonalAccessToken` extends Sanctum's model. It casts
 `metadata` to `json` and adds a `getMeta()` helper.
 
+`Lahatre\Iam\Auth\TokenMetadata` owns the metadata keys and builds them: a
+new token's metadata (`issued()`), and the organization context written by a
+role or platform switch (`withMemberRole()`, `withPlatform()`), which keeps the
+`session` part. Code reads keys through its constants; the session SQL in
+`SessionService` uses the same paths literally. The sign-in method is the
+`AuthenticationMethod` enum (`email_otp`, `google`, `email_invitation`).
+
 The custom model is registered in `IamServiceProvider`:
 
 ```php

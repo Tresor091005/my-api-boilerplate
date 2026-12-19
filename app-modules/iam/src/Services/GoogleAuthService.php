@@ -7,8 +7,10 @@ namespace Lahatre\Iam\Services;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Lahatre\Iam\Auth\PersonalAccessToken;
+use Lahatre\Iam\Auth\TokenMetadata;
 use Lahatre\Iam\Data\GoogleAuthenticationData;
 use Lahatre\Iam\Data\SessionData;
+use Lahatre\Iam\Enums\AuthenticationMethod;
 use Lahatre\Iam\Exceptions\GoogleAuthException;
 use Lahatre\Iam\Integrations\GoogleIdentityVerifier;
 use Lahatre\Iam\Models\ExternalIdentity;
@@ -65,7 +67,7 @@ final readonly class GoogleAuthService
                 }
                 $this->consumeChallenge($challenge->id);
 
-                return $this->auth->issueToken($user, $session, 'google');
+                return $this->auth->issueToken($user, $session, AuthenticationMethod::Google);
             }
             $user = $this->accounts->findForUpdate($identity['email']);
             if ($user?->trashed()) {
@@ -81,7 +83,7 @@ final readonly class GoogleAuthService
             $this->attachIdentity($user, $identity);
             $this->consumeChallenge($challenge->id);
 
-            return $this->auth->issueToken($user, $session, 'google');
+            return $this->auth->issueToken($user, $session, AuthenticationMethod::Google);
         });
     }
 
@@ -104,7 +106,7 @@ final readonly class GoogleAuthService
                 : null;
             if ($token === null || $token->expires_at?->isPast()
                 || $token->created_at === null || $token->created_at->lt(now()->subMinutes(self::EXPIRATION_MINUTES))
-                || $token->getMeta('session.authentication_method') !== 'email_otp'
+                || $token->getMeta(TokenMetadata::AUTHENTICATION_METHOD) !== AuthenticationMethod::EmailOtp->value
                 || $user->email_verified_at === null) {
                 throw GoogleAuthException::recentEmailAuthenticationRequired();
             }

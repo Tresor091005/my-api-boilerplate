@@ -13,6 +13,7 @@ use Lahatre\Iam\Data\InvitationAcceptanceData;
 use Lahatre\Iam\Data\InvitationData;
 use Lahatre\Iam\Data\InvitationFilterData;
 use Lahatre\Iam\Data\SessionData;
+use Lahatre\Iam\Enums\AuthenticationMethod;
 use Lahatre\Iam\Exceptions\EmailAccountException;
 use Lahatre\Iam\Exceptions\InvitationException;
 use Lahatre\Iam\Jobs\SendInvitationLink;
@@ -157,7 +158,7 @@ final readonly class InvitationService
     public function accept(InvitationAcceptanceData $data, SessionData $session): array
     {
         return DB::transaction(fn (): array => $this->auth->issueToken(
-            $this->acceptInvitation($data), $session, 'email_invitation',
+            $this->acceptInvitation($data), $session, AuthenticationMethod::EmailInvitation,
         ));
     }
 
