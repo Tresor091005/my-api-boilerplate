@@ -339,11 +339,7 @@ class InventoryService implements InventoryInterface
 
         if (!$tx->wasRecentlyCreated) {
             if ($tx->payload_hash !== $payloadHash) {
-                throw new IdempotencyKeyReuseException(
-                    $transaction->idempotencyKey,
-                    $tx->payload_hash,
-                    $payloadHash
-                );
+                throw new IdempotencyKeyReuseException($transaction->idempotencyKey);
             }
 
             return $tx->load($with);

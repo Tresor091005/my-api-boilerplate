@@ -44,4 +44,13 @@ return [
         'context_type_mismatch'            => 'The context :actual does not match the machine context :expected.',
         'context_not_declared'             => 'The state machine declares no context, but :actual was given.',
     ],
+    'http' => [
+        'unauthenticated'    => 'Unauthenticated.',
+        'forbidden'          => 'This action is unauthorized.',
+        'not_found'          => 'The requested resource was not found.',
+        'method_not_allowed' => 'This method is not allowed for this resource.',
+        'too_many_requests'  => 'Too many requests. Please try again later.',
+        'http_error'         => 'The request could not be completed.',
+        'server_error'       => 'Server error.',
+    ],
 ];

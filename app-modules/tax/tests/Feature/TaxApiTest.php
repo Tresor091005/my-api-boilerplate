@@ -171,7 +171,7 @@ it('refuses a dependency cycle and a self dependency', function (): void {
     ]))
         ->assertUnprocessable()
         ->assertJsonPath('message', __('tax::exceptions.dependency_cycle', ['cycle' => 'FIRST → SECOND → FIRST']))
-        ->assertJsonPath('errors.context.tax_codes', ['FIRST', 'SECOND', 'FIRST']);
+        ->assertJsonPath('context.tax_codes', ['FIRST', 'SECOND', 'FIRST']);
 
     $this->putJson("/v1/tax/taxes/{$first->id}", vatPayload([
         'code'         => 'FIRST',
@@ -235,7 +235,7 @@ it('keeps a tax progressive or not while a profile gives it a custom grid', func
     $this->putJson("/v1/tax/taxes/{$tax->id}", $progressive)
         ->assertUnprocessable()
         ->assertJsonPath('message', __('tax::exceptions.tax_progression_locked'))
-        ->assertJsonPath('errors.context.tax_profile_codes', ['REDUCED']);
+        ->assertJsonPath('context.tax_profile_codes', ['REDUCED']);
 
     $this->deleteJson("/v1/tax/profiles/{$custom->id}")->assertNoContent();
 
@@ -254,11 +254,11 @@ it('protects taxes used by profiles or by other taxes', function (): void {
 
     $this->deleteJson("/v1/tax/taxes/{$eco->id}")
         ->assertUnprocessable()
-        ->assertJsonPath('errors.context.tax_codes', ['VAT']);
+        ->assertJsonPath('context.tax_codes', ['VAT']);
 
     $this->deleteJson("/v1/tax/taxes/{$vat->id}")
         ->assertUnprocessable()
-        ->assertJsonPath('errors.context.tax_profile_codes', ['STD']);
+        ->assertJsonPath('context.tax_profile_codes', ['STD']);
 
     $this->putJson("/v1/tax/taxes/{$vat->id}", vatPayload([
         'is_active' => false,
@@ -297,7 +297,7 @@ it('keeps dependencies-only taxes complete in the profiles using them', function
         ],
     ]))
         ->assertUnprocessable()
-        ->assertJsonPath('errors.context.tax_profile_codes', ['CMR']);
+        ->assertJsonPath('context.tax_profile_codes', ['CMR']);
 });
 
 it('hides the taxes of another organization', function (): void {
@@ -356,7 +356,7 @@ it('refuses a dependency on a tax of another organization', function (): void {
     ]))
         ->assertUnprocessable()
         ->assertJsonPath('message', __('tax::exceptions.dependency_taxes_not_found'))
-        ->assertJsonPath('errors.context.depends_on_tax_ids', [$foreignTax->id]);
+        ->assertJsonPath('context.depends_on_tax_ids', [$foreignTax->id]);
 
     expect(Tax::query()->where('organization_id', $this->organization->id)->exists())->toBeFalse();
 });

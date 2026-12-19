@@ -8,7 +8,6 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Lahatre\Customer\Contracts\CustomerInterface;
-use Lahatre\Customer\Exceptions\CustomerException;
 use Lahatre\Customer\Models\Customer;
 use Lahatre\Organization\Models\Organization;
 use Lahatre\Organization\Models\OrganizationSetting;
@@ -157,7 +156,7 @@ it('refuses to delete the walk-in customer and says what to do instead', functio
     $this->deleteJson("/v1/customer/customers/{$walkIn->id}")
         ->assertUnprocessable()
         ->assertJsonPath('message', __('customer::exceptions.walk_in_cannot_be_deleted'))
-        ->assertJsonPath('errors.type', class_basename(CustomerException::class));
+        ->assertJsonPath('code', 'customer.walk_in_cannot_be_deleted');
 
     expect(Customer::query()->find($walkIn->id))->not->toBeNull()
         ->and(__('customer::exceptions.walk_in_cannot_be_deleted'))->toContain('counter sales', 'Rename it or deactivate it');

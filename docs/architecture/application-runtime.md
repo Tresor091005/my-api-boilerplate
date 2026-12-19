@@ -43,11 +43,13 @@ the complete `auth.api` group.
 
 ## Error contracts
 
-- `ValidationException` returns HTTP 422 with `message: Validation failed` and
+- Every JSON error answers `message` and a stable `code`; see
+  [Responses and errors](../api/responses-and-errors.md).
+- `ValidationException` returns HTTP 422 with `code: validation_failed` and
   an `errors` object keyed by validated input paths.
-- `AssertionException` returns HTTP 422 with `message`, an exception `type`,
-  and non-production context when available.
-- JSON `AccessDeniedHttpException` returns HTTP 403 with a `message`.
+- `AssertionException` returns HTTP 422 (or its class `status()`) with a
+  `code` derived from its factory and a `context`, in every environment.
+- Authentication, HTTP and unexpected errors answer only `message` and `code`.
 - Non-JSON requests keep Laravel's normal exception rendering.
 
 ## Eloquent defaults

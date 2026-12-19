@@ -97,7 +97,17 @@ class User extends Authenticatable
 
     public function hasCompleteProfile(): bool
     {
-        return filled($this->first_name) && filled($this->last_name);
+        return $this->missingProfileFields() === [];
+    }
+
+    /**
+     * Profile fields still blank, in the order the client should ask for them.
+     *
+     * @return list<string>
+     */
+    public function missingProfileFields(): array
+    {
+        return array_values(array_filter(['first_name', 'last_name'], fn (string $field): bool => blank($this->{$field})));
     }
 
     /** @return BelongsTo<MemberRole, $this> */

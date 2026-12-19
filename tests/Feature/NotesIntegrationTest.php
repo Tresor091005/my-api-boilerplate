@@ -133,7 +133,7 @@ it('creates a note file, preserves deleted replies, and updates edited_at', func
 
     $this->deleteJson("/v1/master/notes/{$rootId}")
         ->assertStatus(422)
-        ->assertJsonPath('errors.type', 'NoteException');
+        ->assertJsonPath('code', 'note.root_has_replies');
 });
 
 it('counts only the live replies of a note in the list', function (): void {

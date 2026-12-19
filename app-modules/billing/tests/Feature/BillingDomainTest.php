@@ -391,8 +391,8 @@ it('tells why a feature is refused', function (): void {
 
     expect($exception)->toBeInstanceOf(FeatureUnavailableException::class)
         ->and($exception?->getMessage())->toBe(__('billing::exceptions.feature_unavailable.limit_reached', ['allowance' => 4]))
-        ->and($exception?->context())->toMatchArray([
-            'reason'           => 'limit_reached',
+        ->and($exception?->errorCode())->toBe('feature_unavailable.limit_reached')
+        ->and($exception?->context())->toBe([
             'feature_key'      => 'test.warehouses',
             'allowance'        => 4,
             'current_quantity' => 4,

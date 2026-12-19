@@ -124,11 +124,10 @@ final class LibraryException extends AssertionException
         ]);
     }
 
-    public static function storageWriteFailed(string $name, string $disk): self
+    public static function storageWriteFailed(string $name): self
     {
         return new self(__('library::exceptions.storage_write_failed'), [
             'name' => $name,
-            'disk' => $disk,
         ]);
     }
 
@@ -137,11 +136,9 @@ final class LibraryException extends AssertionException
         return new self(__('library::exceptions.member_context_required'));
     }
 
-    public static function organizationContextInvalid(string $organizationId): self
+    public static function organizationContextInvalid(): self
     {
-        return new self(__('library::exceptions.organization_context_invalid'), [
-            'organization_id' => $organizationId,
-        ]);
+        return new self(__('library::exceptions.organization_context_invalid'));
     }
 
     /** @param array<string, mixed> $context */

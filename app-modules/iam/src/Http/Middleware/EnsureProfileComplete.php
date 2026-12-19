@@ -23,6 +23,7 @@ class EnsureProfileComplete
             return response()->json([
                 'message' => __('iam::exceptions.auth.profile_incomplete'),
                 'code'    => 'profile_incomplete',
+                'context' => ['missing' => $user->missingProfileFields()],
             ], 403);
         }
 

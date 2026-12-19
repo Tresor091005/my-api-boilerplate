@@ -137,8 +137,9 @@ continues to preserve the current session.
 
 `User.hasCompleteProfile()` checks that both names are non-blank. `UserResource`
 includes the computed `profile_complete` boolean. `EnsureProfileComplete` blocks
-authenticated business endpoints with HTTP `403`, a translated message, and
-`code: "profile_incomplete"`. This is independent of organization context and
+authenticated business endpoints with HTTP `403`, a translated message,
+`code: "profile_incomplete"` and `context.missing`, the blank fields
+(`first_name`, `last_name`). This is independent of organization context and
 does not revoke the session. `GET/PATCH /auth/me`, logout, and session listing or
 revocation remain accessible. Profile updates reject supplied null/blank names;
 the two missing fields may be completed in separate requests. Subsequent requests
@@ -289,7 +290,8 @@ Organization routes, in `auth.api`. An organization pays each period through
 a checkout; a payment provider, or `billing:checkout:confirm` outside
 production, confirms it. Customers name an offer by its plan `id` and never see
 a plan version. Every other `auth.api` route, reads included, answers 403
-with `errors.reason` `no_subscription` or `suspended` while the organization
+with `code` `subscription_required.no_subscription` or
+`subscription_required.suspended` while the organization
 has neither a subscription giving access nor a running trial. The routes of
 this section, `GET /v1/auth/current-permissions` and
 `GET /v1/organization/current-settings` stay reachable, so a blocked

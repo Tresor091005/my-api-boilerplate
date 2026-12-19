@@ -97,6 +97,24 @@ paths:
 - Use `after()` for request-specific cross-field checks. Extract named reusable, nested, or SQL-heavy checks into composable Rules as described in `.ai/rules/validation.md`.
 - Use route models for context-sensitive rules such as `unique()->ignore(...)`.
 
+## Errors
+
+- Every error body is `message` + `code`. Validation adds `errors` (field →
+  messages, unchanged); a business refusal adds `context`. Nothing else: no
+  `type`, no `reason`, no error data outside `context`.
+  `docs/api/responses-and-errors.md` is the reference; change both together.
+- `code` is a stable contract. A business refusal's code is derived from its
+  exception and static factory (`SaleException::customerInactive()` →
+  `sale.customer_inactive`); renaming a factory changes the API.
+- `context` is answered in production. Put in it only what the caller may
+  see: no class names, another organization's identifiers, SQL, paths or
+  traces. Log technical details instead.
+- An assertion answers 422. A class declares another status through
+  `status()` only when the client must treat the whole family differently
+  (billing: 403); the `code` carries the detail.
+- A middleware or controller that refuses a request outside an exception
+  answers the same shape (see `EnsureProfileComplete`).
+
 ## Policies
 
 - Keep Policies query-free and limited to authorization. Standard abilities are `list`, `retrieve`, `create`, `update`, and `delete`.

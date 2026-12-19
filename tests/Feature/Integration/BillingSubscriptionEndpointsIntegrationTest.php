@@ -146,10 +146,11 @@ it('lets an organization in only while its subscription gives access, but always
         ->assertForbidden()
         ->assertExactJson([
             'message' => __('billing::exceptions.subscription_required.no_subscription'),
-            'errors'  => ['type' => 'SubscriptionRequiredException', 'reason' => 'no_subscription'],
+            'code'    => 'subscription_required.no_subscription',
+            'context' => [],
         ]);
-    $this->getJson('/v1/master/labels')->assertForbidden()->assertJsonPath('errors.reason', 'no_subscription');
-    $this->getJson('/v1/organization/settings')->assertForbidden()->assertJsonPath('errors.reason', 'no_subscription');
+    $this->getJson('/v1/master/labels')->assertForbidden()->assertJsonPath('code', 'subscription_required.no_subscription');
+    $this->getJson('/v1/organization/settings')->assertForbidden()->assertJsonPath('code', 'subscription_required.no_subscription');
     $this->getJson('/v1/organization/current-settings')->assertOk();
     $this->getJson('/v1/auth/current-permissions')->assertOk();
     $this->getJson('/v1/billing/checkouts')->assertOk();
@@ -165,8 +166,8 @@ it('lets an organization in only while its subscription gives access, but always
 
     currentTestCase()->travelTo(CarbonImmutable::parse('2026-09-25 10:00:00'));
 
-    $createLabel('Archived')->assertForbidden()->assertJsonPath('errors.reason', 'suspended');
-    $this->getJson('/v1/master/labels')->assertForbidden()->assertJsonPath('errors.reason', 'suspended');
+    $createLabel('Archived')->assertForbidden()->assertJsonPath('code', 'subscription_required.suspended');
+    $this->getJson('/v1/master/labels')->assertForbidden()->assertJsonPath('code', 'subscription_required.suspended');
     $this->getJson('/v1/billing/subscription')
         ->assertOk()
         ->assertJsonPath('data.status', 'suspended');
@@ -218,7 +219,7 @@ it('lets an organization write during its trial only, and shows the trial apart 
 
     $this->postJson('/v1/master/labels', ['labels' => ['status' => ['Archived']]])
         ->assertForbidden()
-        ->assertJsonPath('errors.reason', 'no_subscription');
+        ->assertJsonPath('code', 'subscription_required.no_subscription');
 });
 
 it('shows the trial only to a member who may retrieve the subscription', function (): void {

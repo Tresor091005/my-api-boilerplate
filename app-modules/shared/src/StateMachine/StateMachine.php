@@ -26,7 +26,7 @@ final class StateMachine
         public readonly ?string $contextClass = null,
     ) {
         if (!enum_exists($eventClass)) {
-            throw StateMachineException::invalidEventEnum($eventClass);
+            throw StateMachineException::invalidEventEnum();
         }
 
         if ($contextClass !== null && !class_exists($contextClass)) {

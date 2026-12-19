@@ -162,7 +162,7 @@ it('requires the dependencies of a dependencies-only tax in the profile', functi
     $this->postJson('/v1/tax/profiles', ['code' => 'P', 'name' => 'Profile', 'lines' => [['tax_id' => $cac->id, 'treatment' => 'standard']]])
         ->assertUnprocessable()
         ->assertJsonPath('message', __('tax::exceptions.dependencies_missing_from_profile', ['code' => 'CAC']))
-        ->assertJsonPath('errors.context.missing_dependency_codes', ['VAT']);
+        ->assertJsonPath('context.missing_dependency_codes', ['VAT']);
 });
 
 it('keeps a profile assigned to records active and compatible with their units', function (): void {
@@ -227,7 +227,7 @@ it('refuses taxes of another organization in a profile', function (): void {
     $this->postJson('/v1/tax/profiles', ['code' => 'P', 'name' => 'Profile', 'lines' => [['tax_id' => $foreignTax->id, 'treatment' => 'standard']]])
         ->assertUnprocessable()
         ->assertJsonPath('message', __('tax::exceptions.profile_taxes_not_found'))
-        ->assertJsonPath('errors.context.tax_ids', [$foreignTax->id]);
+        ->assertJsonPath('context.tax_ids', [$foreignTax->id]);
 
     expect(TaxProfile::query()->where('organization_id', $this->organization->id)->exists())->toBeFalse();
 });

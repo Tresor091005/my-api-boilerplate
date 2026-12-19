@@ -107,7 +107,7 @@ it('deletes nothing of a product when one of its variants still holds stock', fu
     $this->deleteJson("/v1/catalog/products/{$product->id}")
         ->assertUnprocessable()
         ->assertJsonPath('message', __('inventory::exceptions.item_cannot_delete_with_active_stock'))
-        ->assertJsonPath('errors.context.item_id', $stockedItem->id);
+        ->assertJsonPath('context.item_id', $stockedItem->id);
 
     expectVariantsKept($product, $variantIds);
 });
@@ -129,7 +129,7 @@ it('deletes nothing of a product when a bundle uses one of its variants', functi
     $this->deleteJson("/v1/catalog/products/{$product->id}")
         ->assertUnprocessable()
         ->assertJsonPath('message', __('catalog::exceptions.catalog_item_used_by_bundle'))
-        ->assertJsonPath('errors.context.catalog_item_id', $variantIds->first());
+        ->assertJsonPath('context.catalog_item_id', $variantIds->first());
 
     expectVariantsKept($product, $variantIds);
 });

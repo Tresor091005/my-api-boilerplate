@@ -176,7 +176,7 @@ it('creates a Google session with missing names and completes the profile withou
     $this->patchJson('/v1/auth/me?response=resource', ['last_name' => ' Completed '])
         ->assertOk()->assertJsonPath('data.last_name', 'Completed')->assertJsonPath('data.profile_complete', true);
     $this->postJson('/v1/auth/google-challenge-verifications', ['challenge_id' => $challenge['challenge_id'], 'credential' => $credential])
-        ->assertUnprocessable()->assertJsonPath('errors.type', 'GoogleAuthException');
+        ->assertUnprocessable()->assertJsonPath('code', 'google_auth.invalid_challenge');
 });
 
 it('uses OTP before linking an existing account or a non-authoritative address', function (bool $existing): void {
@@ -222,7 +222,7 @@ it('rejects invalid Google credentials without creating users identities or sess
         $credential = 'not-a-jwt';
     }
     $this->postJson('/v1/auth/google-challenge-verifications', ['challenge_id' => $challenge['challenge_id'], 'credential' => $credential])
-        ->assertUnprocessable()->assertJsonPath('errors.type', 'GoogleAuthException');
+        ->assertUnprocessable()->assertJsonPath('code', 'google_auth.invalid_credential');
     expect(User::query()->count())->toBe(0)->and(ExternalIdentity::query()->count())->toBe(0)->and(PersonalAccessToken::query()->count())->toBe(0);
 })->with(['audience', 'issuer', 'expiry', 'missing_expiry', 'future', 'unverified', 'missing_email', 'invalid_email', 'subject', 'nonce', 'presenter', 'signature', 'malformed']);
 
@@ -235,7 +235,7 @@ it('rejects wrong expired and consumed nonce challenges', function (string $stat
         $this->postJson('/v1/auth/google-challenge-verifications', ['challenge_id' => $challenge['challenge_id'], 'credential' => $credential])->assertOk();
     }
     $this->postJson('/v1/auth/google-challenge-verifications', ['challenge_id' => $challenge['challenge_id'], 'credential' => $credential])
-        ->assertUnprocessable()->assertJsonPath('errors.type', 'GoogleAuthException');
+        ->assertUnprocessable()->assertJsonPath('code', 'google_auth.invalid_challenge');
     expect(PersonalAccessToken::query()->count())->toBe($state === 'consumed' ? 1 : 0);
 })->with(['wrong_nonce', 'expired', 'consumed']);
 
@@ -272,7 +272,7 @@ it('requires the current account and a recent OTP session for linking', function
     $challenge = googleChallenge();
     $this->withToken($token->plainTextToken)->postJson('/v1/auth/google-identities', [
         'challenge_id' => $challenge['challenge_id'], 'credential' => googleCredential($challenge),
-    ])->assertUnprocessable()->assertJsonPath('errors.type', 'GoogleAuthException');
+    ])->assertUnprocessable()->assertJsonPath('code', in_array($state, ['other_account', 'already_linked'], true) ? 'google_auth.identity_unavailable' : 'google_auth.recent_email_authentication_required');
     expect(ExternalIdentity::query()->count())->toBe($state === 'already_linked' ? 1 : 0);
 })->with(['other_account', 'old_session', 'google_session', 'already_linked']);
 

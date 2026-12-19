@@ -54,7 +54,7 @@ async function api(path, { method = 'GET', body, authenticated = true } = {}) {
       const seconds = Number(response.headers.get('retry-after'));
       throw new Error(seconds > 0 ? `Too many attempts. Try again in ${seconds} seconds.` : 'Too many attempts. Please wait a minute before trying again.');
     }
-    const details = result?.errors && !result.errors.type ? Object.values(result.errors).flat().join('\n') : '';
+    const details = result?.code === 'validation_failed' ? Object.values(result.errors ?? {}).flat().join('\n') : '';
     throw new Error(details || result?.message || `Request failed (${response.status}).`);
   }
   return result;

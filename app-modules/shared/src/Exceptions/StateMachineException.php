@@ -76,7 +76,6 @@ final class StateMachineException extends AssertionException
     {
         return self::make(
             __('shared::exceptions.state_machine.state_type_mismatch', ['expected' => $expected, 'actual' => $actual]),
-            ['expected' => $expected, 'actual' => $actual],
         );
     }
 
@@ -84,15 +83,13 @@ final class StateMachineException extends AssertionException
     {
         return self::make(
             __('shared::exceptions.state_machine.event_type_mismatch', ['expected' => $expected, 'actual' => $actual]),
-            ['expected' => $expected, 'actual' => $actual],
         );
     }
 
-    public static function invalidEventEnum(string $eventClass): self
+    public static function invalidEventEnum(): self
     {
         return self::make(
             __('shared::exceptions.state_machine.invalid_event_enum'),
-            ['event_class' => $eventClass],
         );
     }
 
@@ -100,7 +97,6 @@ final class StateMachineException extends AssertionException
     {
         return self::make(
             __('shared::exceptions.state_machine.invalid_context_class', ['context' => $contextClass]),
-            ['context_class' => $contextClass],
         );
     }
 
@@ -108,7 +104,6 @@ final class StateMachineException extends AssertionException
     {
         return self::make(
             __('shared::exceptions.state_machine.context_required', ['expected' => $expected]),
-            ['expected' => $expected],
         );
     }
 
@@ -116,7 +111,6 @@ final class StateMachineException extends AssertionException
     {
         return self::make(
             __('shared::exceptions.state_machine.context_type_mismatch', ['expected' => $expected, 'actual' => $actual]),
-            ['expected' => $expected, 'actual' => $actual],
         );
     }
 
@@ -124,7 +118,6 @@ final class StateMachineException extends AssertionException
     {
         return self::make(
             __('shared::exceptions.state_machine.context_not_declared', ['actual' => $actual]),
-            ['actual' => $actual],
         );
     }
 

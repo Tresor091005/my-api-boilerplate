@@ -577,9 +577,9 @@ it('stores only the kinds of file the plan includes, and says which', function (
     $upload(UploadedFile::fake()->createWithContent('cover.jpg', 'image bytes')->mimeType('image/jpeg'))->assertCreated();
     $upload(UploadedFile::fake()->createWithContent('clip.mp4', 'video bytes')->mimeType('video/mp4'))
         ->assertForbidden()
-        ->assertJsonPath('errors.reason', 'value_not_in_plan')
-        ->assertJsonPath('errors.value', 'video')
-        ->assertJsonPath('errors.values', ['image', 'document']);
+        ->assertJsonPath('code', 'feature_unavailable.value_not_in_plan')
+        ->assertJsonPath('context.value', 'video')
+        ->assertJsonPath('context.values', ['image', 'document']);
 
     expect(File::query()->where('organization_id', $this->organization->id)->count())->toBe(1);
 });

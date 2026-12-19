@@ -60,18 +60,16 @@ final readonly class EntitlementService
         }
 
         throw match (FeatureUnavailableReason::from((string) $entitlement['reason'])) {
-            FeatureUnavailableReason::Disabled       => FeatureUnavailableException::disabled($organizationId, $featureKey),
-            FeatureUnavailableReason::NoSubscription => FeatureUnavailableException::noSubscription($organizationId, $featureKey),
-            FeatureUnavailableReason::Suspended      => FeatureUnavailableException::suspended($organizationId, $featureKey),
-            FeatureUnavailableReason::NotInPlan      => FeatureUnavailableException::notInPlan($organizationId, $featureKey),
+            FeatureUnavailableReason::Disabled       => FeatureUnavailableException::disabled($featureKey),
+            FeatureUnavailableReason::NoSubscription => FeatureUnavailableException::noSubscription($featureKey),
+            FeatureUnavailableReason::Suspended      => FeatureUnavailableException::suspended($featureKey),
+            FeatureUnavailableReason::NotInPlan      => FeatureUnavailableException::notInPlan($featureKey),
             FeatureUnavailableReason::LimitReached   => FeatureUnavailableException::limitReached(
-                $organizationId,
                 $featureKey,
                 (int) $entitlement['allowance'],
                 (int) $entitlement['current_quantity'],
             ),
             FeatureUnavailableReason::ValueNotInPlan => FeatureUnavailableException::valueNotInPlan(
-                $organizationId,
                 $featureKey,
                 (string) $value,
                 $entitlement['values'] ?? [],

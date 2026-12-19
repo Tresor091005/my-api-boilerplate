@@ -7,7 +7,6 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
-use Lahatre\Catalog\Exceptions\PriceLevelException;
 use Lahatre\Catalog\Models\CatalogItemPrice;
 use Lahatre\Catalog\Models\PriceLevel;
 use Lahatre\Catalog\Models\Product;
@@ -84,8 +83,8 @@ it('allows the same level name in another enabled currency, never in a disabled 
 
     $this->postJson('/v1/catalog/price-levels', ['name' => 'Export', 'currency_code' => 'USD'])
         ->assertUnprocessable()
-        ->assertJsonPath('errors.type', 'PriceLevelException')
-        ->assertJsonPath('errors.context.currency_code', 'USD');
+        ->assertJsonPath('code', 'price_level.currency_not_enabled')
+        ->assertJsonPath('context.currency_code', 'USD');
 });
 
 it('renames a price level, never changing its currency', function (): void {
@@ -179,8 +178,8 @@ describe('built-in price level', function (): void {
         $this->postJson("/v1/catalog/items/{$this->variant->id}/prices", [
             'prices' => [pricePayloadWithoutLevel('kg', 1500), ['price_level_id' => $builtinId, ...pricePayloadWithoutLevel('kg', 1400)]],
         ])->assertUnprocessable()
-            ->assertJsonPath('errors.type', 'CatalogItemPriceException')
-            ->assertJsonPath('errors.context.prices', [['price_level_id' => $builtinId, 'unit_code' => 'kg']]);
+            ->assertJsonPath('code', 'catalog_item_price.already_priced')
+            ->assertJsonPath('context.prices', [['price_level_id' => $builtinId, 'unit_code' => 'kg']]);
     });
 
     it('checks the amount of a price without a level against the functional currency', function (): void {
@@ -248,7 +247,7 @@ describe('built-in price level', function (): void {
         $this->deleteJson("/v1/catalog/price-levels/{$builtinId}")
             ->assertUnprocessable()
             ->assertJsonPath('message', __('catalog::exceptions.price_level_builtin_cannot_be_deleted'))
-            ->assertJsonPath('errors.type', class_basename(PriceLevelException::class));
+            ->assertJsonPath('code', 'price_level.builtin_cannot_be_deleted');
 
         expect(PriceLevel::query()->find($builtinId))->not->toBeNull()
             ->and(__('catalog::exceptions.price_level_builtin_cannot_be_deleted'))->toContain('without a level', 'Rename it');
@@ -300,7 +299,7 @@ it('deletes an unused price level but refuses one items are priced at', function
 
     $this->deleteJson("/v1/catalog/price-levels/{$this->retail->id}")
         ->assertUnprocessable()
-        ->assertJsonPath('errors.type', 'PriceLevelException');
+        ->assertJsonPath('code', 'price_level.in_use');
 
     $this->deleteJson("/v1/catalog/price-levels/{$this->wholesale->id}")->assertNoContent();
     expect(PriceLevel::query()->find($this->wholesale->id))->toBeNull();
@@ -331,7 +330,7 @@ it('refuses a level and unit pair priced twice, in the payload or already', func
     $this->postJson("/v1/catalog/items/{$this->variant->id}/prices", [
         'prices' => [pricePayload($this->retail, 'kg', 100), pricePayload($this->retail, 'kg', 200)],
     ])->assertUnprocessable()
-        ->assertJsonPath('errors.type', 'CatalogItemPriceException');
+        ->assertJsonPath('code', 'catalog_item_price.already_priced');
 
     $this->postJson("/v1/catalog/items/{$this->variant->id}/prices", [
         'prices' => [pricePayload($this->retail, 'kg', 100)],
@@ -340,7 +339,7 @@ it('refuses a level and unit pair priced twice, in the payload or already', func
     $this->postJson("/v1/catalog/items/{$this->variant->id}/prices", [
         'prices' => [pricePayload($this->wholesale, 'kg', 90), pricePayload($this->retail, 'kg', 100)],
     ])->assertUnprocessable()
-        ->assertJsonPath('errors.context.prices', [['price_level_id' => $this->retail->id, 'unit_code' => 'kg']]);
+        ->assertJsonPath('context.prices', [['price_level_id' => $this->retail->id, 'unit_code' => 'kg']]);
 
     expect(CatalogItemPrice::query()->where('catalog_item_id', $this->variant->id)->count())->toBe(1);
 });
@@ -349,7 +348,7 @@ it('refuses a unit outside the item unit group', function (): void {
     $this->postJson("/v1/catalog/items/{$this->variant->id}/prices", [
         'prices' => [pricePayload($this->retail, 'l', 100)],
     ])->assertUnprocessable()
-        ->assertJsonPath('errors.context.unit_codes', ['l']);
+        ->assertJsonPath('context.unit_codes', ['l']);
 });
 
 it('refuses a price level of another organization', function (): void {

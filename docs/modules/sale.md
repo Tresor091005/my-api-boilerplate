@@ -519,10 +519,6 @@ cannot be calculated; see the [tax module](tax.md).
   paid, and credit notes, returns and refunds stay possible. Stopping the
   deliveries of a customer who does not pay is a separate, deliberate hold (a
   credit hold), to come with the customer wallet, not the inactive flag.
-- A refusal the front end must turn into a question (prices moved since the
-  approval) is recognized only by its message: `errors.type` is
-  `SaleException` for every refusal and the context is hidden in production.
-  A stable error code per refusal is to be decided.
 - In `bill_and_hold` the goods are sold but still in stock: they must be
   reserved at confirmation so they are not sold to someone else.
 - An immediate delivery without stock refuses the confirmation. The ways out:

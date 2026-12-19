@@ -82,8 +82,8 @@ it('refuses to give a tax a shape no price can contain while prices contain it',
             'profile' => 'STANDARD',
             'reason'  => __($reasonKey, ['code' => 'VAT']),
         ]))
-        ->assertJsonPath('errors.context.tax_profile_code', 'STANDARD')
-        ->assertJsonPath('errors.context.tax_code', 'VAT');
+        ->assertJsonPath('context.tax_profile_code', 'STANDARD')
+        ->assertJsonPath('context.tax_code', 'VAT');
 
     expect(Tax::query()->findOrFail($this->vat->id)->is_progressive)->toBeFalse()
         ->and(Tax::query()->findOrFail($this->vat->id)->brackets()->value('tax_amount_min'))->toBeNull();
@@ -171,7 +171,7 @@ it('refuses a profile change that leaves the taxes prices contain without a base
         ['base_min' => '0', 'base_max' => null, 'value' => '18', 'tax_amount_min' => '50'],
     ]]])
         ->assertUnprocessable()
-        ->assertJsonPath('errors.context.tax_code', 'VAT-ECO');
+        ->assertJsonPath('context.tax_code', 'VAT-ECO');
 
     expect($profile->lines()->count())->toBe(1);
 

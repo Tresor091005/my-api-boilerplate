@@ -237,12 +237,12 @@ final class SaleException extends AssertionException
         );
     }
 
-    /** Wraps a refusal met while confirming a locked sale. */
+    /** Wraps a refusal met while confirming a locked sale; `blocked_by` keeps that refusal's code. */
     public static function confirmationBlocked(string $number, self $obstacle): self
     {
         return new self(
             __('sale::exceptions.confirmation_blocked', ['number' => $number, 'reason' => $obstacle->getMessage()]),
-            ['number' => $number, ...$obstacle->context()],
+            ['number' => $number, 'blocked_by' => $obstacle->errorCode(), ...$obstacle->context()],
         );
     }
 

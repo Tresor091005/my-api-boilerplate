@@ -170,7 +170,7 @@ it('refuses to simulate an amount containing a tax it cannot be taken out of', f
     ]])
         ->assertUnprocessable()
         ->assertJsonPath('message', __('tax::exceptions.included_tax_whole_amount', ['code' => 'STEPPED']))
-        ->assertJsonPath('errors.context.tax_code', 'STEPPED');
+        ->assertJsonPath('context.tax_code', 'STEPPED');
 });
 
 it('refuses an empty simulation', function (): void {
@@ -211,7 +211,7 @@ it('refuses a per-unit simulation without a compatible sale unit', function (arr
     $this->postJson('/v1/tax/simulations', ['lines' => [['tax_profile_id' => $profile->id, 'amount' => '1000', 'quantity' => '6', ...$line]]])
         ->assertUnprocessable()
         ->assertJsonPath('message', __($messageKey, ['code' => 'PER-PACK']))
-        ->assertJsonPath('errors.context.tax_code', 'PER-PACK');
+        ->assertJsonPath('context.tax_code', 'PER-PACK');
 })->with([
     'sale unit of another unit group' => [['unit_code' => 'kg'], 'tax::exceptions.tax_unit_incompatible'],
     'sale unit missing'               => [[], 'tax::exceptions.sale_unit_required'],

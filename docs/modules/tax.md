@@ -307,8 +307,8 @@ tax amount. Nothing is persisted: a document freezes `toArray()`
 (`schema_version` 2) when it is confirmed.
 
 Every business refusal is a `TaxException`, answered as a 422 with the
-translated message and, outside production, a context naming the codes or
-fields involved.
+translated message, a `code` such as `tax.included_taxes_in_use` and a
+`context` naming the codes or fields involved.
 
 ## Permissions
 

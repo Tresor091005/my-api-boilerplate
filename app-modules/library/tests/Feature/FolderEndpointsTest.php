@@ -171,7 +171,7 @@ it('enforces the declared maximum of folders at the root and inside a folder', f
 
     $this->postJson('/v1/library/folders?response=resource', [
         'name' => 'Too wide',
-    ])->assertUnprocessable()->assertJsonPath('errors.type', 'ChildLimitException');
+    ])->assertUnprocessable()->assertJsonPath('code', 'child_limit.reached');
 
     $parent = Folder::query()->where('organization_id', $this->organization->id)->firstOrFail();
     Folder::factory()->count(config('child-limits.library_folders.parent_id'))->create([
@@ -182,5 +182,5 @@ it('enforces the declared maximum of folders at the root and inside a folder', f
     $this->postJson('/v1/library/folders?response=resource', [
         'name'      => 'Too wide inside',
         'parent_id' => $parent->id,
-    ])->assertUnprocessable()->assertJsonPath('errors.type', 'ChildLimitException');
+    ])->assertUnprocessable()->assertJsonPath('code', 'child_limit.reached');
 });

@@ -639,7 +639,7 @@ describe('confirmation', function (): void {
                     'level'    => 'wholesale',
                 ]),
             ]))
-            ->assertJsonPath('errors.context.price_changes.0.approved_unit_amount', '1180');
+            ->assertJsonPath('context.price_changes.0.approved_unit_amount', '1180');
 
         expect(workflowSale($saleId)->status)->toBe(SaleStatus::Approved)
             ->and(SaleLine::query()->where('sale_id', $saleId)->orderBy('position')->get()->toArray())->toBe($linesBefore)
@@ -713,7 +713,9 @@ describe('confirmation', function (): void {
         Customer::query()->whereKey($sale->customer_id)->update(['is_active' => false]);
         saleGesture($saleId, 'confirm')
             ->assertUnprocessable()
-            ->assertJsonPath('message', confirmationBlocked($saleId, __('sale::exceptions.customer_inactive', ['customer' => $sale->customer_name])));
+            ->assertJsonPath('message', confirmationBlocked($saleId, __('sale::exceptions.customer_inactive', ['customer' => $sale->customer_name])))
+            ->assertJsonPath('code', 'sale.confirmation_blocked')
+            ->assertJsonPath('context.blocked_by', 'sale.customer_inactive');
 
         Customer::query()->whereKey($sale->customer_id)->update(['is_active' => true]);
         CatalogItem::query()->whereKey($this->rice->id)->update(['is_active' => false]);

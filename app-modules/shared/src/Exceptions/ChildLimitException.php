@@ -8,12 +8,9 @@ use Illuminate\Database\QueryException;
 
 final class ChildLimitException extends AssertionException
 {
-    public static function reached(string $children, int $max): self
+    public static function reached(int $max): self
     {
-        return new self(__('shared::exceptions.child_limit.reached', ['max' => $max]), [
-            'children' => $children,
-            'max'      => $max,
-        ]);
+        return new self(__('shared::exceptions.child_limit.reached', ['max' => $max]), ['max' => $max]);
     }
 
     /** The error the child limit triggers raise, as `child_limit:<table>.<foreign key>:<max>`; null for any other query error. */
@@ -23,7 +20,7 @@ final class ChildLimitException extends AssertionException
             return null;
         }
 
-        return self::reached($matches[1], (int) $matches[2]);
+        return self::reached((int) $matches[2]);
     }
 
     private function __construct(string $message, array $context = [])

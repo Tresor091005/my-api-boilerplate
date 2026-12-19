@@ -66,7 +66,7 @@ it('refuses a child beyond the limit, added one by one, in bulk, restored or mov
     }
 
     expect($exception?->getMessage())->toBe(__('shared::exceptions.child_limit.reached', ['max' => 2]))
-        ->and($exception?->context())->toBe(['children' => 'test_children.parent_id', 'max' => 2])
+        ->and($exception?->context())->toBe(['max' => 2])
         ->and(fn (): array => addChildren(childLimitParent(), 3))->toThrow(QueryException::class, 'child_limit:test_children.parent_id:2')
         ->and(fn (): int => DB::transaction(fn (): int => DB::table('test_children')->where('id', $moved)->update(['parent_id' => $full])))
         ->toThrow(QueryException::class, 'child_limit:test_children.parent_id:2');
@@ -89,10 +89,8 @@ it('answers a child beyond the limit with a 422 that names the limit', function 
         ->assertUnprocessable()
         ->assertExactJson([
             'message' => __('shared::exceptions.child_limit.reached', ['max' => 2]),
-            'errors'  => [
-                'type'    => 'ChildLimitException',
-                'context' => ['children' => 'test_children.parent_id', 'max' => 2],
-            ],
+            'code'    => 'child_limit.reached',
+            'context' => ['max' => 2],
         ]);
 });
 

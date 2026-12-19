@@ -152,7 +152,7 @@ it('rejects unavailable challenges without issuing a token', function (string $r
         $challenge['id'] = (string) Str::uuid7();
     }
     $this->postJson('/v1/auth/email-challenge-verifications', ['challenge_id' => $challenge['id'], 'code' => $challenge['job']->code])
-        ->assertUnprocessable()->assertJsonPath('errors.type', 'EmailLoginException');
+        ->assertUnprocessable()->assertJsonPath('code', 'email_login.invalid_code');
     expect(PersonalAccessToken::query()->count())->toBe(0);
 })->with(['expired', 'deleted_user', 'unknown_challenge']);
 

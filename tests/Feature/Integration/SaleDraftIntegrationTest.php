@@ -265,7 +265,7 @@ describe('price level', function (): void {
         postSaleDraft(['customer_id' => $customer->id])
             ->assertUnprocessable()
             ->assertJsonPath('message', __('sale::exceptions.price_level_imposed', ['customer' => $customer->name, 'items' => saleSku($this->rice).' (kg)']))
-            ->assertJsonPath('errors.context.customer_price_level_id', $wholesale->id);
+            ->assertJsonPath('context.customer_price_level_id', $wholesale->id);
     });
 
     it('lets a customer buy at another level an item their own level has no price for', function (): void {

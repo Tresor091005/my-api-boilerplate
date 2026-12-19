@@ -146,8 +146,8 @@ it('refuses a tax that is not in the item tax profile', function (): void {
     $this->postJson($this->pricesUrl, [
         'prices' => [inclusivePricePayload($this->retail, [$this->vat->id, $otherTax->id])],
     ])->assertUnprocessable()
-        ->assertJsonPath('errors.type', 'TaxException')
-        ->assertJsonPath('errors.context.tax_ids', [$otherTax->id]);
+        ->assertJsonPath('code', 'tax.included_taxes_outside_profile')
+        ->assertJsonPath('context.tax_ids', [$otherTax->id]);
 
     expect(CatalogItemPrice::query()->where('catalog_item_id', $this->variant->id)->exists())->toBeFalse();
 });
@@ -158,8 +158,8 @@ it('refuses included taxes for an item without a tax profile, but takes its pric
 
     $this->postJson($url, ['prices' => [inclusivePricePayload($this->retail, [$this->vat->id])]])
         ->assertUnprocessable()
-        ->assertJsonPath('errors.type', 'CatalogItemPriceException')
-        ->assertJsonPath('errors.context.catalog_item_id', $untaxedVariant->id);
+        ->assertJsonPath('code', 'catalog_item_price.included_taxes_need_tax_profile')
+        ->assertJsonPath('context.catalog_item_id', $untaxedVariant->id);
 
     $this->postJson($url, ['prices' => [inclusivePricePayload($this->retail, [])]])->assertNoContent();
 });
@@ -173,9 +173,9 @@ it('refuses included taxes at a level outside the functional currency, but takes
 
     $this->postJson($this->pricesUrl, ['prices' => [inclusivePricePayload($euroLevel, [$this->vat->id], 'kg', '11.80')]])
         ->assertUnprocessable()
-        ->assertJsonPath('errors.type', 'CatalogItemPriceException')
-        ->assertJsonPath('errors.context.currency_code', 'EUR')
-        ->assertJsonPath('errors.context.functional_currency_code', 'XOF');
+        ->assertJsonPath('code', 'catalog_item_price.included_taxes_need_functional_currency')
+        ->assertJsonPath('context.currency_code', 'EUR')
+        ->assertJsonPath('context.functional_currency_code', 'XOF');
 
     $this->postJson($this->pricesUrl, ['prices' => [inclusivePricePayload($euroLevel, [], 'kg', '10.00')]])->assertNoContent();
 });
@@ -213,7 +213,7 @@ it('refuses, on update, a tax outside the profile, an unknown tax or a tax liste
 
     $this->patchJson($url, ['included_tax_ids' => [$otherTax->id]])
         ->assertUnprocessable()
-        ->assertJsonPath('errors.type', 'TaxException');
+        ->assertJsonPath('code', 'tax.included_taxes_outside_profile');
 
     $this->patchJson($url, ['included_tax_ids' => [fake()->uuid()]])
         ->assertUnprocessable()
@@ -349,13 +349,13 @@ it('refuses to move an item to a tax profile its prices do not fit, until those 
 
     $this->patchJson($variantUrl, ['tax_profile_id' => $withoutVat->id])
         ->assertUnprocessable()
-        ->assertJsonPath('errors.type', 'TaxException')
+        ->assertJsonPath('code', 'tax.included_taxes_outside_profile')
         ->assertJsonPath('message', __('tax::exceptions.included_taxes_outside_profile', ['code' => 'NO-VAT']))
-        ->assertJsonPath('errors.context.tax_ids', [$this->vat->id]);
+        ->assertJsonPath('context.tax_ids', [$this->vat->id]);
 
     $this->patchJson($variantUrl, ['tax_profile_id' => null])
         ->assertUnprocessable()
-        ->assertJsonPath('errors.type', 'CatalogItemPriceException')
+        ->assertJsonPath('code', 'catalog_item_price.included_taxes_need_tax_profile')
         ->assertJsonPath('message', __('catalog::exceptions.price_included_taxes_need_tax_profile'));
 
     expect($this->variant->catalogItem()->value('tax_profile_id'))->toBe($this->profile->id);
@@ -401,9 +401,9 @@ it('refuses a tax change that prices containing the tax could not follow, until 
 
     $this->putJson("/v1/tax/taxes/{$this->vat->id}", $withMinimum)
         ->assertUnprocessable()
-        ->assertJsonPath('errors.type', 'TaxException')
-        ->assertJsonPath('errors.context.tax_profile_code', $this->profile->code)
-        ->assertJsonPath('errors.context.tax_code', 'VAT');
+        ->assertJsonPath('code', 'tax.included_taxes_in_use')
+        ->assertJsonPath('context.tax_profile_code', $this->profile->code)
+        ->assertJsonPath('context.tax_code', 'VAT');
 
     // a new rate is no obstacle: the price stays what it is, its amount before tax follows
     $this->putJson("/v1/tax/taxes/{$this->vat->id}", [...$withMinimum, 'brackets' => [['base_min' => '0', 'base_max' => null, 'value' => '20']]])
@@ -426,7 +426,7 @@ it('refuses a profile change that prices containing its taxes could not follow',
         ['base_min' => '0', 'base_max' => null, 'value' => '18', 'tax_amount_min' => '50'],
     ]]))
         ->assertUnprocessable()
-        ->assertJsonPath('errors.context.tax_code', 'VAT');
+        ->assertJsonPath('context.tax_code', 'VAT');
 
     $this->putJson("/v1/tax/profiles/{$this->profile->id}", $lines(['tax_id' => $this->vat->id, 'treatment' => 'custom', 'brackets' => [
         ['base_min' => '0', 'base_max' => null, 'value' => '10'],

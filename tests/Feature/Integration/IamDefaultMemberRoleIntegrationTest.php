@@ -114,7 +114,7 @@ it('rejects unavailable defaults without changing the profile or existing prefer
         $id = (string) Str::uuid7();
     }
     $this->patchJson('/v1/auth/me', ['default_member_role_id' => $id, 'first_name' => 'Rejected'])
-        ->assertUnprocessable()->assertJsonPath('errors.type', 'MemberRoleException');
+        ->assertUnprocessable()->assertJsonPath('code', 'member_role.default_unavailable');
     expect($user->fresh()->default_member_role_id)->toBe($existing->id)->and($user->fresh()->first_name)->toBe('Original');
     $response = $this->getJson('/v1/auth/me')->assertOk();
     expect(array_column($response->json('data.member_roles'), 'id'))

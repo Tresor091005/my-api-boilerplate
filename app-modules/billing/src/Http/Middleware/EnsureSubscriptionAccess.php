@@ -39,7 +39,7 @@ final readonly class EnsureSubscriptionAccess
         }
 
         throw $subscription === null
-            ? SubscriptionRequiredException::noSubscription($organizationId)
-            : SubscriptionRequiredException::suspended($organizationId);
+            ? SubscriptionRequiredException::noSubscription()
+            : SubscriptionRequiredException::suspended();
     }
 }

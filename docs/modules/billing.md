@@ -96,7 +96,8 @@ giving trials.
 
 Every request in `auth.api`, reads included, needs a subscription giving
 access or a running trial: `EnsureSubscriptionAccess` (alias `billing.subscription`)
-answers 403 otherwise, with `reason` `no_subscription` or `suspended`. It
+answers 403 otherwise, with `code` `subscription_required.no_subscription` or
+`subscription_required.suspended`. It
 checks nothing else; what a plan allows is decided by each action through
 `EntitlementService`. A route a blocked organization must reach excludes it
 with `withoutMiddleware('billing.subscription')`, without importing billing. Only
@@ -131,9 +132,9 @@ capacity feature is refused once the counted usage reaches the allowance; a
 grant without allowance is unlimited. A choice feature is resolved for one
 value and also returns the granted `values`. `canUse()` returns the decision
 alone. `authorize()` throws `FeatureUnavailableException`, which answers 403
-with the reason, the feature key, the allowance and the counted quantity (or
-the value and the granted values), in production too, so the client can offer
-the right plan. An unregistered key, or a value missing for a choice or given
+with the reason as `code` (`feature_unavailable.limit_reached`...) and, in
+`context`, the feature key, the allowance and the counted quantity (or the
+value and the granted values), so the client can offer the right plan. An unregistered key, or a value missing for a choice or given
 for another type, is a `FeatureException`.
 
 Call `authorize()` inside the transaction that uses the feature. For a

@@ -127,7 +127,7 @@ final readonly class CheckoutService
     private function quoteSubscription(string $organizationId, PlanVersion $version, int $periods, ?Subscription $current, CarbonImmutable $now): array
     {
         if ($current?->statusAt($now)->grantsAccess() === true) {
-            throw SubscriptionException::alreadySubscribed($organizationId);
+            throw SubscriptionException::alreadySubscribed();
         }
 
         $this->assertOnSale($version);
@@ -143,7 +143,7 @@ final readonly class CheckoutService
     private function quoteRenewal(string $organizationId, PlanVersion $version, int $periods, ?Subscription $current, ?Subscription $next, CarbonImmutable $now): array
     {
         if ($current === null || !$current->statusAt($now)->grantsAccess()) {
-            throw SubscriptionException::notSubscribed($organizationId);
+            throw SubscriptionException::notSubscribed();
         }
 
         $lastPaid = $next ?? $current;
@@ -177,7 +177,7 @@ final readonly class CheckoutService
     private function quoteChange(string $organizationId, PlanVersion $version, ?Subscription $current, ?Subscription $next, CarbonImmutable $now): array
     {
         if ($current === null || $current->statusAt($now) !== SubscriptionStatus::Active) {
-            throw SubscriptionException::changeRequiresActiveSubscription($organizationId);
+            throw SubscriptionException::changeRequiresActiveSubscription();
         }
 
         if ($current->plan_version_id === $version->getKey()) {
@@ -325,7 +325,7 @@ final readonly class CheckoutService
 
     private function lastPaidVersion(string $organizationId, ?Subscription $current, ?Subscription $next): PlanVersion
     {
-        $lastPaid = $next ?? $current ?? throw SubscriptionException::notSubscribed($organizationId);
+        $lastPaid = $next ?? $current ?? throw SubscriptionException::notSubscribed();
 
         return $lastPaid->planVersion;
     }

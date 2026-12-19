@@ -26,7 +26,7 @@ beforeEach(function (): void {
 it('blocks authenticated business routes before validation or organization resolution for incomplete profiles', function (string $method, string $path): void {
     $user = User::factory()->create(['last_name' => null]);
     $this->withToken($user->createToken('Incomplete')->plainTextToken)->json($method, $path)
-        ->assertForbidden()->assertJsonPath('code', 'profile_incomplete');
+        ->assertForbidden()->assertJsonPath('code', 'profile_incomplete')->assertJsonPath('context.missing', ['last_name']);
     expect($user->tokens()->count())->toBe(1);
 })->with([
     ['POST', '/v1/auth/organizations'],
@@ -45,7 +45,7 @@ it('keeps account and session access available while completing names in separat
     $this->getJson('/v1/auth/sessions')->assertOk();
     $this->patchJson('/v1/auth/me', ['first_name' => ' Ada '])->assertNoContent();
     $this->getJson('/v1/auth/me')->assertOk()->assertJsonPath('data.first_name', 'Ada')->assertJsonPath('data.profile_complete', false);
-    $this->postJson('/v1/auth/organizations')->assertForbidden()->assertJsonPath('code', 'profile_incomplete');
+    $this->postJson('/v1/auth/organizations')->assertForbidden()->assertJsonPath('code', 'profile_incomplete')->assertJsonPath('context.missing', ['last_name']);
     $this->patchJson('/v1/auth/me', ['last_name' => ' Lovelace '])->assertNoContent();
     $this->getJson('/v1/auth/me')->assertOk()->assertJsonPath('data.profile_complete', true);
     $this->postJson('/v1/auth/organizations')->assertUnprocessable()->assertJsonValidationErrors(['name']);
@@ -93,7 +93,7 @@ it('keeps profile completion required while invitation links can issue an incomp
         $this->postJson('/v1/auth/organization-registrations', [
             'email'        => $user->email, 'token' => $token,
             'organization' => ['name' => 'Blocked', 'currency_code' => 'XOF', 'timezone' => 'Africa/Porto-Novo'],
-        ])->assertUnprocessable()->assertJsonPath('errors.type', 'EmailAccountException');
+        ])->assertUnprocessable()->assertJsonPath('code', 'email_account.profile_incomplete');
     } else {
         $organization = Organization::factory()->create();
         $invitation = Invitation::factory()->create([

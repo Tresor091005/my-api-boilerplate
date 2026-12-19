@@ -141,7 +141,7 @@ final readonly class FileService
                     );
 
                     if ($storedPath === false) {
-                        throw LibraryException::storageWriteFailed($originalName, $disk);
+                        throw LibraryException::storageWriteFailed($originalName);
                     }
 
                     $storedObjects[] = ['disk' => $disk, 'key' => $storageKey];
@@ -401,7 +401,7 @@ final readonly class FileService
             ->first(['id']);
 
         if ($organization === null) {
-            throw LibraryException::organizationContextInvalid($organizationId);
+            throw LibraryException::organizationContextInvalid();
         }
     }
 

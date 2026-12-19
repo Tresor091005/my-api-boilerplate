@@ -8,18 +8,14 @@ use Lahatre\Shared\Exceptions\AssertionException;
 
 final class SubscriptionException extends AssertionException
 {
-    public static function alreadySubscribed(string $organizationId): self
+    public static function alreadySubscribed(): self
     {
-        return new self(__('billing::exceptions.subscription.already_subscribed'), [
-            'organization_id' => $organizationId,
-        ]);
+        return new self(__('billing::exceptions.subscription.already_subscribed'));
     }
 
-    public static function notSubscribed(string $organizationId): self
+    public static function notSubscribed(): self
     {
-        return new self(__('billing::exceptions.subscription.not_subscribed'), [
-            'organization_id' => $organizationId,
-        ]);
+        return new self(__('billing::exceptions.subscription.not_subscribed'));
     }
 
     public static function planNotOnSale(string $planId): self
@@ -57,11 +53,9 @@ final class SubscriptionException extends AssertionException
         ]);
     }
 
-    public static function changeRequiresActiveSubscription(string $organizationId): self
+    public static function changeRequiresActiveSubscription(): self
     {
-        return new self(__('billing::exceptions.subscription.change_requires_active_subscription'), [
-            'organization_id' => $organizationId,
-        ]);
+        return new self(__('billing::exceptions.subscription.change_requires_active_subscription'));
     }
 
     public static function changeToSamePlan(string $planVersionId): self
