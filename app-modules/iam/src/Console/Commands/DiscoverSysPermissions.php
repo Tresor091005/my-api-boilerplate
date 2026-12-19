@@ -8,8 +8,7 @@ use Illuminate\Console\Command;
 use Lahatre\Iam\Enums\SysRole;
 use Lahatre\Iam\Models\Permission;
 use Lahatre\Iam\Models\Role;
-use Lahatre\Shared\Registries\MorphMapRegistry;
-use Lahatre\Shared\Support\ModelFinder;
+use Lahatre\Iam\Services\PermissionCatalog;
 
 class DiscoverSysPermissions extends Command
 {
@@ -17,41 +16,25 @@ class DiscoverSysPermissions extends Command
 
     protected $description = 'Discover models from all modules and create CRUD permissions and default roles.';
 
-    public function handle(): int
+    public function handle(PermissionCatalog $catalog): int
     {
         $this->info(__('iam::console.discovery.starting'));
 
-        $baseActions = ['list', 'retrieve', 'create', 'update', 'delete'];
-        $additionalActions = config('iam.system_permissions.additional_actions', []);
-        $skippedModels = config('iam.system_permissions.skip_models', []);
-        $morphMapRegistry = app(MorphMapRegistry::class);
-        $unregisteredModels = [];
         $this->info(__('iam::console.discovery.scanning', ['path' => 'configured model namespaces']));
 
-        foreach (ModelFinder::getAllModels() as $class) {
-            $modelName = $morphMapRegistry->getAlias($class);
+        ['models' => $models, 'unregistered' => $unregisteredModels] = $catalog->scan();
 
-            if ($modelName === null) {
-                $unregisteredModels[] = $class;
-
-                continue;
-            }
-
-            if (in_array($modelName, $skippedModels, true)) {
-                $this->line(__('iam::console.discovery.skipped_model', ['model' => $modelName]));
+        foreach ($models as $model) {
+            if ($model['skipped']) {
+                $this->line(__('iam::console.discovery.skipped_model', ['model' => $model['alias']]));
 
                 continue;
             }
 
-            $this->line(__('iam::console.discovery.discovered_model', ['class' => $class, 'model' => $modelName]));
+            $this->line(__('iam::console.discovery.discovered_model', ['class' => $model['class'], 'model' => $model['alias']]));
 
-            $actions = array_values(array_unique([
-                ...$baseActions,
-                ...($additionalActions[$modelName] ?? []),
-            ]));
-
-            foreach ($actions as $action) {
-                $permissionName = "{$modelName}.{$action}";
+            foreach ($model['actions'] as $action) {
+                $permissionName = "{$model['alias']}.{$action}";
                 Permission::firstOrCreate(['name' => $permissionName]);
                 $this->line(__('iam::console.discovery.created_permission', ['name' => $permissionName]));
             }

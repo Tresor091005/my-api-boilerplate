@@ -46,6 +46,10 @@ they are also presented to a user.
 - Notification and mail text belongs in `notifications.php` or a purpose-specific mail file and should be resolved at rendering time when the recipient locale may differ from the queueing process.
 - Console commands use `console.php`, even when the command belongs to a module that also has HTTP messages.
 - Internal logs may remain technical English, but any text returned in an API response, displayed by a CLI command, sent by notification/mail, or shown in a user-facing event must use a translation key.
+- Exception: Laravel Doctor diagnostics (`app/Doctor/**`,
+  `app-modules/*/src/Diagnostics/**`) speak to the developer running the
+  command, so their messages stay plain English in the class, without
+  translation keys. Decided 2026-12-19.
 
 ## Localization Workflow
 

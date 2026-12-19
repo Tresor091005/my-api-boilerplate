@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Doctor\Diagnostics;
+namespace Lahatre\Billing\Diagnostics;
 
 use Illuminate\Support\Facades\Schema;
 use Lahatre\Billing\Services\FeatureGrantCheck;

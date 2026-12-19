@@ -41,6 +41,25 @@ paths:
 - Cross-module HTTP authorization belongs to application integration tests. Module-local tests cover the module's own business contract.
 - Module-local tests cover the module's business contract; cross-module authorization, real HTTP boundaries, and dependency behavior belong in application integration or architecture tests.
 
+## Doctor Diagnostics
+
+- A Laravel Doctor diagnostic about one module's own setup (its catalog, its
+  configuration, its disk, its external service) lives in
+  `app-modules/<module>/src/Diagnostics/` and is registered by that module's
+  ServiceProvider in `boot()` with `Doctor::diagnostics([...])`. Its tests are
+  module-local Feature tests and assert the registration.
+- `app/Doctor/Diagnostics/` keeps only what belongs to no module: environment
+  file, code caches spanning modules and packages, Docker services (Horizon,
+  scheduler, Reverb), queue, mail, logs, monitoring, production safety. These
+  are registered in `AppServiceProvider` and tested in
+  `tests/Feature/DoctorConfigurationTest.php`.
+- A diagnostic checks; it never fixes. It stays read-only, uses short timeouts
+  for network probes, and skips rather than fails when the feature it checks
+  is not in use. Production expectations use
+  `Laravel\Doctor\EnvironmentMode::current()->isProduction()`.
+- `docs/development/doctor.md` lists what is checked; update it with the
+  diagnostic.
+
 ## Working Standard
 
 - Write code, comments, PHPDoc, test names, messages, and rule text in English.

@@ -9,8 +9,10 @@ use Illuminate\Support\ServiceProvider;
 use Lahatre\Billing\Registries\FeatureRegistry;
 use Lahatre\Library\Console\Commands\ReconcileLibraryCommand;
 use Lahatre\Library\Contracts\LibraryInterface;
+use Lahatre\Library\Diagnostics\LibraryDiskAnswers;
 use Lahatre\Library\Services\LibraryFeatures;
 use Lahatre\Library\Services\LibraryService;
+use Laravel\Doctor\Facades\Doctor;
 
 class LibraryServiceProvider extends ServiceProvider
 {
@@ -26,6 +28,10 @@ class LibraryServiceProvider extends ServiceProvider
     public function boot(Schedule $schedule, FeatureRegistry $features): void
     {
         $features->registerModule(LibraryFeatures::class);
+
+        Doctor::diagnostics([
+            LibraryDiskAnswers::class,
+        ]);
 
         $schedule
             ->command('library:reconcile --purge-only')

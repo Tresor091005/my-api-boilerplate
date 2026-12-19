@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
-use App\Doctor\Diagnostics\BillingFeatureGrantsMatchCode;
+use App\Doctor\Diagnostics\CodeCachesMatchCode;
 use App\Doctor\Diagnostics\EnvironmentFileMatchesExample;
-use App\Doctor\Diagnostics\GeoipDatabaseIsAvailable;
-use App\Doctor\Diagnostics\HorizonServiceIsManaged;
-use App\Doctor\Diagnostics\ReverbServiceIsManaged;
-use App\Doctor\Diagnostics\SchedulerServiceIsManaged;
+use App\Doctor\Diagnostics\HorizonIsRunning;
+use App\Doctor\Diagnostics\LogsFitTheEnvironment;
+use App\Doctor\Diagnostics\MailTransportAnswers;
+use App\Doctor\Diagnostics\NightwatchIsActiveInProduction;
+use App\Doctor\Diagnostics\QueueIsAsynchronousInProduction;
+use App\Doctor\Diagnostics\ReverbIsReachable;
+use App\Doctor\Diagnostics\S3ConfigurationIsComplete;
+use App\Doctor\Diagnostics\SchedulerIsRunning;
+use App\Doctor\Diagnostics\TelescopeIsOffInProduction;
 use Carbon\CarbonImmutable;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
@@ -44,12 +49,17 @@ class AppServiceProvider extends ServiceProvider
 
         $this->registerStrMacros();
         Doctor::diagnostics([
-            BillingFeatureGrantsMatchCode::class,
+            CodeCachesMatchCode::class,
             EnvironmentFileMatchesExample::class,
-            GeoipDatabaseIsAvailable::class,
-            HorizonServiceIsManaged::class,
-            ReverbServiceIsManaged::class,
-            SchedulerServiceIsManaged::class,
+            HorizonIsRunning::class,
+            LogsFitTheEnvironment::class,
+            MailTransportAnswers::class,
+            NightwatchIsActiveInProduction::class,
+            QueueIsAsynchronousInProduction::class,
+            ReverbIsReachable::class,
+            S3ConfigurationIsComplete::class,
+            SchedulerIsRunning::class,
+            TelescopeIsOffInProduction::class,
         ]);
     }
 

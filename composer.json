@@ -30,6 +30,7 @@
         "laravel/doctor": "^0.1",
         "laravel/framework": "^13.0",
         "laravel/horizon": "*",
+        "laravel/nightwatch": "^1.30",
         "laravel/reverb": "^1.0",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",

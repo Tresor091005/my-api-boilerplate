@@ -8,8 +8,11 @@ use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use Lahatre\Billing\Console\Commands\CheckFeaturesCommand;
 use Lahatre\Billing\Console\Commands\ConfirmCheckoutCommand;
+use Lahatre\Billing\Diagnostics\BillingFeatureGrantsMatchCode;
+use Lahatre\Billing\Diagnostics\BillingIsUsable;
 use Lahatre\Billing\Http\Middleware\EnsureSubscriptionAccess;
 use Lahatre\Billing\Registries\FeatureRegistry;
+use Laravel\Doctor\Facades\Doctor;
 
 class BillingServiceProvider extends ServiceProvider
 {
@@ -22,6 +25,11 @@ class BillingServiceProvider extends ServiceProvider
     public function boot(Router $router): void
     {
         $router->aliasMiddleware('billing.subscription', EnsureSubscriptionAccess::class);
+
+        Doctor::diagnostics([
+            BillingFeatureGrantsMatchCode::class,
+            BillingIsUsable::class,
+        ]);
 
         if ($this->app->runningInConsole()) {
             $this->commands([

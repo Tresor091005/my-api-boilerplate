@@ -10,7 +10,11 @@ x-production-environment: &production-environment
   APP_ENV: production
   APP_DEBUG: 'false'
   TELESCOPE_ENABLED: 'false'
+  LOG_CHANNEL: stderr
   LOG_LEVEL: info
+  LOG_DEPRECATIONS_CHANNEL: 'null'
+  NIGHTWATCH_ENABLED: 'true'
+  NIGHTWATCH_INGEST_URI: nightwatch:2407
   PHP_OPCACHE_ENABLE: '1'
   LOG_OUTPUT_LEVEL: info
 
@@ -50,6 +54,22 @@ services:
       context: ../..
       dockerfile: docker/app/Dockerfile
       target: runtime
+    env_file: *production-env-file
+    environment: *production-environment
+
+  nightwatch:
+    # Receives events from the other services and sends them to Nightwatch.
+    # NIGHTWATCH_TOKEN comes from the production env file.
+    image: lahatre-api:${IMAGE_TAG:-runtime}
+    build:
+      context: ../..
+      dockerfile: docker/app/Dockerfile
+      target: runtime
+    command:
+      - php
+      - artisan
+      - nightwatch:agent
+      - --listen-on=0.0.0.0:2407
     env_file: *production-env-file
     environment: *production-environment
 

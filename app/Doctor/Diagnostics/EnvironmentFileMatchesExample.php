@@ -6,6 +6,7 @@ namespace App\Doctor\Diagnostics;
 
 use App\Support\EnvironmentFileInspector;
 use Laravel\Doctor\Diagnostic;
+use Laravel\Doctor\EnvironmentMode;
 use Laravel\Doctor\Results\DiagnosticResult;
 use Laravel\Doctor\Results\Message;
 
@@ -31,7 +32,8 @@ class EnvironmentFileMatchesExample extends Diagnostic
                 summary: 'The environment does not match .env.example.',
                 remediation: 'Run `php artisan env:check` to inspect missing, extra, or empty variables.',
             ),
-            'matches' => 'The environment matches .env.example.',
+            'empty-values' => 'Some variables are present but empty, which is fine locally.',
+            'matches'      => 'The environment matches .env.example.',
         ];
     }
 
@@ -46,15 +48,21 @@ class EnvironmentFileMatchesExample extends Diagnostic
         $environmentPath = is_file(base_path('.env')) ? base_path('.env') : null;
         $comparison = app(EnvironmentFileInspector::class)->compare($examplePath, $environmentPath);
 
-        if ($comparison['missing'] !== [] || $comparison['extra'] !== [] || $comparison['empty'] !== []) {
+        $emptyIsAllowed = !EnvironmentMode::current()->isProduction();
+
+        if ($comparison['missing'] !== [] || $comparison['extra'] !== [] || (!$emptyIsAllowed && $comparison['empty'] !== [])) {
             return $this->fail('mismatch')->withDetails($this->formatDetails($comparison));
+        }
+
+        if ($comparison['empty'] !== []) {
+            return $this->notice('empty-values')->withDetails($this->formatDetails(['empty' => $comparison['empty']]));
         }
 
         return $this->pass('matches');
     }
 
     /**
-     * @param  array{missing: list<string>, extra: list<string>, empty: list<string>}  $comparison
+     * @param  array<string, list<string>>  $comparison
      */
     private function formatDetails(array $comparison): string
     {

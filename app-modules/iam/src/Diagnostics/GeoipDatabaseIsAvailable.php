@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Doctor\Diagnostics;
+namespace Lahatre\Iam\Diagnostics;
 
 use GeoIp2\Database\Reader;
 use Laravel\Doctor\Diagnostic;

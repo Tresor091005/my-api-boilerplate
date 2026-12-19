@@ -19,7 +19,8 @@ runs Pint only; the complete check is `composer quality:check`.
   `php artisan doctor --format=cli --no-interaction` in the application
   environment with PostgreSQL and Redis available. A failed diagnostic makes
   the command exit with a nonzero status. Review the report before using
-  Doctor's optional `--fix` flag, which can change local configuration.
+  Doctor's optional `--fix` flag, which can change local configuration. What is checked, and where a new diagnostic
+  goes, is in [Doctor diagnostics](doctor.md).
 
 `composer quality:check` runs Rector in dry-run mode, Pint in check mode, and
 PHPStan. `composer quality` applies fixes and regenerates IDE files before

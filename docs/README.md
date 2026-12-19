@@ -68,6 +68,8 @@ The internal [author questionnaire](decisions/documentation-author-questions.md)
 ### Development and operations
 
 - [Code quality](development/code-quality.md)
+- [Doctor diagnostics](development/doctor.md): what `php artisan doctor`
+  checks and where a new diagnostic goes.
 - [Tools](development/tools.md)
 - [Docker and infrastructure](infrastructure/docker.md)
 - [Telescope debugging](development/debugging/telescope.md)

@@ -5,7 +5,8 @@
 The default local stack writes to `storage/logs/laravel.log` through the
 `single` channel at the configured `LOG_LEVEL`. Daily, stderr, syslog,
 Papertrail, Slack, errorlog, null, and emergency channels are available for
-deployment-specific wiring.
+deployment-specific wiring. Settings per environment are in
+[Docker infrastructure](../infrastructure/docker.md#6a-log-settings-per-environment).
 
 Authentication context adds user, organization, member, member-role, role, and
 guard identifiers to Laravel's request context when a request is authenticated.

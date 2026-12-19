@@ -116,10 +116,21 @@ class MorphMapRegistry
      */
     protected function discoverAndRegister(): void
     {
-        $models = ModelFinder::getAllModels();
+        $this->register($this->build());
+    }
+
+    /**
+     * Build the alias map from the models found on disk, without registering or writing anything.
+     *
+     * @throws InvalidArgumentException
+     *
+     * @return array<string, string>
+     */
+    public function build(): array
+    {
         $newMap = [];
 
-        foreach ($models as $class) {
+        foreach (ModelFinder::getAllModels() as $class) {
             $alias = $this->generateAlias($class);
 
             if (isset($newMap[$alias]) && $newMap[$alias] !== $class) {
@@ -132,7 +143,7 @@ class MorphMapRegistry
             $newMap[$alias] = $class;
         }
 
-        $this->register($newMap);
+        return $newMap;
     }
 
     /**

@@ -94,6 +94,27 @@ the `.bashrc` configures an `a` alias (`alias a='php artisan'`).
   default for mounted files. The runtime target keeps the base image's
   unprivileged `www-data` identity.
 
+## 6a. Log settings per environment
+
+- **Local (`.env.example`):** `LOG_CHANNEL=stack`, `LOG_STACK=single`,
+  `LOG_LEVEL=debug`; logs go to `storage/logs/laravel.log`.
+- **Production** (`docker/compose/environments/production/app.yml.example`):
+  `LOG_CHANNEL=stderr`, `LOG_LEVEL=info`, `LOG_DEPRECATIONS_CHANNEL=null`. The
+  container keeps no log file; `docker compose logs` shows the output.
+  `LOG_OUTPUT_LEVEL` is the image's own process log level, separate from
+  Laravel's `LOG_LEVEL`.
+- `php artisan doctor` fails in production on `debug` level or a `single` /
+  `daily` channel, also inside a stack.
+
+### Nightwatch agent
+
+The production example runs a `nightwatch` service (`php artisan
+nightwatch:agent --listen-on=0.0.0.0:2407`). Other services send events to it
+with `NIGHTWATCH_INGEST_URI=nightwatch:2407`; set `NIGHTWATCH_TOKEN` in the
+production env file. Locally `NIGHTWATCH_ENABLED=false`. In production,
+`doctor` fails when Nightwatch is disabled, has no token, or the agent does
+not accept a connection.
+
 ## 7. Session location setup
 
 Create a [MaxMind account with free GeoLite access](https://www.maxmind.com/en/create-account).

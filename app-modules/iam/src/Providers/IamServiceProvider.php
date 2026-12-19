@@ -15,12 +15,16 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Lahatre\Iam\Auth\AuthContext;
 use Lahatre\Iam\Auth\PersonalAccessToken;
+use Lahatre\Iam\Diagnostics\GeoipDatabaseIsAvailable;
+use Lahatre\Iam\Diagnostics\GoogleSignInIsConfigured;
+use Lahatre\Iam\Diagnostics\PermissionCatalogIsSynced;
 use Lahatre\Iam\Http\Middleware\EnsurePlatformAccess;
 use Lahatre\Iam\Http\Middleware\EnsureProfileComplete;
 use Lahatre\Iam\Http\Middleware\ResolveAuthContext;
 use Lahatre\Iam\Http\Middleware\SetTeamPermissionsId;
 use Lahatre\Iam\Http\Middleware\TrackSessionActivity;
 use Lahatre\Iam\Integrations\GeoipDatabaseUpdater;
+use Laravel\Doctor\Facades\Doctor;
 use Laravel\Sanctum\Sanctum;
 
 class IamServiceProvider extends ServiceProvider
@@ -37,6 +41,12 @@ class IamServiceProvider extends ServiceProvider
     {
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
         $this->registerMiddleware($router, $httpKernel);
+
+        Doctor::diagnostics([
+            GeoipDatabaseIsAvailable::class,
+            GoogleSignInIsConfigured::class,
+            PermissionCatalogIsSynced::class,
+        ]);
 
         Gate::define('operate-platform', fn (Authenticatable $user): bool => authContext()->hasPlatformAccess()
             && authContext()->user()?->getAuthIdentifier() === $user->getAuthIdentifier());

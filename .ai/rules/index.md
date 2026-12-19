@@ -18,7 +18,7 @@ For conflicts, follow Authority and Navigation in `.agents/CODEBASE_RULES.md`: r
 | routes/**, app/Http/**, app-modules/*/routes/**, app-modules/*/src/Http/Controllers/**, app-modules/*/src/Http/Requests/**, app-modules/*/src/Http/Resources/**, app-modules/*/src/Policies/** | .ai/rules/http-api.md |
 | app-modules/inventory/** | .ai/rules/inventory-tenancy.md |
 | app/**, app-modules/*/resources/lang/**, app-modules/*/src/**, app-modules/*/database/**, routes/** | .ai/rules/localization.md |
-| app-modules/** | .ai/rules/module-architecture.md |
+| app-modules/**, app/Doctor/** | .ai/rules/module-architecture.md |
 | app/**, app-modules/*/src/**, app-modules/*/database/**, database/** | .ai/rules/persistence-tenancy.md |
 | app/**, app-modules/*/src/**, app-modules/*/database/**, database/** | .ai/rules/date-time-conventions.md |
 | tests/**, app-modules/*/tests/** | .ai/rules/testing.md |
