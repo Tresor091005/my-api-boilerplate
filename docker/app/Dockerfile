@@ -2,6 +2,8 @@ FROM serversideup/php:8.4-frankenphp AS base
 
 USER root
 RUN install-php-extensions intl bcmath
+# The base image ships an older Composer; keep it on the latest stable.
+RUN composer self-update --stable
 
 USER www-data
 WORKDIR /var/www/html
