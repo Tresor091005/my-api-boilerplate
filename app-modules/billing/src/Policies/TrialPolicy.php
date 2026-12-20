@@ -14,6 +14,6 @@ class TrialPolicy extends BasePolicy
     public function retrieve(Authorizable $user, Trial $model): bool
     {
         return $model->organization_id === currentOrganizationId()
-            && $this->canModel('retrieve', Subscription::class);
+            && $this->canModel('view', Subscription::class);
     }
 }

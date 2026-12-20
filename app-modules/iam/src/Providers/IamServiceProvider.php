@@ -34,7 +34,6 @@ class IamServiceProvider extends ServiceProvider
         $this->app->scoped(AuthContext::class);
 
         $this->app['config']->set('sentinel', array_replace((array) config('sentinel', []), require __DIR__.'/../../config/sentinel.php'));
-        $this->mergeConfigFrom(__DIR__.'/../../config/system-permissions.php', 'iam.system_permissions');
     }
 
     public function boot(Schedule $schedule, Router $router, HttpKernelContract $httpKernel): void

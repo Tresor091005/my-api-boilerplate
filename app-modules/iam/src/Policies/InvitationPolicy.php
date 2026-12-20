@@ -7,17 +7,19 @@ namespace Lahatre\Iam\Policies;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\Iam\Models\Invitation;
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 
+#[Permissions(['view', 'create', 'update', 'delete'])]
 class InvitationPolicy extends BasePolicy
 {
     public function list(Authorizable $user): bool
     {
-        return $this->canModel('list', Invitation::class);
+        return $this->canModel('view', Invitation::class);
     }
 
     public function retrieve(Authorizable $user, Invitation $model): bool
     {
-        return $this->canOnModel('retrieve', $model);
+        return $this->canOnModel('view', $model);
     }
 
     public function create(Authorizable $user): bool

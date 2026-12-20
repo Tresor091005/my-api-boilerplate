@@ -20,9 +20,9 @@ use Lahatre\Tax\Tests\Concerns\InteractsWithTaxTenant;
 uses(DatabaseTransactions::class, InteractsWithTaxTenant::class);
 
 const PRICE_PERMISSIONS = [
-    'catalog_price_level.list', 'catalog_price_level.retrieve', 'catalog_price_level.create',
+    'catalog_price_level.view', 'catalog_price_level.create',
     'catalog_price_level.update', 'catalog_price_level.delete',
-    'catalog_product.retrieve', 'catalog_product.manage_prices',
+    'catalog_product.view', 'catalog_product.manage_prices',
     'catalog_service.create', 'catalog_service.delete', 'catalog_service.manage_prices',
 ];
 
@@ -475,7 +475,7 @@ it('removes the prices of a deleted item', function (): void {
 });
 
 it('reads prices with the owner retrieve permission and writes them with manage_prices only', function (): void {
-    $this->authenticateTaxMember(['catalog_product.retrieve', 'catalog_product.update']);
+    $this->authenticateTaxMember(['catalog_product.view', 'catalog_product.update']);
 
     $this->getJson("/v1/catalog/items/{$this->variant->id}/prices")->assertOk();
     $this->postJson("/v1/catalog/items/{$this->variant->id}/prices", [
@@ -486,7 +486,7 @@ it('reads prices with the owner retrieve permission and writes them with manage_
 it('lets a price manager write prices without changing the item', function (): void {
     $this->authenticateTaxMember(['catalog_product.manage_prices']);
 
-    $this->getJson("/v1/catalog/items/{$this->variant->id}/prices")->assertForbidden();
+    $this->getJson("/v1/catalog/items/{$this->variant->id}/prices")->assertOk();
     $this->postJson("/v1/catalog/items/{$this->variant->id}/prices", [
         'prices' => [pricePayload($this->retail, 'kg', 100)],
     ])->assertNoContent();

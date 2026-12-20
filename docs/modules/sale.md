@@ -385,8 +385,8 @@ its relations in that answer.
 
 | Gesture | Call | Permission |
 | --- | --- | --- |
-| List | `GET sales` | `sale_sale.list` |
-| Read | `GET sales/{sale}` | `sale_sale.retrieve` |
+| List | `GET sales` | `sale_sale.view` |
+| Read | `GET sales/{sale}` | `sale_sale.view` |
 | Create a draft | `POST sales` | `sale_sale.create` |
 | Replace the draft | `PUT sales/{sale}` | `sale_sale.update` |
 | Validate | `POST sales/{sale}/validate` | `sale_sale.update` |
@@ -397,7 +397,7 @@ its relations in that answer.
 | Confirm | `POST sales/{sale}/confirm` | `sale_sale.confirm` |
 | Cancel | `POST sales/{sale}/cancel` | `sale_sale.cancel` |
 | Resume | `POST sales/{sale}/resume` | `sale_sale.cancel` |
-| Read the settings | `GET settings` | `sale_setting.retrieve` |
+| Read the settings | `GET settings` | `sale_setting.view` |
 | Set the default mode | `PUT settings` | `sale_setting.update` |
 
 - `validate` takes `version` (required). `confirm` may take
@@ -434,15 +434,15 @@ its relations in that answer.
 
 ## Permissions
 
-`sale_setting` is generated like the others, but its policy opens only
-`retrieve` and `update`: the settings are always those of the current
-organization, so there is no list, create or delete. `sale_sale` has `list`, `retrieve`, `create`
-and `update`, plus the additional actions `approve`, `confirm` and `cancel` (`resume` uses `cancel`).
+The policies declare the permissions (`#[Permissions]`). `sale_setting` has
+only `view` and `update`: the settings are always those of the current
+organization, so there is no list, create or delete. `sale_sale` has `view`,
+`create`, `update`, `approve`, `confirm` and `cancel` (`resume` uses `cancel`).
 `update` covers writing the draft and the gestures that move it back and forth
 (validate, reopen, abandon); `approve` covers approving and
-rejecting. A sale is never deleted: `sale_sale.delete` is generated but opens
-nothing. `sale_line` and `sale_transition` are skipped by permission
-discovery. See [IAM permissions](../iam/permissions.md).
+rejecting. A sale is never deleted, so there is no `sale_sale.delete`.
+`sale_line` and `sale_transition` have no policy and no permission. See
+[IAM permissions](../iam/permissions.md).
 
 ## Refusals
 

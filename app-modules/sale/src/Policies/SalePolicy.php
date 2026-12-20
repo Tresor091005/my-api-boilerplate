@@ -7,18 +7,20 @@ namespace Lahatre\Sale\Policies;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\Sale\Models\Sale;
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 
 /** A sale is never deleted, so there is no delete ability. */
+#[Permissions(['view', 'create', 'update', 'approve', 'confirm', 'cancel'])]
 class SalePolicy extends BasePolicy
 {
     public function list(Authorizable $user): bool
     {
-        return $this->canModel('list', Sale::class);
+        return $this->canModel('view', Sale::class);
     }
 
     public function retrieve(Authorizable $user, Sale $model): bool
     {
-        return $this->canOnModel('retrieve', $model);
+        return $this->canOnModel('view', $model);
     }
 
     public function create(Authorizable $user): bool

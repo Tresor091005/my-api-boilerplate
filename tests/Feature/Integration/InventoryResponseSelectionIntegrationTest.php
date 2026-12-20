@@ -43,7 +43,7 @@ beforeEach(function (): void {
     ]);
 
     $permissions = [
-        'inventory_stock.list', 'inventory_movement.list', 'inventory_transaction.list', 'inventory_transaction.retrieve',
+        'inventory_stock.view', 'inventory_movement.view', 'inventory_transaction.view',
     ];
     foreach ($permissions as $permission) {
         Permission::query()->firstOrCreate(['name' => $permission]);

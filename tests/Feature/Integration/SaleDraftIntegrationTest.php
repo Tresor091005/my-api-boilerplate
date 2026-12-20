@@ -29,7 +29,7 @@ use Lahatre\Tax\Tests\Concerns\InteractsWithTaxTenant;
 
 uses(DatabaseTransactions::class, InteractsWithTaxTenant::class);
 
-const SALE_DRAFT_PERMISSIONS = ['sale_sale.list', 'sale_sale.retrieve', 'sale_sale.create', 'sale_sale.update'];
+const SALE_DRAFT_PERMISSIONS = ['sale_sale.view', 'sale_sale.create', 'sale_sale.update'];
 
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
@@ -682,7 +682,7 @@ it('does not reach a sale of another organization', function (): void {
 
 it('requires the sale permissions', function (): void {
     $sale = Sale::factory()->create(['organization_id' => $this->organization->id]);
-    $this->authenticateTaxMember(['sale_setting.retrieve']);
+    $this->authenticateTaxMember(['sale_setting.view']);
 
     $this->getJson('/v1/sale/sales')->assertForbidden();
     $this->getJson("/v1/sale/sales/{$sale->id}")->assertForbidden();

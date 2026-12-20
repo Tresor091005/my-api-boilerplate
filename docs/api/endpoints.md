@@ -22,8 +22,8 @@ and the global API rate limiter. Business module routes additionally use
 | POST | `/v1/auth/logout` | Sanctum + optional organization context | Revoke the current access token. |
 | POST | `/v1/auth/switch-member-role` | Sanctum user | Select another member role on the current token; `204` by default, the account with `?response=resource`. |
 | POST | `/v1/auth/switch-platform` | Sanctum user | Move the current token to the platform level and clear its organization context; 403 unless the user is a platform user. `204` by default, the account with `?response=resource`. |
-| GET | `/v1/auth/current-permissions` | `auth.api` | Return permissions for the selected organization/role. |
-| GET | `/v1/iam/permissions` | `auth.api` + `iam_permission.list` | List all permissions, including permissions not assigned to the current role. |
+| GET | `/v1/auth/current-permissions` | `auth.api` | Return effective permissions of the selected organization/role: stored ones plus the `<alias>.view` another action implies (see [implied view](../iam/permissions.md#implied-view)). |
+| GET | `/v1/iam/permissions` | `auth.api` + `iam_permission.view` | List all permissions, including permissions not assigned to the current role. |
 
 Organization registration begins with only `email`. The mail links to the configured frontend
 URL with a single-use `token` and a display-only `has_account` flag. The final
@@ -186,8 +186,8 @@ the sign-in payloads and confirmation messages above always answer a body.
 
 | Method | URI | Ability | Purpose |
 | --- | --- | --- | --- |
-| GET | `/v1/iam/roles` | `iam_role.list` | Cursor-paginate system roles and roles in the current organization. |
-| GET | `/v1/iam/roles/{role}` | `iam_role.retrieve` | Retrieve an available role. |
+| GET | `/v1/iam/roles` | `iam_role.view` | Cursor-paginate system roles and roles in the current organization. |
+| GET | `/v1/iam/roles/{role}` | `iam_role.view` | Retrieve an available role. |
 | POST | `/v1/iam/roles` | `iam_role.create` | Create a role in the current organization. |
 | PUT/PATCH | `/v1/iam/roles/{role}` | `iam_role.update` | Edit an organization role, its activation state, and optionally its permissions. |
 | DELETE | `/v1/iam/roles/{role}` | `iam_role.delete` | Soft-delete an organization role without non-deleted member assignments. |
@@ -205,8 +205,8 @@ Mutations return `204` by default; create and update accept
 
 | Method | URI | Authorization | Purpose |
 | --- | --- | --- | --- |
-| GET | `/v1/iam/organization-members` | `auth.api` + `iam_organization_member.list` | Cursor-paginate non-deleted members in the current organization. |
-| GET | `/v1/iam/organization-members/{organizationMember}` | `auth.api` + `iam_organization_member.retrieve` | Retrieve a non-deleted member in the current organization. |
+| GET | `/v1/iam/organization-members` | `auth.api` + `iam_organization_member.view` | Cursor-paginate non-deleted members in the current organization. |
+| GET | `/v1/iam/organization-members/{organizationMember}` | `auth.api` + `iam_organization_member.view` | Retrieve a non-deleted member in the current organization. |
 | PUT/PATCH | `/v1/iam/organization-members/{organizationMember}` | `auth.api` + `iam_organization_member.update` | Change membership activation with required `is_active`; the owner cannot be deactivated. |
 | DELETE | `/v1/iam/organization-members/{organizationMember}` | `auth.api` + `iam_organization_member.delete` | Clear role assignments and soft-delete a member, except the owner. |
 
@@ -238,8 +238,8 @@ See [member role batches](../modules/iam.md#member-role-batches).
 
 | Method | URI | Access | Purpose |
 | --- | --- | --- | --- |
-| GET | `/v1/iam/invitations` | `auth.api` + `iam_invitation.list` | Cursor-paginate unaccepted invitations in the current organization, optionally filtered by `status=pending` or `status=expired`. |
-| GET | `/v1/iam/invitations/{invitation}` | `auth.api` + `iam_invitation.retrieve` | Retrieve an invitation. |
+| GET | `/v1/iam/invitations` | `auth.api` + `iam_invitation.view` | Cursor-paginate unaccepted invitations in the current organization, optionally filtered by `status=pending` or `status=expired`. |
+| GET | `/v1/iam/invitations/{invitation}` | `auth.api` + `iam_invitation.view` | Retrieve an invitation. |
 | POST | `/v1/iam/invitations` | `auth.api` + `iam_invitation.create` | Create or reuse an invitation for an email and replace its offered roles. |
 | PUT | `/v1/iam/invitations/{invitation}/roles` | `auth.api` + `iam_invitation.update` | Replace pending roles while preserving the emailed token. |
 | POST | `/v1/iam/invitations/{invitation}/resend` | `auth.api` + `iam_invitation.update` | Renew the expiry and rotate the token before queuing a new email. |
@@ -299,11 +299,11 @@ organization can see why and pay.
 
 | Method | URI | Permission | Purpose |
 | --- | --- | --- | --- |
-| GET | `/v1/billing/subscription` | `billing_subscription.retrieve` | Return the subscription in effect: plan, price, `status` (`active`, `in_grace`, `suspended`), `ends_at` and `grace_ends_at`; `include=next` adds the plan already paid for after it. 404 when the organization never subscribed. |
-| GET | `/v1/billing/checkouts` | `billing_subscription.list` | List the checkouts of the organization, newest first; `status=confirmed` gives the payment history, `status=pending` the payment in progress. |
-| GET | `/v1/billing/trial` | `billing_subscription.retrieve` | Return the organization's trial: `plan_name`, `starts_at` and `ends_at`, moved earlier when a subscription ended it. 404 when it never had one. A trial is not a subscription: subscribing ends it. |
+| GET | `/v1/billing/subscription` | `billing_subscription.view` | Return the subscription in effect: plan, price, `status` (`active`, `in_grace`, `suspended`), `ends_at` and `grace_ends_at`; `include=next` adds the plan already paid for after it. 404 when the organization never subscribed. |
+| GET | `/v1/billing/checkouts` | `billing_subscription.view` | List the checkouts of the organization, newest first; `status=confirmed` gives the payment history, `status=pending` the payment in progress. |
+| GET | `/v1/billing/trial` | `billing_subscription.view` | Return the organization's trial: `plan_name`, `starts_at` and `ends_at`, moved earlier when a subscription ended it. 404 when it never had one. A trial is not a subscription: subscribing ends it. |
 | POST | `/v1/billing/checkouts` | `billing_subscription.pay` | Start a checkout and replace the pending one: `action` is `subscribe`, `renew` or `change_now`; `plan_id` is required except to renew the current plan; `periods` (1 to 12) is refused on `change_now`. With `?response=resource` it returns the preview: `total_amount`, `covers_from`, `covers_until`, `expires_at`. A business rule refusal is a 422. |
-| GET | `/v1/billing/checkouts/{checkout}` | `billing_subscription.retrieve` | Return a checkout of the organization, for example to see whether it is `confirmed`. |
+| GET | `/v1/billing/checkouts/{checkout}` | `billing_subscription.view` | Return a checkout of the organization, for example to see whether it is `confirmed`. |
 
 ## Catalog
 
@@ -363,7 +363,7 @@ An amount is a decimal string of the level's currency, with no more decimal
 places than that currency has (`1500` in XOF, `12.50` in EUR); quantities sold
 are whole numbers of the sale unit, so a line amount is exact. There is no
 conversion between units: a unit without a price cannot be sold at that level.
-Prices are read with the owner's `retrieve` (the variant's product, the bundle
+Prices are read with the owner's `view` (the variant's product, the bundle
 or the service) and written with its `manage_prices` capability, so who sets
 prices may differ from who describes items. `?include=prices` renders them on a variant, bundle or service.
 
@@ -391,19 +391,19 @@ transfer.
 
 | Method | URI | Access | Purpose |
 | --- | --- | --- | --- |
-| GET | `/v1/catalog/price-levels` | `catalog_price_level.list` | List price levels; filter by `currency_code` and `name` prefix. |
+| GET | `/v1/catalog/price-levels` | `catalog_price_level.view` | List price levels; filter by `currency_code` and `name` prefix. |
 | POST | `/v1/catalog/price-levels` | `catalog_price_level.create` | Create a level with `name` and `currency_code`; a currency the organization has not enabled is refused with a 422 `PriceLevelException`. |
-| GET | `/v1/catalog/price-levels/{priceLevel}` | `catalog_price_level.retrieve` | Retrieve one level. |
+| GET | `/v1/catalog/price-levels/{priceLevel}` | `catalog_price_level.view` | Retrieve one level. |
 | PUT/PATCH | `/v1/catalog/price-levels/{priceLevel}` | `catalog_price_level.update` | Rename a level, the built-in one included; `currency_code` is prohibited. |
 | DELETE | `/v1/catalog/price-levels/{priceLevel}` | `catalog_price_level.delete` | Soft-delete a level no item is priced at and no customer is sold at; otherwise 422 `PriceLevelException`. The built-in level is always refused: rename it instead. |
-| GET | `/v1/catalog/items/{item}/prices` | owner `retrieve` | List the prices of an item, each with its `currency_code` and `included_tax_ids`; `include=price_level,included_taxes`. |
+| GET | `/v1/catalog/items/{item}/prices` | owner `view` | List the prices of an item, each with its `currency_code` and `included_tax_ids`; `include=price_level,included_taxes`. |
 | POST | `/v1/catalog/items/{item}/prices` | owner `manage_prices` | Add `prices` (1 to 50), all or none, each with `price_level_id` (left out or `null`: the built-in level), `unit_code` (a unit of the item's unit group), `amount` and `included_tax_ids` (0 to 20 taxes, each once). A level and unit already priced is refused with a 422 `CatalogItemPriceException`. |
 | PATCH | `/v1/catalog/items/{item}/prices/{price}` | owner `manage_prices` | Change the `amount` of one price, its `included_tax_ids`, or both; an omitted field is kept and an empty list makes it a price before tax. Its level and unit never change. |
 | DELETE | `/v1/catalog/items/{item}/prices` | owner `manage_prices` | Soft-delete prices of the item listed in `ids` (1 to 50). |
-| GET | `/v1/catalog/stock-locations` | `catalog_stock_location.list` | List stock locations. |
-| GET | `/v1/catalog/stock-transfers` | `catalog_stock_transfer.list` | List stock transfers. |
+| GET | `/v1/catalog/stock-locations` | `catalog_stock_location.view` | List stock locations. |
+| GET | `/v1/catalog/stock-transfers` | `catalog_stock_transfer.view` | List stock transfers. |
 | POST | `/v1/catalog/stock-transfers` | `catalog_stock_transfer.create` | Create a draft stock transfer. |
-| GET | `/v1/catalog/stock-transfers/{stockTransfer}` | `catalog_stock_transfer.retrieve` | Retrieve one stock transfer. |
+| GET | `/v1/catalog/stock-transfers/{stockTransfer}` | `catalog_stock_transfer.view` | Retrieve one stock transfer. |
 | PUT/PATCH | `/v1/catalog/stock-transfers/{stockTransfer}` | `catalog_stock_transfer.update` | Edit a draft stock transfer. |
 | DELETE | `/v1/catalog/stock-transfers/{stockTransfer}` | `catalog_stock_transfer.delete` | Delete a draft stock transfer. |
 | POST | `/v1/catalog/stock-transfers/{stockTransfer}/complete` | `catalog_stock_transfer.complete` | Execute a draft as one Inventory transfer. |
@@ -415,7 +415,7 @@ atomically if any stock created by the transfer has already been consumed.
 
 Product and service images link existing Library files. Replace `{resource}`
 with `products` or `services`; mutations require the parent's `update`
-permission, and content requires its `retrieve` permission. Each slot accepts
+permission, and content requires its `view` permission. Each slot accepts
 JPEG, PNG, GIF, or WebP. `main` holds one image and `gallery` is ordered.
 
 | Method | URI | Purpose |
@@ -456,7 +456,7 @@ chooses the level on each sale. A level a customer uses cannot be deleted.
 | Method | URI | Purpose |
 | --- | --- | --- |
 | PUT | `/v1/customer/customers/{customer}/files/profile-picture` | Replace with one UUID in `file_id`; `null` detaches. Requires customer `update`. |
-| GET | `/v1/customer/customers/{customer}/files/{attachment}/content` | Stream a linked image; requires customer `retrieve`. |
+| GET | `/v1/customer/customers/{customer}/files/{attachment}/content` | Stream a linked image; requires customer `view`. |
 
 Customer routes answer through response selection. `?include=addresses`,
 `?include=contacts` and `?include=profile_picture_files` add those arrays to
@@ -494,7 +494,7 @@ creation returns the created labels (`201`), note creation the note (`201`),
 and label update, note update and unit upsert the updated record (`200`).
 
 The labelable labels endpoint resolves `labelable_type` through the registered
-morph map and requires the target model's `{morph_alias}.retrieve` permission.
+morph map and requires the target model's `{morph_alias}.view` permission.
 The target must use `InteractsWithLabels` and belong to the active organization.
 
 ## Organization
@@ -603,14 +603,14 @@ cursor-paginated (`per_page` up to 100, `cursor`, `sort_by` `code`, `name` or
 
 | Method | URI | Permission | Purpose |
 | --- | --- | --- | --- |
-| GET | `/v1/tax/taxes` | `tax_tax.list` | List taxes; filter with `kind` and `is_active`; `include=brackets,dependencies.depends_on_tax`. |
+| GET | `/v1/tax/taxes` | `tax_tax.view` | List taxes; filter with `kind` and `is_active`; `include=brackets,dependencies.depends_on_tax`. |
 | POST | `/v1/tax/taxes` | `tax_tax.create` | Create a tax: `code`, `name`, `kind` (`vat`, `other`), `calculation_type` (`percentage`, `fixed`), `fixed_mode` (`per_line`, `per_tax_unit`) and `tax_unit_code` for a fixed tax, `base_type`, `is_progressive`, `bracket_mode` (`whole_amount`, `marginal`) for a progressive percentage tax, `rounding_mode` (`half_up`, `up`, `down`), `is_active`, `brackets` (1 to 50) and `dependencies` (up to 20, `depends_on_tax_id` and `operator` `add` or `subtract`). |
-| GET | `/v1/tax/taxes/{tax}` | `tax_tax.retrieve` | Return a tax, with the same includes. |
+| GET | `/v1/tax/taxes/{tax}` | `tax_tax.view` | Return a tax, with the same includes. |
 | PUT/PATCH | `/v1/tax/taxes/{tax}` | `tax_tax.update` | Replace the definition, its own grid included; custom grids of profiles stay as they are. Profiles using the tax must stay valid, and a tax that prices already contain must stay one a price can contain (`included_taxes_in_use`): change those prices first. |
 | DELETE | `/v1/tax/taxes/{tax}` | `tax_tax.delete` | Soft-delete a tax no profile uses and no tax depends on. |
-| GET | `/v1/tax/profiles` | `tax_profile.list` | List profiles; filter with `is_active`; `include=lines.tax,lines.brackets`. |
+| GET | `/v1/tax/profiles` | `tax_profile.view` | List profiles; filter with `is_active`; `include=lines.tax,lines.brackets`. |
 | POST | `/v1/tax/profiles` | `tax_profile.create` | Create a profile: `code`, `name`, `is_active`, `lines` (1 to 20) with `tax_id` (once each), `treatment` (`standard`, `custom`, `zero`, `exempt`) and, for `custom` only, `brackets` (1 to 50): a complete grid with the same fields and rules as the tax's brackets. |
-| GET | `/v1/tax/profiles/{profile}` | `tax_profile.retrieve` | Return a profile, with the same includes. |
+| GET | `/v1/tax/profiles/{profile}` | `tax_profile.view` | Return a profile, with the same includes. |
 | PUT/PATCH | `/v1/tax/profiles/{profile}` | `tax_profile.update` | Replace the definition and its lines. A profile used by catalog items stays active and compatible with their unit groups, and the taxes their prices already contain must stay taxes a price can contain (`included_taxes_in_use`). |
 | DELETE | `/v1/tax/profiles/{profile}` | `tax_profile.delete` | Soft-delete a profile no catalog item uses. |
 | POST | `/v1/tax/simulations` | `tax_profile.simulate` | Calculate `lines` (1 to 250) without recording anything. Each line has `tax_profile_id`, `amount` (a decimal of the functional currency, no more decimals than it allows, at most 18 digits once in minor units), `quantity` (positive decimal, up to 10 decimals) and `unit_code`, the sale unit, required when an applicable tax is charged per unit. A line may list in `included_tax_ids` the taxes its amount [already contains](../modules/tax.md#amounts-that-already-contain-taxes): the amount before tax is then derived, and the other taxes come on top. An inactive profile or tax is refused unless `include_inactive` is true, which also needs `tax_profile.update`. Returns `data.lines`, the explainable result of each line with every amount as a decimal (rates and quantities as they are; a per-unit rate keeps its own decimals), `data.total_tax_amount` and `data.total_amount`. |
@@ -630,10 +630,10 @@ with its amounts as decimals too. At most 250 lines per sale.
 
 | Method | URI | Permission | Purpose |
 | --- | --- | --- | --- |
-| GET | `/v1/sale/settings` | `sale_setting.retrieve` | Return the organization's `default_mode` (`counter` when it never set one) and the three `modes` with their `invoicing` and `delivery`. Always `200` with a body. |
+| GET | `/v1/sale/settings` | `sale_setting.view` | Return the organization's `default_mode` (`counter` when it never set one) and the three `modes` with their `invoicing` and `delivery`. Always `200` with a body. |
 | PUT | `/v1/sale/settings` | `sale_setting.update` | Set `default_mode` (`counter`, `bill_and_hold`, `progress_billing`; required), creating the settings on the first write. Sales already written keep their mode. Answers like the read. |
-| GET | `/v1/sale/sales` | `sale_sale.list` | List sales; filter by `status` (one or a list), `customer_id`, `number` prefix, and `from_date` / `to_date` (`Y-m-d` days of creation, both included, in the organization's timezone); `sort_by` `created_at` or `number`. |
-| GET | `/v1/sale/sales/{sale}` | `sale_sale.retrieve` | Return one sale. |
+| GET | `/v1/sale/sales` | `sale_sale.view` | List sales; filter by `status` (one or a list), `customer_id`, `number` prefix, and `from_date` / `to_date` (`Y-m-d` days of creation, both included, in the organization's timezone); `sort_by` `created_at` or `number`. |
+| GET | `/v1/sale/sales/{sale}` | `sale_sale.view` | Return one sale. |
 | POST | `/v1/sale/sales` | `sale_sale.create` | Create a draft, numbered, at version 1. Body: `customer_id` (omitted: the walk-in customer), `mode` (omitted: the organization's default mode), `required_payment_percent` (0 to 100; omitted or `null`: 100; below 100 is a credit, refused for the walk-in customer), `payment_due_date` (`Y-m-d`, today or later in the organization's timezone) and `lines` (1 to 250, each `catalog_item_id`, `unit_code`, a whole `quantity`, the `price_level_id` the seller chose and the `unit_amount` read at it, each item and unit once; an item priced at the customer's own level is sold at it, and an amount that is no longer the catalog's is refused). `invoicing` and `delivery` follow from the mode and cannot be sent. |
 | PUT | `/v1/sale/sales/{sale}` | `sale_sale.update` | Replace a draft whole, with the `version` read. Recalculates every line; the version grows by one. |
 | POST | `/v1/sale/sales/{sale}/validate` | `sale_sale.update` | Validate a draft with the `version` read: `approved`, or `waiting_approval` when it needs an approval the caller may not give (`approve` permission). A credit needs one (`credit_granted`) and a due date: the sale's, else the customer's; refused when none applies. Nothing is copied onto the sale: `payment_due_date` is only the date typed, and the read-only `due_date` is the date that applies now (null when paid at once). |

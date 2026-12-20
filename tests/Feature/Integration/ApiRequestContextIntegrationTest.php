@@ -50,7 +50,7 @@ function authenticateApiBindingTestContext(): array
     ]);
     Sentinel::setTeam($organization->id);
     $permissions = array_map(fn (string $name): Permission => Permission::factory()->create(['name' => $name]), [
-        'catalog_option.retrieve', 'catalog_option.update', 'catalog_product.retrieve', 'catalog_product.update_variant', 'master_unit.list',
+        'catalog_option.view', 'catalog_option.update', 'catalog_product.view', 'catalog_product.update_variant', 'master_unit.view',
     ]);
     $assignment->role->givePermission($permissions);
     $token = $user->createToken('request-context');

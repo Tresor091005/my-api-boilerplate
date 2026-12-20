@@ -33,28 +33,39 @@ it('reports a missing GeoIP database', function (): void {
 
 it('fails when a permission the code declares is missing from the catalog', function (): void {
     Artisan::call('permissions:discover');
-    Permission::query()->where('name', 'catalog_product.retrieve')->delete();
+    Permission::query()->where('name', 'catalog_product.view')->delete();
 
     $result = app(PermissionCatalogIsSynced::class)->check();
 
     expect($result->status)->toBe(Status::Fail)
         ->and($result->code)->toBe('permission-catalog-is-synced.permissions-absent')
-        ->and($result->summary)->toContain('catalog_product.retrieve');
+        ->and($result->summary)->toContain('catalog_product.view');
+});
+
+it('fails when the catalog holds a permission no policy declares', function (): void {
+    Artisan::call('permissions:discover');
+    Permission::query()->create(['name' => 'sale_sale.delete']);
+
+    $result = app(PermissionCatalogIsSynced::class)->check();
+
+    expect($result->status)->toBe(Status::Fail)
+        ->and($result->code)->toBe('permission-catalog-is-synced.permissions-undeclared')
+        ->and($result->summary)->toContain('sale_sale.delete');
 });
 
 it('fails when the Administrator role lacks a permission', function (): void {
     Artisan::call('permissions:discover');
     $administrator = Role::query()->whereNull('team_id')->where('name', SysRole::Administrator->value)->firstOrFail();
-    $administrator->permissions()->detach(Permission::query()->where('name', 'catalog_product.retrieve')->value('id'));
+    $administrator->permissions()->detach(Permission::query()->where('name', 'catalog_product.view')->value('id'));
 
     $result = app(PermissionCatalogIsSynced::class)->check();
 
     expect($result->status)->toBe(Status::Fail)
         ->and($result->code)->toBe('permission-catalog-is-synced.administrator-incomplete')
-        ->and($result->summary)->toContain('catalog_product.retrieve');
+        ->and($result->summary)->toContain('catalog_product.view');
 });
 
-it('passes when every declared permission exists and the Administrator holds them', function (): void {
+it('passes when the catalog matches the declared permissions and the Administrator holds them', function (): void {
     Artisan::call('permissions:discover');
 
     expect(app(PermissionCatalogIsSynced::class)->check()->status)->toBe(Status::Pass);

@@ -26,4 +26,17 @@ final readonly class UnitUpsertData
                 : null,
         );
     }
+
+    /** A new group or a unit without id is created. */
+    public function creates(): bool
+    {
+        return $this->groupId === null || ($this->units?->contains(fn (UnitData $unit): bool => $unit->id === null) ?? false);
+    }
+
+    /** An existing group is renamed or a unit with id is changed. */
+    public function updates(): bool
+    {
+        return $this->groupId !== null
+            && ($this->groupName !== null || ($this->units?->contains(fn (UnitData $unit): bool => $unit->id !== null) ?? false));
+    }
 }

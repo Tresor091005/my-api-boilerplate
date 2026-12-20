@@ -117,14 +117,31 @@ paths:
 
 ## Policies
 
-- Keep Policies query-free and limited to authorization. Standard abilities are `list`, `retrieve`, `create`, `update`, and `delete`.
+- Keep Policies query-free and limited to authorization. Standard Laravel abilities (policy methods and `Gate::authorize` names) are `list`, `retrieve`, `create`, `update`, and `delete`. Permissions are `view`, `create`, `update`, and `delete`: `list()` and `retrieve()` both check `<alias>.view`.
 - Tenant-owned models must verify `organization_id` as part of model authorization. Return `false` from `restore` and `forceDelete` unless explicitly supported.
 - Model permissions use the registered morph alias, not the model basename
-  (for example, `catalog_product.retrieve`). `MorphMapRegistry` owns model
+  (for example, `catalog_product.view`). `MorphMapRegistry` owns model
   identity for discovery and dynamic polymorphic authorization. Policies use
   `BasePolicy::canModel()` or `canOnModel()` instead of hardcoded prefixes;
   missing permissions deny access. When this convention changes, update
   `docs/iam/permissions.md` and this rule together.
+- Permissions exist because a policy declares them. A policy checking
+  permissions of its own model declares exactly those actions with
+  `#[Permissions([...])]` (`Lahatre\Shared\Policies\Permissions`), and
+  `permissions:discover` creates `<alias>.<action>` from it; a model without
+  policy or attribute gets none. Declare only the actions the policy checks
+  (no `delete` for a model never deleted). A policy may check a permission
+  another model's policy declares (borrowing) but declares only its own
+  model's actions; a policy that only borrows has no attribute.
+- Pass the action as a string literal to `canModel()` / `canOnModel()`. In
+  tests, checking an action the model's policy does not declare throws a
+  `LogicException`.
+- An ability needing several permissions requires each one (`&&`), never one
+  of them (`||`). `tests/Feature/Architecture/PolicyPermissionsTest.php`
+  guards these rules.
+- Any declared action except those in `withoutView` implies `view` of its model
+  at check time (`canModel()`), never stored; only `current-permissions` lists
+  implied views.
 - Platform policies authorize with the `operate-platform` Gate, never with
   `canModel()`: organization permissions, including every permission of the
   Administrator role, never grant platform access. The Gate reads the platform

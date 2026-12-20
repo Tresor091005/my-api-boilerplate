@@ -314,7 +314,7 @@ translated message, a `code` such as `tax.included_taxes_in_use` and a
 
 Taxes use `tax_tax.*` and profiles `tax_profile.*`. Brackets and dependencies
 are managed through their tax, lines and custom grids through their profile; they
-have no permission of their own. The preview needs `tax_profile.retrieve`. See
+have no permission of their own. The preview needs `tax_profile.view`. See
 [IAM permissions](../iam/permissions.md).
 
 ## Open questions

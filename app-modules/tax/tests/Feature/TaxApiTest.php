@@ -324,7 +324,7 @@ it('scopes the relations of a tax to the current organization', function (): voi
 });
 
 it('requires the tax permissions', function (): void {
-    $this->authenticateTaxMember(['tax_tax.list']);
+    $this->authenticateTaxMember(['tax_tax.view']);
 
     $this->getJson('/v1/tax/taxes')->assertOk();
     $this->postJson('/v1/tax/taxes', vatPayload())->assertForbidden();
@@ -333,7 +333,7 @@ it('requires the tax permissions', function (): void {
 it('requires the tax permissions to change or delete a tax', function (): void {
     $tax = $this->createPercentageTax('18', ['code' => 'VAT', 'kind' => 'vat']);
     $bracketId = $tax->brackets()->firstOrFail()->id;
-    $this->authenticateTaxMember(['tax_tax.list', 'tax_tax.retrieve']);
+    $this->authenticateTaxMember(['tax_tax.view']);
 
     $this->putJson("/v1/tax/taxes/{$tax->id}", vatPayload([
         'brackets' => [['base_min' => '0', 'base_max' => null, 'value' => '20']],

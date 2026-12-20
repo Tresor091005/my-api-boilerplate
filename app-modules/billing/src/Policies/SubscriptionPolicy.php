@@ -7,12 +7,14 @@ namespace Lahatre\Billing\Policies;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\Billing\Models\Subscription;
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 
+#[Permissions(['view', 'pay'])]
 class SubscriptionPolicy extends BasePolicy
 {
     public function retrieve(Authorizable $user, Subscription $model): bool
     {
-        return $this->canOnModel('retrieve', $model);
+        return $this->canOnModel('view', $model);
     }
 
     public function pay(Authorizable $user): bool

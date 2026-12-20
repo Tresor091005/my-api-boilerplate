@@ -28,9 +28,9 @@ use Lahatre\Tax\Tests\Concerns\InteractsWithTaxTenant;
 uses(DatabaseTransactions::class, InteractsWithTaxTenant::class);
 
 const SALE_WORKFLOW_PERMISSIONS = [
-    'sale_sale.list', 'sale_sale.retrieve', 'sale_sale.create', 'sale_sale.update',
+    'sale_sale.view', 'sale_sale.create', 'sale_sale.update',
     'sale_sale.approve', 'sale_sale.confirm', 'sale_sale.cancel',
-    'customer_customer.retrieve', 'customer_customer.update', 'customer_customer.delete',
+    'customer_customer.view', 'customer_customer.update', 'customer_customer.delete',
 ];
 
 beforeEach(function (): void {

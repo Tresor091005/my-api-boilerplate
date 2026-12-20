@@ -41,8 +41,7 @@ beforeEach(function (): void {
     ]);
 
     $permissions = [
-        'catalog_service.list',
-        'catalog_service.retrieve',
+        'catalog_service.view',
         'catalog_service.create',
         'catalog_service.update',
         'catalog_service.delete',
@@ -142,7 +141,8 @@ it('requires at least one template and enforces service permissions', function (
     ])->assertUnprocessable()
         ->assertJsonValidationErrors('deliverable_templates');
 
-    $this->memberRole->role->revokePermission('catalog_service.list');
+    // any other service action would still grant view
+    $this->memberRole->role->revokePermission(['catalog_service.view', 'catalog_service.create', 'catalog_service.update', 'catalog_service.delete']);
 
     $this->getJson('/v1/catalog/services')->assertForbidden();
 });

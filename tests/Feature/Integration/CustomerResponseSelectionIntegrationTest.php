@@ -38,7 +38,7 @@ beforeEach(function (): void {
         'role_id'         => $role->id,
     ]);
 
-    $permissions = ['customer_customer.list', 'customer_customer.retrieve'];
+    $permissions = ['customer_customer.view'];
     foreach ($permissions as $permission) {
         Permission::query()->firstOrCreate(['name' => $permission]);
     }

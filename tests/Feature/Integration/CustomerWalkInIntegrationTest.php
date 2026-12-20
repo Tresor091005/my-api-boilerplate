@@ -21,7 +21,7 @@ beforeEach(function (): void {
     $this->authenticateTaxMember([
         'customer_customer.create',
         'customer_customer.update',
-        'customer_customer.retrieve',
+        'customer_customer.view',
         'customer_customer.delete',
     ]);
 });

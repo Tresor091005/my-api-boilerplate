@@ -147,10 +147,12 @@ and the demo seeder do, billing tests turn it back on.
 ## Permissions
 
 Plans need the `operate-platform` Gate; organization permissions never grant
-it. Organizations use `billing_subscription.retrieve` (subscription, trial
-and a checkout), `billing_subscription.list` (checkouts) and
-`billing_subscription.pay` (starting checkouts). Checkouts and trials
-generate no permission of their own.
+it. Organizations use `billing_subscription.view` (subscription, trial,
+checkouts) and
+`billing_subscription.pay` (starting checkouts), both declared by
+`SubscriptionPolicy`. `CheckoutPolicy` and `TrialPolicy` borrow
+`billing_subscription.view` and declare nothing, so checkouts and trials have
+no permission of their own.
 
 ## Next steps and open questions
 

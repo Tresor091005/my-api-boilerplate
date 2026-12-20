@@ -7,17 +7,19 @@ namespace Lahatre\Catalog\Policies;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\Catalog\Models\StockTransfer;
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 
+#[Permissions(['view', 'create', 'update', 'delete', 'complete', 'cancel'])]
 class StockTransferPolicy extends BasePolicy
 {
     public function list(Authorizable $user): bool
     {
-        return $this->canModel('list', StockTransfer::class);
+        return $this->canModel('view', StockTransfer::class);
     }
 
     public function retrieve(Authorizable $user, StockTransfer $model): bool
     {
-        return $this->canOnModel('retrieve', $model);
+        return $this->canOnModel('view', $model);
     }
 
     public function create(Authorizable $user): bool

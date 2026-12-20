@@ -54,30 +54,57 @@ sentinel's migration under that configuration, then adds the iam columns:
 ## 4. Morph Map And System Permission Discovery
 
 Morph aliases are the stable model identifiers used by both polymorphic
-relations and generated permissions. The complete lifecycle is:
+relations and permission names. Policies declare which permissions exist. The
+complete lifecycle is:
 
 1. `MorphMapRegistry` discovers concrete models and registers aliases from
    their singular table names, such as `catalog_products` becoming
    `catalog_product`.
 2. `morph-map:cache` writes the immutable deployment cache used by normal
    application boots.
-3. `permissions:discover` resolves every model through that registry and
-   synchronizes the corresponding built-in permissions and roles.
+3. `permissions:discover` resolves every model through that registry, asks
+   its policy which actions it declares, and synchronizes the permissions and
+   built-in roles.
 
-The `permissions:discover` command creates the baseline permissions for all
-registered module models.
+### Declaring permissions on a policy
+
+A policy lists the actions it checks on its own model with the
+`Lahatre\Shared\Policies\Permissions` class attribute:
+
+```php
+#[Permissions(['view', 'create', 'update', 'approve', 'confirm', 'cancel'])]
+class SalePolicy extends BasePolicy
+```
+
+- The usual actions are `view`, `create`, `update` and `delete`; a policy
+  declares only those it checks, plus its own actions (`approve`,
+  `manage_prices`, ...). A sale is never deleted, so `SalePolicy` declares no
+  `delete`.
+- `withoutView: [...]` names declared actions that must not grant `view` of
+  the model. It must list declared actions only.
+- A model without policy, or whose policy has no attribute, gets no
+  permission. Extensions and technical records of a resource (`sale_line`,
+  `catalog_product_variant`, `catalog_item_price`, `master_address`, ...)
+  have no policy and are reached through their parent's permissions.
+- A policy may check a permission another policy declares (borrowing), but it
+  declares only actions of its own model. `CheckoutPolicy` and `TrialPolicy`
+  check `billing_subscription.view`, declared by `SubscriptionPolicy`, and have
+  no attribute.
+
+### Discovery
 
 -   **File:** `app-modules/iam/src/Console/Commands/DiscoverSysPermissions.php`
+    with `Lahatre\Iam\Services\PermissionCatalog`.
 -   **Process:**
     1. It scans Eloquent models in `app-modules/*/src/Models`.
-    2. It resolves each model through `MorphMapRegistry` and creates five
-       permissions: `list`, `retrieve`, `create`, `update`, and `delete`, unless
-       the model alias is listed in `iam.system_permissions.skip_models`.
-    3. Permission names use the registered morph alias, for example
-       `catalog_product.retrieve`, `inventory_item.update`, or
-       `master_label.delete`.
-    4. Models listed in `skip_models`, or without a registered morph alias, are
-       skipped and reported.
+    2. It resolves each model's alias through `MorphMapRegistry` and its
+       policy with `Gate::getPolicyFor()`, then creates
+       `<alias>.<action>` for each action of the policy's `#[Permissions]`,
+       for example `catalog_product.view` or `master_label.delete`.
+    3. It reports models without a registered morph alias and models whose
+       policy declares nothing.
+    4. It deletes permissions the code no longer declares, with their role
+       grants, so the database matches the code.
     5. It creates or updates the built-in Administrator role;
        Administrator receives all permissions.
 
@@ -85,11 +112,45 @@ The table-based alias prevents collisions when models have distinct prefixed
 tables. Two models must not share a table unless they intentionally share the
 same morph identity.
 
-Policies should call `BasePolicy::canModel()` or `canOnModel()` so permission
-names are resolved from the same morph registry. If a permission is missing,
-policy authorization denies access by returning `false`.
+### Checking in policies
 
-The role API uses `iam_role.list`, `retrieve`, `create`, `update`, and `delete`.
+Policies call `BasePolicy::canModel()` or `canOnModel()` so permission names
+are resolved from the same morph registry:
+
+- The action is a string literal, so tests can compare it with the
+  declarations.
+- The permission checked must be declared by the policy of the model checked
+  (the class passed to `canModel()`, or the model given). In the testing
+  environment an undeclared permission throws a `LogicException`; elsewhere a
+  missing permission denies access by returning `false`.
+- An ability needing several permissions requires each of them (`&&`), never
+  one of them (`||`). `UnitPolicy::upsert()` receives whether the payload
+  creates and whether it updates units, and requires `create`, `update` or
+  both accordingly.
+
+`tests/Feature/Architecture/PolicyPermissionsTest.php` checks these rules:
+literal actions, checks matching declarations, every declared action checked
+somewhere, one model per declaring policy, and no `||` between two checks.
+
+`view` covers both reads: a policy's `list` and `retrieve` abilities check
+`<alias>.view`. Ability names stay Laravel's (`list`, `retrieve`, `create`,
+`update`, `delete`); only permission names use `view`.
+
+### Implied view
+
+Any declared action other than `view` grants `view` of the same model, unless
+it is listed in `withoutView`: `tax_profile.simulate` lets a seller simulate
+taxes without reading tax profiles. A role holding only `catalog_product.update` can therefore list and
+retrieve products. Nothing is implied when the policy does not declare `view`
+(`NotePolicy`).
+
+The implied `view` is computed by `BasePolicy::canModel()` when checking, never
+stored: removing every other action leaves only an explicit `view`.
+`GET /v1/auth/current-permissions` answers effective permissions, implied
+`view` included. The permission catalog (`GET /v1/iam/permissions`) and a
+role's `include=permissions` answer what is stored.
+
+The role API uses `iam_role.view`, `create`, `update`, and `delete`.
 Its policy allows reads for built-in global roles and current-organization
 roles. Updates and deletes require a current-organization role. Role responses render permissions only when
 `include=permissions` is requested. `permission_ids` replaces role permissions on create and, when
@@ -98,8 +159,8 @@ Roles are soft-deleted only when they have no active member-role assignment;
 deleted roles are excluded from API reads and permission checks, and their
 names can be reused.
 
-After adding, removing, or renaming a model or morph alias, run the commands in
-this order:
+After adding, removing, or renaming a model, a morph alias or a policy
+declaration, run the commands in this order:
 
 ```bash
 docker compose exec -T app php artisan morph-map:cache --no-interaction
@@ -107,68 +168,39 @@ docker compose exec -T app php artisan permissions:discover --no-interaction
 ```
 
 The morph-map cache must be regenerated before permission discovery so the
-permission names and policy lookups use the same aliases.
+permission names and policy lookups use the same aliases. The Doctor
+diagnostic `PermissionCatalogIsSynced` reports declared permissions missing
+from the database and stored permissions no policy declares any more.
 
-The command synchronizes generated permissions and built-in roles. It does not
-remove permissions for models that no longer exist, so historical or custom
-permissions must be reviewed separately before cleanup.
+### Module permissions
 
-Modules may define additional model actions through the IAM system-permissions
-configuration. These actions are merged with the standard CRUD actions during
-discovery. The Master notes module currently defines:
-
-- `master_note.pin`
-- `master_note.mention`
-- `master_note.visibility_organization`
-
-The same configuration can skip CRUD permission generation for models that are
-only extensions or technical records of another resource. The current skipped
-models are:
-
-- `catalog_bundle_item`, managed through `catalog_bundle.manage_composition`;
-- `catalog_item_price` and the taxes a price contains
-  (`catalog_item_price_tax`), read through the item's `retrieve` and written
-  through `manage_prices` on `catalog_product` (for its variants),
-  `catalog_bundle` or `catalog_service`, so who sets prices may differ from who
-  describes items;
-- `catalog_option_value`, managed through the parent option's permissions;
-- `catalog_product_variant`, managed through `catalog_product.create_variant`,
-  `catalog_product.update_variant`, and `catalog_product.delete_variant`;
-- `master_address` and `master_contact`, managed through
-  `customer_customer.update` on customer-owned endpoints;
-- `billing_checkout`, read through `billing_subscription.retrieve` and
-  started through `billing_subscription.pay`;
-- `tax_bracket` and `tax_dependency`, written with their tax through
-  `tax_tax.create` and `tax_tax.update`;
-- `sale_line` and `sale_transition`, reached through their sale
-  (`sale_sale.*`);
-- `tax_profile_line`, written with its profile through `tax_profile.create`
-  and `tax_profile.update`; a custom grid is `tax_bracket` rows of the line,
-  written the same way.
-
-The tax module uses the five generated permissions of `tax_tax` (taxes) and
-`tax_profile` (tax profiles), plus `tax_profile.simulate`. A seller needs only
-`tax_profile.simulate` to simulate the taxes of a sale; simulating inactive
-profiles or taxes also needs `tax_profile.update`. See the
-[tax module](../modules/tax.md#permissions).
-
-The sale module uses the generated permissions of `sale_sale` (sales), plus
-the actions `sale_sale.approve` (approve and reject), `sale_sale.confirm` and
-`sale_sale.cancel`. Its settings (`sale_setting`) open only
-`sale_setting.retrieve` and `sale_setting.update`. Writing a
-draft and validating, reopening or abandoning a sale need
-`sale_sale.update`. A sale is never deleted, so `sale_sale.delete` opens
-nothing. `sale_line` and `sale_transition` are skipped: lines and transitions
-have no permission of their own and are reached through their sale. See the
-[sale module](../modules/sale.md#permissions).
-
-The Catalog bundle and product capabilities, `billing_subscription.pay` and the
-sale actions are declared as additional actions on their parent model in
-`iam.system_permissions.additional_actions`.
-
-Note policies may intentionally bypass standard CRUD permissions for
-author-owned operations while retaining these explicit permissions for
+The Master notes policy declares `master_note.delete`, `master_note.pin`,
+`master_note.mention` and `master_note.visibility_organization`. Note policies
+need no permission to read the organization's notes or to edit and delete
+one's own, while keeping these explicit permissions for
 collective display and visibility actions.
+
+Prices (`catalog_item_price` and its taxes) are read through the item's
+`view` and written through `manage_prices` on `catalog_product` (for its
+variants), `catalog_bundle` or `catalog_service`, so who sets prices may
+differ from who describes items. Variants are managed through
+`catalog_product.create_variant`, `update_variant` and `delete_variant`;
+bundle items through `catalog_bundle.manage_composition`; option values
+through their option; addresses and contacts through `customer_customer.update`.
+
+The tax module uses `tax_tax` (taxes) and `tax_profile` (tax profiles), plus
+`tax_profile.simulate`. A seller needs only `tax_profile.simulate` to
+simulate the taxes of a sale, which does not grant `tax_profile.view`
+(`withoutView`); simulating inactive profiles or taxes also needs
+`tax_profile.update`. Brackets, dependencies and profile lines are written
+with their tax or profile. See the [tax module](../modules/tax.md#permissions).
+
+The sale module declares `sale_sale.view`, `create`, `update`, `approve`
+(approve and reject), `confirm` and `cancel`, and `sale_setting.view` and
+`update`. Writing a draft and validating, reopening or abandoning a sale need
+`sale_sale.update`. A sale is never deleted, so there is no
+`sale_sale.delete`. Lines and transitions have no permission of their own.
+See the [sale module](../modules/sale.md#permissions).
 
 ## 5. Checking a permission
 
@@ -196,8 +228,8 @@ from organization permissions: no `<model_alias>.<action>` permission, and no
 role, including Administrator, grants it.
 
 - **Membership:** a row in `iam_platform_users` (`PlatformUser`, unique
-  `user_id`). The `iam_platform_user` model is listed in `skip_models`, so
-  discovery generates no organization permission for it. Membership is managed
+  `user_id`). The `iam_platform_user` model has no policy, so discovery
+  creates no organization permission for it. Membership is managed
   only from the console:
 
   ```bash

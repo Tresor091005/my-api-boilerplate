@@ -16,12 +16,14 @@ use Lahatre\Iam\Data\UserUpdateData;
 use Lahatre\Iam\Enums\AuthenticationMethod;
 use Lahatre\Iam\Exceptions\MemberRoleException;
 use Lahatre\Iam\Models\MemberRole;
+use Lahatre\Iam\Models\Permission;
 use Lahatre\Iam\Models\User;
 use Lahatre\Shared\Data\MissingValue;
 
 use function Lahatre\Shared\Data\withoutMissing;
 
 use Lahatre\Shared\Models\Authenticatable;
+use Lahatre\Shared\Policies\Permissions;
 
 class AuthService
 {
@@ -142,9 +144,24 @@ class AuthService
         return $user;
     }
 
+    /**
+     * Effective permissions of the role: stored ones plus the `view` their other actions grant.
+     *
+     * @return Collection<int, Permission>
+     */
     public function currentPermissions(MemberRole $memberRole): Collection
     {
-        return $memberRole->role->permissions()->orderBy('name')->get();
+        $role = $memberRole->role;
+        $stored = $role->permissions()->orderBy('name')->get();
+        $impliedViews = Permissions::impliedViews($stored->pluck('name')->all());
+
+        if ($impliedViews === []) {
+            return $stored;
+        }
+
+        $implied = Permission::query()->where('scope', $role->scope)->whereIn('name', $impliedViews)->get();
+
+        return $stored->concat($implied)->sortBy('name')->values();
     }
 
     private function findAccessibleMemberRole(User $user, string $memberRoleId): MemberRole

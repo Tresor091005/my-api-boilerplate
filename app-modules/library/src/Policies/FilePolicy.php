@@ -7,17 +7,19 @@ namespace Lahatre\Library\Policies;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\Library\Models\File;
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 
+#[Permissions(['view', 'create', 'update', 'delete'])]
 class FilePolicy extends BasePolicy
 {
     public function list(Authorizable $user): bool
     {
-        return $this->canModel('list', File::class);
+        return $this->canModel('view', File::class);
     }
 
     public function retrieve(Authorizable $user, File $model): bool
     {
-        return $this->canOnModel('retrieve', $model);
+        return $this->canOnModel('view', $model);
     }
 
     public function create(Authorizable $user): bool

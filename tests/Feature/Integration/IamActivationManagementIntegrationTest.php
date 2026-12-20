@@ -66,7 +66,7 @@ function iamActivationManagementContext(bool $authorized = true): array
     $actorAssignment = iamActivationAssignment($owner, $actorRole);
     if ($authorized) {
         $permissions = array_map(fn (string $name): Permission => Permission::factory()->create(['name' => $name]), [
-            'iam_role.create', 'iam_role.update', 'iam_role.retrieve', 'iam_organization_member.update', 'iam_organization_member.retrieve',
+            'iam_role.create', 'iam_role.update', 'iam_role.view', 'iam_organization_member.update', 'iam_organization_member.view',
         ]);
         $actorRole->givePermission($permissions);
     }
@@ -94,7 +94,7 @@ it('creates inactive roles and preserves activation when omitted from partial up
 
 it('changes only role activation and restores access on the same token after reactivation', function (): void {
     $context = iamActivationManagementContext();
-    $permission = Permission::factory()->create(['name' => 'catalog_product.retrieve']);
+    $permission = Permission::factory()->create(['name' => 'catalog_product.view']);
     $context['role']->givePermission($permission);
     foreach ([false, true] as $isActive) {
         useIamActivationAccessToken($context['actorToken']);

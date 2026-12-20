@@ -54,8 +54,8 @@ it('generates module-aware service, policy, and response selection resource clas
 
         expect($policy)
             ->toContain('use Lahatre\\Catalog\\Models\\Product;')
-            ->toContain("class {$policyName} extends BasePolicy")
-            ->toContain("return \$this->canModel('list', Product::class);");
+            ->toContain("#[Permissions(['view', 'create', 'update', 'delete'])]\nclass {$policyName} extends BasePolicy")
+            ->toContain("return \$this->canModel('view', Product::class);");
 
         expect($resource)
             ->toContain("class {$resourceName} extends ApiResource")

@@ -7,7 +7,9 @@ namespace Lahatre\Catalog\Policies;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\Catalog\Models\Category;
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 
+#[Permissions(['view', 'create', 'update', 'delete'])]
 class CategoryPolicy extends BasePolicy
 {
     /**
@@ -15,7 +17,7 @@ class CategoryPolicy extends BasePolicy
      */
     public function list(Authorizable $user): bool
     {
-        return $this->canModel('list', Category::class);
+        return $this->canModel('view', Category::class);
     }
 
     /**
@@ -23,7 +25,7 @@ class CategoryPolicy extends BasePolicy
      */
     public function retrieve(Authorizable $user, Category $model): bool
     {
-        return $this->canOnModel('retrieve', $model);
+        return $this->canOnModel('view', $model);
     }
 
     /**

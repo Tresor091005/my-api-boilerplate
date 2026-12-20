@@ -54,10 +54,6 @@ beforeEach(function (): void {
     ]);
 
     $permissions = [
-        'master_note.list',
-        'master_note.retrieve',
-        'master_note.create',
-        'master_note.update',
         'master_note.delete',
         'master_note.pin',
         'master_note.mention',

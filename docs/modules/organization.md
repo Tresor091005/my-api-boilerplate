@@ -29,7 +29,7 @@ API yet.
 with the organization's `name` and immutable `functional_currency_code` in the
 same `data` object. Organization IDs, owner IDs, and organization timestamps are
 not added to this response. The settings model's own ID and timestamps remain.
-It requires `organization_setting.retrieve`: it is the page that manages them.
+It requires `organization_setting.view`: it is the page that manages them.
 
 `GET /v1/organization/current-settings` returns the same data to any member of
 the current organization, without a permission and even when the organization

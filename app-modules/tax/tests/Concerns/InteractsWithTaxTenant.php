@@ -26,13 +26,11 @@ use Lahatre\Tax\Services\TaxService;
 trait InteractsWithTaxTenant
 {
     public const array TAX_PERMISSIONS = [
-        'tax_tax.list',
-        'tax_tax.retrieve',
+        'tax_tax.view',
         'tax_tax.create',
         'tax_tax.update',
         'tax_tax.delete',
-        'tax_profile.list',
-        'tax_profile.retrieve',
+        'tax_profile.view',
         'tax_profile.create',
         'tax_profile.update',
         'tax_profile.delete',

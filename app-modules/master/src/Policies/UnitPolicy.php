@@ -7,7 +7,9 @@ namespace Lahatre\Master\Policies;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\Master\Models\Unit;
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 
+#[Permissions(['view', 'create', 'update'])]
 class UnitPolicy extends BasePolicy
 {
     /**
@@ -15,14 +17,15 @@ class UnitPolicy extends BasePolicy
      */
     public function list(Authorizable $user): bool
     {
-        return $this->canModel('list', Unit::class);
+        return $this->canModel('view', Unit::class);
     }
 
     /**
-     * Determine whether the user can create|update models.
+     * Determine whether the user can write units: each kind of write needs its permission.
      */
-    public function upsert(Authorizable $user): bool
+    public function upsert(Authorizable $user, bool $creates, bool $updates): bool
     {
-        return $this->canModel('create', Unit::class) || $this->canModel('update', Unit::class);
+        return (!$creates || $this->canModel('create', Unit::class))
+            && (!$updates || $this->canModel('update', Unit::class));
     }
 }

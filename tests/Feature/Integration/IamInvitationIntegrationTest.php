@@ -39,7 +39,7 @@ afterEach(function (): void {
 });
 
 /** @return array{organization: Organization, user: User, role: Role} */
-function authenticatedInvitationContext(array $abilities = ['list', 'retrieve', 'create', 'update', 'delete']): array
+function authenticatedInvitationContext(array $abilities = ['view', 'create', 'update', 'delete']): array
 {
     $organization = Organization::factory()->create();
     $user = User::factory()->create();
@@ -110,7 +110,7 @@ it('creates one normalized invitation without creating an account or membership 
 
 it('lists and retrieves only the current tenant invitations with optional roles and no permission include', function (): void {
     $context = authenticatedInvitationContext();
-    $permission = Permission::factory()->create(['name' => 'catalog_product.list']);
+    $permission = Permission::factory()->create(['name' => 'catalog_product.view']);
     $context['role']->givePermission($permission);
     $own = createInvitationThroughApi('own@example.com', [$context['role']->id]);
     $other = Invitation::factory()->create();
@@ -205,7 +205,7 @@ it('replaces offered roles without changing the emailed token and acceptance use
     $invitation = createInvitationThroughApi('invite@example.com', [$context['role']->id]);
     $job = queuedInvitationLinks()->first();
     $roles = Role::factory()->count(2)->create(['team_id' => $context['organization']->id]);
-    $permission = Permission::factory()->create(['name' => 'catalog_product.list']);
+    $permission = Permission::factory()->create(['name' => 'catalog_product.view']);
     $roles->first()->givePermission($permission);
     $this->putJson("/v1/iam/invitations/{$invitation->id}/roles", ['role_ids' => $roles->modelKeys()])->assertNoContent();
     expect($invitation->fresh()->token_hash)->toBe(hash('sha256', $job->token));

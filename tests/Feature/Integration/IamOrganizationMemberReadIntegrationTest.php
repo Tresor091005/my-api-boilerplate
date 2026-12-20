@@ -27,7 +27,7 @@ afterEach(function (): void {
  * @param  list<string>  $abilities
  * @return array{organization: Organization, user: User, member: OrganizationMember, role: Role, memberRole: MemberRole}
  */
-function authenticatedOrganizationMemberReadContext(array $abilities = ['list', 'retrieve']): array
+function authenticatedOrganizationMemberReadContext(array $abilities = ['view']): array
 {
     $organization = Organization::factory()->create();
     $user = User::factory()->create();
@@ -59,14 +59,13 @@ it('requires authentication and a selected organization for member reads', funct
     $this->getJson("/v1/iam/organization-members/{$member->id}")->assertForbidden();
 });
 
-it('authorizes list and detail with separate member permissions', function (array $abilities, int $listStatus, int $detailStatus): void {
+it('authorizes both list and detail with the single view permission', function (array $abilities, int $listStatus, int $detailStatus): void {
     $context = authenticatedOrganizationMemberReadContext($abilities);
     $this->getJson('/v1/iam/organization-members')->assertStatus($listStatus);
     $this->getJson("/v1/iam/organization-members/{$context['member']->id}")->assertStatus($detailStatus);
 })->with([
-    'neither'     => [[], 403, 403],
-    'list only'   => [['list'], 200, 403],
-    'detail only' => [['retrieve'], 403, 200],
+    'neither'   => [[], 403, 403],
+    'view only' => [['view'], 200, 200],
 ]);
 
 it('lists active members in the current organization and rejects foreign or deleted details', function (): void {

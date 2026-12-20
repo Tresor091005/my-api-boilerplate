@@ -45,7 +45,7 @@ database, migrations, cache, Redis, queue, session, default disk, debug mode,
 
 | Module | Diagnostic | Checks |
 | --- | --- | --- |
-| iam | `PermissionCatalogIsSynced` | Every permission the code declares exists; the Administrator role holds them all. |
+| iam | `PermissionCatalogIsSynced` | The permissions in the database are exactly those the policies declare (none missing, none left over); the Administrator role holds them all. |
 | iam | `GoogleSignInIsConfigured` | The Google client id is set (required in production). |
 | iam | `GeoipDatabaseIsAvailable` | The GeoIP city database is present and readable. |
 | billing | `BillingFeatureGrantsMatchCode` | Plans grant only features the code declares. |
@@ -56,7 +56,7 @@ database, migrations, cache, Redis, queue, session, default disk, debug mode,
 
 Each failure prints its remediation. The usual ones:
 
-- Permissions missing: `php artisan morph-map:cache` then
+- Permissions missing or left over: `php artisan morph-map:cache` then
   `php artisan permissions:discover`.
 - Stale code cache: `php artisan optimize`.
 - Scheduler heartbeat missing: restart the `scheduler` service and wait a

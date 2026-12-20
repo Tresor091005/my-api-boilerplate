@@ -7,7 +7,9 @@ namespace Lahatre\Organization\Policies;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\Organization\Models\ExchangeRate;
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 
+#[Permissions(['view', 'create', 'update', 'delete'])]
 class ExchangeRatePolicy extends BasePolicy
 {
     /**
@@ -15,7 +17,7 @@ class ExchangeRatePolicy extends BasePolicy
      */
     public function list(Authorizable $user): bool
     {
-        return $this->canModel('list', ExchangeRate::class);
+        return $this->canModel('view', ExchangeRate::class);
     }
 
     /**
@@ -23,7 +25,7 @@ class ExchangeRatePolicy extends BasePolicy
      */
     public function retrieve(Authorizable $user, ExchangeRate $model): bool
     {
-        return $this->canOnModel('retrieve', $model);
+        return $this->canOnModel('view', $model);
     }
 
     /**

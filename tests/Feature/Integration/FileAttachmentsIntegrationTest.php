@@ -47,9 +47,9 @@ beforeEach(function (): void {
         'role_id'         => $role->id,
     ]);
     $permissions = [
-        'catalog_product.list', 'catalog_product.retrieve', 'catalog_product.update', 'catalog_product.delete',
-        'catalog_service.list', 'catalog_service.retrieve', 'catalog_service.update', 'catalog_service.delete',
-        'customer_customer.list', 'customer_customer.retrieve', 'customer_customer.update', 'customer_customer.delete',
+        'catalog_product.view', 'catalog_product.update', 'catalog_product.delete',
+        'catalog_service.view', 'catalog_service.update', 'catalog_service.delete',
+        'customer_customer.view', 'customer_customer.update', 'customer_customer.delete',
     ];
 
     foreach ($permissions as $name) {
@@ -378,9 +378,11 @@ it('enforces MIME, tenant, file lifecycle, and parent permissions', function ():
     $this->get("{$base}/files/{$attachment->id}/content")->assertOk();
     expect(fn () => app(FileService::class)->delete($image))->toThrow(LibraryException::class);
 
-    $this->memberRole->role->revokePermission('catalog_product.retrieve');
+    // update and delete would still grant view
+    $productPermissions = ['catalog_product.view', 'catalog_product.update', 'catalog_product.delete'];
+    $this->memberRole->role->revokePermission($productPermissions);
     $this->get("{$base}/files/{$attachment->id}/content")->assertForbidden();
-    $this->memberRole->role->givePermission('catalog_product.retrieve');
+    $this->memberRole->role->givePermission($productPermissions);
     $this->putJson("{$base}/files/main", ['file_id' => null])->assertNoContent();
     app(FileService::class)->delete($image);
     $this->putJson("{$base}/files/main", ['file_id' => $image->id])->assertNotFound();

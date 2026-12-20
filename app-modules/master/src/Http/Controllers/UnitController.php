@@ -36,9 +36,9 @@ class UnitController
 
     public function upsert(UnitUpsertRequest $request): JsonResponse|Response
     {
-        Gate::authorize('upsert', Unit::class);
-
         $data = UnitUpsertData::fromArray($request->validated());
+
+        Gate::authorize('upsert', [Unit::class, $data->creates(), $data->updates()]);
 
         $response = $this->unitService->upsert($data);
 

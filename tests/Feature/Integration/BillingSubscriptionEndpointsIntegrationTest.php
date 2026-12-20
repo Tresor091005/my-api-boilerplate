@@ -87,7 +87,7 @@ function confirmCheckout(string $checkoutId): void
 it('lets a member who may pay subscribe, choose the next plan and renew it, then see the subscription', function (): void {
     $pro = subscriptionPlanOnSale('Pro', '20');
     $basic = subscriptionPlanOnSale('Basic', '10');
-    ['token' => $token] = subscriptionMemberToken(['billing_subscription.retrieve', 'billing_subscription.pay']);
+    ['token' => $token] = subscriptionMemberToken(['billing_subscription.view', 'billing_subscription.pay']);
     $this->withToken($token);
 
     $this->getJson('/v1/billing/subscription')->assertNotFound();
@@ -135,8 +135,8 @@ it('lets an organization in only while its subscription gives access, but always
     config(['billing.subscription_required' => true]);
     $pro = subscriptionPlanOnSale('Pro', '20');
     ['token' => $token, 'organization_id' => $organizationId] = subscriptionMemberToken([
-        'master_label.create', 'master_label.list', 'organization_setting.retrieve',
-        'billing_subscription.retrieve', 'billing_subscription.list', 'billing_subscription.pay',
+        'master_label.create', 'master_label.view', 'organization_setting.view',
+        'billing_subscription.view', 'billing_subscription.pay',
     ]);
     OrganizationSetting::factory()->create(['organization_id' => $organizationId]);
     $this->withToken($token);
@@ -200,7 +200,7 @@ it('exempts only the routes needed to see the billing and pay from the subscript
 
 it('lets an organization write during its trial only, and shows the trial apart from any subscription', function (): void {
     config(['billing.subscription_required' => true]);
-    ['token' => $token, 'organization_id' => $organizationId] = subscriptionMemberToken(['master_label.create', 'billing_subscription.retrieve']);
+    ['token' => $token, 'organization_id' => $organizationId] = subscriptionMemberToken(['master_label.create', 'billing_subscription.view']);
     $this->withToken($token);
 
     $this->getJson('/v1/billing/trial')->assertNotFound();
@@ -229,9 +229,9 @@ it('shows the trial only to a member who may retrieve the subscription', functio
     $this->withToken($token)->getJson('/v1/billing/trial')->assertForbidden();
 });
 
-it('denies paying without the pay permission, and reading without the retrieve permission', function (): void {
+it('denies paying without the pay permission, and reading without the view permission', function (): void {
     $pro = subscriptionPlanOnSale('Pro', '20');
-    ['token' => $readerToken, 'organization_id' => $organizationId] = subscriptionMemberToken(['billing_subscription.retrieve']);
+    ['token' => $readerToken, 'organization_id' => $organizationId] = subscriptionMemberToken(['billing_subscription.view']);
     Subscription::factory()->create(['organization_id' => $organizationId, 'plan_version_id' => $pro->currentVersion()->firstOrFail()->id]);
 
     $this->withToken($readerToken)
@@ -251,8 +251,8 @@ it('denies paying without the pay permission, and reading without the retrieve p
 
 it('shows a checkout only to its own organization', function (): void {
     $pro = subscriptionPlanOnSale('Pro', '20');
-    ['token' => $ownerToken] = subscriptionMemberToken(['billing_subscription.retrieve', 'billing_subscription.pay']);
-    ['token' => $otherToken] = subscriptionMemberToken(['billing_subscription.retrieve', 'billing_subscription.pay']);
+    ['token' => $ownerToken] = subscriptionMemberToken(['billing_subscription.view', 'billing_subscription.pay']);
+    ['token' => $otherToken] = subscriptionMemberToken(['billing_subscription.view', 'billing_subscription.pay']);
 
     $checkoutId = $this->withToken($ownerToken)
         ->postJson('/v1/billing/checkouts?response=resource', ['action' => 'subscribe', 'plan_id' => $pro->id])
@@ -270,7 +270,7 @@ it('lists the checkouts of the organization, newest first, filtered by status', 
     $this->withToken($otherToken)->postJson('/v1/billing/checkouts', ['action' => 'subscribe', 'plan_id' => $pro->id])->assertNoContent();
     app('auth')->forgetGuards();
     authContext()->clear();
-    ['token' => $token] = subscriptionMemberToken(['billing_subscription.list', 'billing_subscription.pay']);
+    ['token' => $token] = subscriptionMemberToken(['billing_subscription.view', 'billing_subscription.pay']);
     $this->withToken($token);
 
     $subscriptionId = $this->postJson('/v1/billing/checkouts?response=resource', ['action' => 'subscribe', 'plan_id' => $pro->id])->json('data.id');
@@ -290,8 +290,8 @@ it('lists the checkouts of the organization, newest first, filtered by status', 
     $this->getJson('/v1/billing/checkouts?status=paid')->assertUnprocessable()->assertJsonValidationErrors(['status']);
 });
 
-it('denies the checkout list without the list permission', function (): void {
-    ['token' => $token] = subscriptionMemberToken(['billing_subscription.retrieve', 'billing_subscription.pay']);
+it('denies the checkout list without any subscription permission', function (): void {
+    ['token' => $token] = subscriptionMemberToken([]);
 
     $this->withToken($token)->getJson('/v1/billing/checkouts')->assertForbidden();
 });

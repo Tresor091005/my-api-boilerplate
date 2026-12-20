@@ -55,13 +55,11 @@ beforeEach(function (): void {
     ]);
 
     $permissions = [
-        'library_file.list',
-        'library_file.retrieve',
+        'library_file.view',
         'library_file.create',
         'library_file.update',
         'library_file.delete',
-        'library_folder.list',
-        'library_folder.retrieve',
+        'library_folder.view',
         'library_folder.create',
         'library_folder.update',
         'library_folder.delete',
@@ -388,7 +386,8 @@ it('validates the configured mime allowlist', function (): void {
 });
 
 it('requires the matching library permission', function (): void {
-    $this->memberRole->role->revokePermission('library_file.list');
+    // any other file action would still grant view
+    $this->memberRole->role->revokePermission(['library_file.view', 'library_file.create', 'library_file.update', 'library_file.delete']);
     Sentinel::flush();
 
     $this->getJson('/v1/library/files')->assertForbidden();

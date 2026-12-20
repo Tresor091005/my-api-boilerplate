@@ -42,7 +42,7 @@ still enforce ownership and invariant checks because they are also callable by
 commands, jobs, schedulers, and other application entry points.
 Library file creation and direct retrieval use `FilePolicy`. Linking an existing
 file through Catalog or Customer uses that parent's update permission; linked
-content uses its retrieve permission.
+content uses its view permission.
 
 Inventory and catalog data use explicit organization boundaries. The selected
 organization comes from `AuthContext`; it is never inferred from an arbitrary

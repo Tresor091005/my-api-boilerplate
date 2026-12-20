@@ -57,11 +57,10 @@ beforeEach(function (): void {
         'role_id'         => $role->id,
     ]);
     $permissions = [
-        'inventory_stock.list',
+        'inventory_stock.view',
         'inventory_stock.update',
-        'inventory_movement.list',
-        'inventory_transaction.list',
-        'inventory_transaction.retrieve',
+        'inventory_movement.view',
+        'inventory_transaction.view',
     ];
     foreach ($permissions as $permission) {
         Permission::query()->create([

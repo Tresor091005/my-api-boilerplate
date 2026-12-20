@@ -50,11 +50,11 @@ beforeEach(function (): void {
     ]);
 
     $permissions = [
-        'catalog_category.list', 'catalog_category.retrieve', 'catalog_category.create', 'catalog_category.update', 'catalog_category.delete',
-        'catalog_option.list', 'catalog_option.retrieve', 'catalog_option.create', 'catalog_option.update', 'catalog_option.delete',
-        'catalog_product.list', 'catalog_product.retrieve', 'catalog_product.create', 'catalog_product.update', 'catalog_product.delete',
+        'catalog_category.view', 'catalog_category.create', 'catalog_category.update', 'catalog_category.delete',
+        'catalog_option.view', 'catalog_option.create', 'catalog_option.update', 'catalog_option.delete',
+        'catalog_product.view', 'catalog_product.create', 'catalog_product.update', 'catalog_product.delete',
         'catalog_product.create_variant', 'catalog_product.update_variant', 'catalog_product.delete_variant',
-        'catalog_bundle.list', 'catalog_bundle.retrieve', 'catalog_bundle.create', 'catalog_bundle.update', 'catalog_bundle.delete',
+        'catalog_bundle.view', 'catalog_bundle.create', 'catalog_bundle.update', 'catalog_bundle.delete',
         'catalog_bundle.manage_composition',
     ];
 

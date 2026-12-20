@@ -7,7 +7,9 @@ namespace Lahatre\Master\Policies;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\Master\Models\Currency;
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 
+#[Permissions(['view'])]
 class CurrencyPolicy extends BasePolicy
 {
     /**
@@ -15,7 +17,7 @@ class CurrencyPolicy extends BasePolicy
      */
     public function list(Authorizable $user): bool
     {
-        return $this->canModel('list', Currency::class);
+        return $this->canModel('view', Currency::class);
     }
 
     /**

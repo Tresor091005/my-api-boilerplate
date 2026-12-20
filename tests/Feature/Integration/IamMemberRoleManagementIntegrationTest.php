@@ -80,7 +80,7 @@ it('requires authentication and member update permission for both batch actions'
 it('creates a batch with required roles and synchronizes effective team permissions', function (): void {
     $context = authenticatedMemberRoleManagementContext();
     $roles = Role::factory()->count(2)->create(['team_id' => $context['organization']->id]);
-    $permission = Permission::factory()->create(['name' => 'catalog_product.list']);
+    $permission = Permission::factory()->create(['name' => 'catalog_product.view']);
     $roles->first()->givePermission($permission);
     $response = $this->postJson(memberRoleManagementUrl($context['member']).'?response=resource&include=role', [
         'role_ids' => $roles->modelKeys(),

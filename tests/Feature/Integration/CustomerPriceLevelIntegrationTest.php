@@ -16,7 +16,7 @@ uses(DatabaseTransactions::class, InteractsWithTaxTenant::class);
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
     $this->setUpTaxTenant();
-    $this->authenticateTaxMember(['customer_customer.create', 'customer_customer.update', 'customer_customer.retrieve']);
+    $this->authenticateTaxMember(['customer_customer.create', 'customer_customer.update', 'customer_customer.view']);
     $this->wholesale = PriceLevel::factory()->create(['organization_id' => $this->organization->id, 'name' => 'wholesale']);
 });
 

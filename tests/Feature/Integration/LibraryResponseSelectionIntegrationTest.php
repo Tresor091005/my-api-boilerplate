@@ -38,7 +38,7 @@ beforeEach(function (): void {
         'role_id'         => $role->id,
     ]);
 
-    $permissions = ['library_file.list', 'library_file.retrieve', 'library_folder.list', 'library_folder.retrieve'];
+    $permissions = ['library_file.view', 'library_folder.view'];
     foreach ($permissions as $permission) {
         Permission::query()->firstOrCreate(['name' => $permission]);
     }

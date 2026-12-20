@@ -13,7 +13,7 @@ ordered `gallery`. The allowed MIME types are JPEG, PNG, GIF, and WebP. The
 `?include=files.main` and `?include=files.gallery` load only the selected slot
 on list, detail, and resource mutation responses. Both slots are arrays,
 including `main`, which contains zero or one link. File content uses the parent
-resource's `retrieve` permission. The gallery POST accepts an ordered `file_ids`
+resource's `view` permission. The gallery POST accepts an ordered `file_ids`
 list. The main PUT accepts a single `file_id`, or `null` to detach it. A gallery
 holds at most 20 images. A batch is validated and appended atomically.
 The gallery DELETE accepts 1–20 `attachment_ids`, removes all requested links

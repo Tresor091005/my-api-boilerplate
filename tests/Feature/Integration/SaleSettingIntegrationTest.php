@@ -14,7 +14,7 @@ uses(DatabaseTransactions::class, InteractsWithTaxTenant::class);
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
     $this->setUpTaxTenant();
-    $this->authenticateTaxMember(['sale_setting.retrieve', 'sale_setting.update']);
+    $this->authenticateTaxMember(['sale_setting.view', 'sale_setting.update']);
 });
 
 function saleSettingModes(): array
@@ -58,14 +58,14 @@ it('requires a known mode', function (array $payload): void {
     'unknown' => [['default_mode' => 'layaway']],
 ]);
 
-it('requires the permission of each call', function (string $method, string $permission): void {
-    $this->authenticateTaxMember(array_values(array_diff(['sale_setting.retrieve', 'sale_setting.update'], [$permission])));
+it('requires the permission of each call', function (string $method, array $permissions): void {
+    $this->authenticateTaxMember($permissions);
 
     $this->json($method, '/v1/sale/settings', ['default_mode' => 'counter'])->assertForbidden();
     expect(SaleSetting::query()->where('organization_id', $this->organization->id)->exists())->toBeFalse();
 })->with([
-    'read'  => ['GET', 'sale_setting.retrieve'],
-    'write' => ['PUT', 'sale_setting.update'],
+    'read'  => ['GET', []],
+    'write' => ['PUT', ['sale_setting.view']],
 ]);
 
 it('keeps the settings of each organization apart', function (): void {

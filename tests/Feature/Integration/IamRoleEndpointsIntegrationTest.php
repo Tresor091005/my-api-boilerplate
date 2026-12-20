@@ -22,7 +22,7 @@ beforeEach(function (): void {
 });
 
 /** @return array{organization: Organization, user: User, member: OrganizationMember, memberRole: MemberRole} */
-function authenticatedRoleContext(array $abilities = ['list', 'retrieve', 'create', 'update', 'delete']): array
+function authenticatedRoleContext(array $abilities = ['view', 'create', 'update', 'delete']): array
 {
     $test = currentTestCase();
     $organization = Organization::factory()->create();
@@ -62,7 +62,7 @@ it('lists organization roles and system roles with permissions, excluding other 
     $builtin = Role::factory()->create(['name' => 'administrator', 'team_id' => null]);
     $own = Role::factory()->create(['name' => 'editor', 'team_id' => $organization->id]);
     $other = Role::factory()->create(['name' => 'outsider', 'team_id' => Organization::factory()->create()->id]);
-    $permission = Permission::factory()->create(['name' => 'catalog_product.list']);
+    $permission = Permission::factory()->create(['name' => 'catalog_product.view']);
     $own->givePermission($permission);
 
     $this->getJson('/v1/iam/roles?per_page=20')
@@ -89,7 +89,7 @@ it('lists organization roles and system roles with permissions, excluding other 
 });
 
 it('renders every permission of the administrator role, beyond the default include limit', function (): void {
-    authenticatedRoleContext(['retrieve']);
+    authenticatedRoleContext(['view']);
     Artisan::call('permissions:discover');
     $administrator = Role::query()->whereNull('team_id')->where('name', SysRole::Administrator->value)->firstOrFail();
 
@@ -100,7 +100,7 @@ it('renders every permission of the administrator role, beyond the default inclu
 });
 
 it('describes built-in roles in the request locale and keeps the description of organization roles', function (): void {
-    $context = authenticatedRoleContext(['retrieve']);
+    $context = authenticatedRoleContext(['view']);
     Artisan::call('permissions:discover');
     $administrator = Role::query()->whereNull('team_id')->where('name', SysRole::Administrator->value)->firstOrFail();
     $own = Role::factory()->create(['team_id' => $context['organization']->id, 'description' => 'Rédige les fiches produit']);
@@ -123,7 +123,7 @@ it('describes built-in roles in the request locale and keeps the description of 
 
 it('creates a tenant role and synchronizes its permissions', function (): void {
     $organization = authenticatedRoleContext()['organization'];
-    $permission = Permission::factory()->create(['name' => 'catalog_product.list']);
+    $permission = Permission::factory()->create(['name' => 'catalog_product.view']);
 
     $this->postJson('/v1/iam/roles?response=resource&include=permissions', [
         'name'           => ' Sales Manager ',
@@ -145,7 +145,7 @@ it('creates a tenant role and synchronizes its permissions', function (): void {
 it('updates a tenant role and distinguishes omitted permissions from an empty list', function (): void {
     $organization = authenticatedRoleContext()['organization'];
     $role = Role::factory()->create(['team_id' => $organization->id]);
-    $permission = Permission::factory()->create(['name' => 'catalog_product.list']);
+    $permission = Permission::factory()->create(['name' => 'catalog_product.view']);
     $role->givePermission($permission);
 
     $this->patchJson("/v1/iam/roles/{$role->id}", ['name' => 'Revised role', 'description' => 'Revised'])
@@ -212,7 +212,7 @@ it('soft-deletes a role when its only member assignment was deleted', function (
     $context = authenticatedRoleContext();
     $organization = $context['organization'];
     $role = Role::factory()->create(['team_id' => $organization->id, 'name' => 'Former editor']);
-    $role->givePermission(Permission::factory()->create(['name' => 'catalog_product.list']));
+    $role->givePermission(Permission::factory()->create(['name' => 'catalog_product.view']));
     $assignment = MemberRole::factory()->create([
         'organization_id' => $organization->id,
         'member_id'       => $context['member']->id,

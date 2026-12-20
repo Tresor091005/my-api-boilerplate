@@ -8,7 +8,9 @@ use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\Master\Enums\NoteVisibility;
 use Lahatre\Master\Models\Note;
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 
+#[Permissions(['delete', 'pin', 'mention', 'visibility_organization'])]
 class NotePolicy extends BasePolicy
 {
     /**

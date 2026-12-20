@@ -42,8 +42,8 @@ beforeEach(function (): void {
     ]);
 
     $permissions = [
-        'iam_role.list', 'iam_role.retrieve', 'iam_permission.list', 'iam_invitation.list', 'iam_invitation.retrieve',
-        'iam_organization_member.list', 'iam_organization_member.retrieve',
+        'iam_role.view', 'iam_permission.view', 'iam_invitation.view',
+        'iam_organization_member.view',
     ];
     foreach ($permissions as $permission) {
         Permission::query()->firstOrCreate(['name' => $permission]);

@@ -62,9 +62,8 @@ beforeEach(function (): void {
     ]);
 
     $permissions = [
-        'catalog_category.list', 'catalog_category.retrieve', 'catalog_option.list', 'catalog_option.retrieve', 'catalog_product.list',
-        'catalog_product.retrieve', 'catalog_bundle.list', 'catalog_bundle.create', 'catalog_service.list',
-        'catalog_stock_location.list', 'catalog_stock_location.create', 'catalog_stock_transfer.list',
+        'catalog_category.view', 'catalog_option.view', 'catalog_product.view', 'catalog_bundle.view', 'catalog_bundle.create', 'catalog_service.view',
+        'catalog_stock_location.view', 'catalog_stock_location.create', 'catalog_stock_transfer.view',
     ];
     foreach ($permissions as $permission) {
         Permission::query()->firstOrCreate(['name' => $permission]);

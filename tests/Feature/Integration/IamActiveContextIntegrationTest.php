@@ -237,7 +237,7 @@ it('exposes independent activation states when reading a member and its role ass
         $target[$level]->update(['is_active' => false]);
     }
     Sentinel::setTeam($actor['organization']->id);
-    $actor['role']->givePermission(Permission::factory()->create(['name' => 'iam_organization_member.retrieve']));
+    $actor['role']->givePermission(Permission::factory()->create(['name' => 'iam_organization_member.view']));
     useIamActiveContextToken($actor['user'], $actor['assignment']);
     $this->getJson('/v1/iam/organization-members/'.$target['member']->id.'?include=member_roles.role')
         ->assertOk()->assertJsonPath('data.is_active', false)

@@ -63,7 +63,7 @@ it('removes the ambiguous registration endpoint', function (): void {
 });
 
 it('creates no user or organization until the email token completes organization registration', function (): void {
-    $permission = Permission::factory()->create(['name' => 'iam_role.list']);
+    $permission = Permission::factory()->create(['name' => 'iam_role.view']);
     foreach (Role::query()->with('permissions')->whereIn('name', [SysRole::Administrator->value])->get() as $role) {
         $role->givePermission($permission);
     }

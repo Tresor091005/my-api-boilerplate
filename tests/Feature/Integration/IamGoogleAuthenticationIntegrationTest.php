@@ -313,7 +313,7 @@ it('fails cleanly when Google is not configured or cannot provide verification k
 })->with([true, false]);
 
 it('creates an organization for a Google session without email registration and provisions working permissions', function (): void {
-    $permission = Permission::factory()->create(['name' => 'iam_role.list']);
+    $permission = Permission::factory()->create(['name' => 'iam_role.view']);
     foreach (SysRole::cases() as $systemRole) {
         $role = Role::factory()->create(['name' => $systemRole->value, 'team_id' => null]);
         $role->givePermission($permission);
@@ -331,7 +331,7 @@ it('creates an organization for a Google session without email registration and 
         ->and(DB::table('iam_organization_registration_tokens')->count())->toBe(0);
     $this->getJson('/v1/auth/me')->assertOk()->assertJsonPath('data.member_roles.0.id', $assignment->id);
     $this->postJson('/v1/auth/switch-member-role', ['member_role_id' => $assignment->id])->assertNoContent();
-    $this->getJson('/v1/auth/current-permissions')->assertOk()->assertJsonPath('data.0.name', 'iam_role.list');
+    $this->getJson('/v1/auth/current-permissions')->assertOk()->assertJsonPath('data.0.name', 'iam_role.view');
 });
 
 it('accepts an invitation for the Google account and uses the current offered roles', function (): void {

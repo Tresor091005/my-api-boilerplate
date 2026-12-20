@@ -6,8 +6,10 @@ namespace Lahatre\Tax\Policies;
 
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 use Lahatre\Tax\Models\Tax;
 
+#[Permissions(['view', 'create', 'update', 'delete'])]
 class TaxPolicy extends BasePolicy
 {
     /**
@@ -15,7 +17,7 @@ class TaxPolicy extends BasePolicy
      */
     public function list(Authorizable $user): bool
     {
-        return $this->canModel('list', Tax::class);
+        return $this->canModel('view', Tax::class);
     }
 
     /**
@@ -23,7 +25,7 @@ class TaxPolicy extends BasePolicy
      */
     public function retrieve(Authorizable $user, Tax $model): bool
     {
-        return $this->canOnModel('retrieve', $model);
+        return $this->canOnModel('view', $model);
     }
 
     /**

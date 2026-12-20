@@ -7,7 +7,9 @@ namespace Lahatre\Catalog\Policies;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\Catalog\Models\StockLocation;
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 
+#[Permissions(['view', 'create', 'update', 'delete'])]
 class StockLocationPolicy extends BasePolicy
 {
     /**
@@ -15,7 +17,7 @@ class StockLocationPolicy extends BasePolicy
      */
     public function list(Authorizable $user): bool
     {
-        return $this->canModel('list', StockLocation::class);
+        return $this->canModel('view', StockLocation::class);
     }
 
     /**
@@ -23,7 +25,7 @@ class StockLocationPolicy extends BasePolicy
      */
     public function retrieve(Authorizable $user, StockLocation $model): bool
     {
-        return $this->canOnModel('retrieve', $model);
+        return $this->canOnModel('view', $model);
     }
 
     /**

@@ -49,9 +49,9 @@ it('lists every permission, including unassigned permissions', function (): void
         'role_id'         => $role->id,
     ]]);
 
-    $first = Permission::factory()->create(['name' => 'catalog_product.list']);
-    $second = Permission::factory()->create(['name' => 'catalog_product.retrieve']);
-    $listPermission = Permission::factory()->create(['name' => 'iam_permission.list']);
+    $first = Permission::factory()->create(['name' => 'catalog_product.create']);
+    $second = Permission::factory()->create(['name' => 'catalog_product.view']);
+    $listPermission = Permission::factory()->create(['name' => 'iam_permission.view']);
 
     $this->withToken($token->plainTextToken)
         ->getJson('/v1/iam/permissions')
@@ -64,8 +64,8 @@ it('lists every permission, including unassigned permissions', function (): void
         ->assertJsonCount(3, 'data')
         ->assertJsonPath('data.0.id', $first->id)
         ->assertJsonPath('data.0.name', $first->name)
-        ->assertJsonPath('data.0.title', 'List catalog_product')
-        ->assertJsonPath('data.0.description', 'Allow list catalog_product.')
+        ->assertJsonPath('data.0.title', 'Create catalog_product')
+        ->assertJsonPath('data.0.description', 'Allow create catalog_product.')
         ->assertJsonPath('data.1.id', $second->id)
         ->assertJsonPath('data.2.id', $listPermission->id)
         ->assertJsonMissingPath('data.0.guard_name')
@@ -83,7 +83,7 @@ it('describes permissions in the request locale from their name', function (): v
         'role_id'         => $role->id,
     ]);
     Sentinel::setTeam($organization->id);
-    $memberRole->role->givePermission(Permission::factory()->create(['name' => 'iam_permission.list']));
+    $memberRole->role->givePermission(Permission::factory()->create(['name' => 'iam_permission.view']));
     $token = $user->createToken('permissions-test');
     $token->accessToken->update(['metadata' => [
         'organization_id' => $organization->id,
@@ -99,13 +99,13 @@ it('describes permissions in the request locale from their name', function (): v
     $this->withToken($token->plainTextToken)
         ->getJson('/v1/iam/permissions')
         ->assertOk()
-        ->assertJsonPath('data.0.title', 'List iam_permission')
-        ->assertJsonPath('data.0.description', 'Allow list iam_permission.');
+        ->assertJsonPath('data.0.title', 'View iam_permission')
+        ->assertJsonPath('data.0.description', 'Allow view iam_permission.');
 
     $this->withHeader('X-Language', 'fr');
 
     $this->getJson('/v1/iam/permissions')
         ->assertOk()
-        ->assertJsonPath('data.0.title', 'iam_permission : List')
-        ->assertJsonPath('data.0.description', 'Autoriser list sur iam_permission.');
+        ->assertJsonPath('data.0.title', 'iam_permission : View')
+        ->assertJsonPath('data.0.description', 'Autoriser view sur iam_permission.');
 });

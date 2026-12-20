@@ -13,12 +13,12 @@ class CheckoutPolicy extends BasePolicy
 {
     public function list(Authorizable $user): bool
     {
-        return $this->canModel('list', Subscription::class);
+        return $this->canModel('view', Subscription::class);
     }
 
     public function retrieve(Authorizable $user, Checkout $model): bool
     {
         return $model->organization_id === currentOrganizationId()
-            && $this->canModel('retrieve', Subscription::class);
+            && $this->canModel('view', Subscription::class);
     }
 }

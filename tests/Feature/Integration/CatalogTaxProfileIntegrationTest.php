@@ -29,9 +29,9 @@ beforeEach(function (): void {
     $this->setUpTaxTenant();
     $this->authenticateTaxMember([
         ...$this->taxPermissions(),
-        'catalog_service.list', 'catalog_service.retrieve', 'catalog_service.create', 'catalog_service.update', 'catalog_service.delete',
-        'catalog_bundle.list', 'catalog_bundle.retrieve', 'catalog_bundle.create', 'catalog_bundle.update', 'catalog_bundle.delete',
-        'catalog_product.list', 'catalog_product.retrieve', 'catalog_product.create', 'catalog_product.update',
+        'catalog_service.view', 'catalog_service.create', 'catalog_service.update', 'catalog_service.delete',
+        'catalog_bundle.view', 'catalog_bundle.create', 'catalog_bundle.update', 'catalog_bundle.delete',
+        'catalog_product.view', 'catalog_product.create', 'catalog_product.update',
         'catalog_product.create_variant', 'catalog_product.update_variant',
     ]);
 

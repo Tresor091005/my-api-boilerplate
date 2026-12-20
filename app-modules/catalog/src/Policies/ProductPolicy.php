@@ -7,7 +7,9 @@ namespace Lahatre\Catalog\Policies;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\Catalog\Models\Product;
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 
+#[Permissions(['view', 'create', 'update', 'delete', 'manage_prices', 'create_variant', 'update_variant', 'delete_variant'])]
 class ProductPolicy extends BasePolicy
 {
     /**
@@ -15,7 +17,7 @@ class ProductPolicy extends BasePolicy
      */
     public function list(Authorizable $user): bool
     {
-        return $this->canModel('list', Product::class);
+        return $this->canModel('view', Product::class);
     }
 
     /**
@@ -23,7 +25,7 @@ class ProductPolicy extends BasePolicy
      */
     public function retrieve(Authorizable $user, Product $model): bool
     {
-        return $this->canOnModel('retrieve', $model);
+        return $this->canOnModel('view', $model);
     }
 
     /**

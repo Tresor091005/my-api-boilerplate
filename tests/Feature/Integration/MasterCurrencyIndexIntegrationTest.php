@@ -29,8 +29,8 @@ beforeEach(function (): void {
         'member_id'       => $member->id,
         'role_id'         => $role->id,
     ]);
-    Permission::query()->firstOrCreate(['name' => 'master_currency.list']);
-    $memberRole->role->givePermission('master_currency.list');
+    Permission::query()->firstOrCreate(['name' => 'master_currency.view']);
+    $memberRole->role->givePermission('master_currency.view');
 
     $token = $user->createToken('currency-test');
     $token->accessToken->update(['metadata' => [

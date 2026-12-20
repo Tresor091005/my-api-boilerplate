@@ -7,7 +7,9 @@ namespace Lahatre\Master\Policies;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\Master\Models\Label;
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 
+#[Permissions(['view', 'create', 'update', 'delete'])]
 class LabelPolicy extends BasePolicy
 {
     /**
@@ -15,7 +17,7 @@ class LabelPolicy extends BasePolicy
      */
     public function list(Authorizable $user): bool
     {
-        return $this->canModel('list', Label::class);
+        return $this->canModel('view', Label::class);
     }
 
     /**
@@ -23,7 +25,7 @@ class LabelPolicy extends BasePolicy
      */
     public function retrieve(Authorizable $user, Label $model): bool
     {
-        return $this->canOnModel('retrieve', $model);
+        return $this->canOnModel('view', $model);
     }
 
     /**

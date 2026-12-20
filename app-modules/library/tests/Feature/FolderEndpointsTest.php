@@ -38,8 +38,7 @@ beforeEach(function (): void {
     ]);
 
     $permissions = [
-        'library_folder.list',
-        'library_folder.retrieve',
+        'library_folder.view',
         'library_folder.create',
         'library_folder.update',
         'library_folder.delete',

@@ -49,8 +49,7 @@ beforeEach(function (): void {
     ]);
 
     $permissions = [
-        'catalog_bundle.list',
-        'catalog_bundle.retrieve',
+        'catalog_bundle.view',
         'catalog_bundle.create',
         'catalog_bundle.update',
         'catalog_bundle.delete',

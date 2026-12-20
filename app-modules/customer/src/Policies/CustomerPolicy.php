@@ -7,7 +7,9 @@ namespace Lahatre\Customer\Policies;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\Customer\Models\Customer;
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 
+#[Permissions(['view', 'create', 'update', 'delete'])]
 class CustomerPolicy extends BasePolicy
 {
     /**
@@ -15,7 +17,7 @@ class CustomerPolicy extends BasePolicy
      */
     public function list(Authorizable $user): bool
     {
-        return $this->canModel('list', Customer::class);
+        return $this->canModel('view', Customer::class);
     }
 
     /**
@@ -23,7 +25,7 @@ class CustomerPolicy extends BasePolicy
      */
     public function retrieve(Authorizable $user, Customer $model): bool
     {
-        return $this->canOnModel('retrieve', $model);
+        return $this->canOnModel('view', $model);
     }
 
     /**

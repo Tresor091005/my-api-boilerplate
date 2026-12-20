@@ -14,7 +14,7 @@ class DiscoverSysPermissions extends Command
 {
     protected $signature = 'permissions:discover';
 
-    protected $description = 'Discover models from all modules and create CRUD permissions and default roles.';
+    protected $description = 'Sync the permissions declared by model policies with the database and create default roles.';
 
     public function handle(PermissionCatalog $catalog): int
     {
@@ -25,8 +25,8 @@ class DiscoverSysPermissions extends Command
         ['models' => $models, 'unregistered' => $unregisteredModels] = $catalog->scan();
 
         foreach ($models as $model) {
-            if ($model['skipped']) {
-                $this->line(__('iam::console.discovery.skipped_model', ['model' => $model['alias']]));
+            if ($model['actions'] === []) {
+                $this->line(__('iam::console.discovery.undeclared_model', ['model' => $model['alias']]));
 
                 continue;
             }
@@ -47,6 +47,8 @@ class DiscoverSysPermissions extends Command
             ]));
         }
 
+        $this->removeUndeclaredPermissions($catalog->expectedNames());
+
         $this->info(__('iam::console.discovery.completed_syncing'));
 
         // Create Administrator role and assign all permissions
@@ -63,5 +65,21 @@ class DiscoverSysPermissions extends Command
         $this->info(__('iam::console.discovery.success'));
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Delete permissions the code no longer declares; their role grants go with them.
+     *
+     * @param  list<string>  $declaredNames
+     */
+    private function removeUndeclaredPermissions(array $declaredNames): void
+    {
+        Permission::query()
+            ->whereNotIn('name', $declaredNames)
+            ->get()
+            ->each(function (Permission $permission): void {
+                $permission->delete();
+                $this->line(__('iam::console.discovery.removed_permission', ['name' => $permission->name]));
+            });
     }
 }

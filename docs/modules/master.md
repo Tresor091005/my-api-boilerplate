@@ -64,6 +64,9 @@ join; deleted groups are excluded from that join.
 `UnitService::upsert` updates a unit group and its units transactionally, then
 rewarm the relevant cache after commit. System groups and another
 organization's groups are protected by request validation and service checks.
+The upsert needs `master_unit.create` when it creates a group or a unit without
+`id`, and `master_unit.update` when it renames a group or changes a unit with
+`id`; a payload doing both needs both.
 
 ## Labels
 
@@ -95,5 +98,5 @@ like `{"labels":{"status":["active","inactive"],"color":["red"]}}`.
 Groups are 2-50 character identifiers and label values are limited to 50
 characters. `GET /v1/master/labelables/{labelable_type}/{labelable_id}/labels` reads the
 labels attached to a model that uses `InteractsWithLabels`; it resolves the morph type from
-the registered morph map and requires the labelable model's `retrieve`
+the registered morph map and requires the labelable model's `view`
 permission. A label cannot be deleted while pivot links still reference it.

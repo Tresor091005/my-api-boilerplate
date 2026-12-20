@@ -45,8 +45,8 @@ beforeEach(function (): void {
     ]);
 
     $permissions = [
-        'master_currency.list', 'master_label.list', 'master_label.create', 'master_note.list', 'master_note.retrieve',
-        'master_note.create', 'master_note.visibility_organization', 'master_unit.list', 'master_unit.create',
+        'master_currency.view', 'master_label.view', 'master_label.create',
+        'master_note.visibility_organization', 'master_unit.view', 'master_unit.create',
     ];
     foreach ($permissions as $permission) {
         Permission::query()->firstOrCreate(['name' => $permission]);

@@ -250,7 +250,7 @@ The module supports registration, login, logout, current-user retrieval,
 member-role switching, current-permission retrieval, permission catalog listing,
 email-code challenges, and session listing and revocation. `GET /v1/iam/permissions` lists all
 permissions, including those not assigned to the current
-role. It requires an active organization role with `iam_permission.list` and has
+role. It requires an active organization role with `iam_permission.view` and has
 no mutation or detail routes. Invitations provide the member onboarding API;
 direct administration of existing member roles remains separate.
 
@@ -285,9 +285,9 @@ assignments and permission associations remain stored for reactivation.
 
 `permissions:discover` scans direct PHP files under each module's
 `src/Models` directory, keeps only classes that extend Eloquent's `Model`, and
-creates the CRUD permissions `list`, `retrieve`, `create`, `update`, and
-`delete`. It also synchronizes the built-in Administrator role. It does not
-remove permissions for models that no longer exist.
+creates the permissions their policy declares with `#[Permissions]`. It also
+synchronizes the built-in Administrator role and deletes permissions the code
+no longer declares, with their role grants.
 
 The module policies use the shared `BasePolicy`. Collection actions check a
 permission globally; model actions additionally require the model's
@@ -305,8 +305,8 @@ workflow.
 
 `GET /v1/iam/organization-members` cursor-paginates non-deleted members of the current
 organization. `GET /v1/iam/organization-members/{organizationMember}` retrieves
-one non-deleted member. Both require `auth.api`; their permissions are
-`iam_organization_member.list` and `iam_organization_member.retrieve` respectively.
+one non-deleted member. Both require `auth.api`; both
+require `iam_organization_member.view`.
 A foreign-organization detail is forbidden, and a deleted member is not found.
 
 The default response contains the organization member ID, activation state, and

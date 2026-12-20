@@ -57,8 +57,7 @@ beforeEach(function (): void {
     ]);
 
     $permissions = [
-        'organization_exchange_rate.list',
-        'organization_exchange_rate.retrieve',
+        'organization_exchange_rate.view',
         'organization_exchange_rate.create',
         'organization_exchange_rate.update',
         'organization_exchange_rate.delete',

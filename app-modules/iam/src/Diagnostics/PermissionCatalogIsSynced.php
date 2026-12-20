@@ -34,6 +34,10 @@ class PermissionCatalogIsSynced extends Diagnostic
                 summary: '{count} permission(s) declared by the code are missing from iam_permissions: {names}',
                 remediation: 'Run `php artisan morph-map:cache` then `php artisan permissions:discover`.',
             ),
+            'permissions-undeclared' => Message::make(
+                summary: '{count} permission(s) in iam_permissions are no longer declared by any policy: {names}',
+                remediation: 'Run `php artisan morph-map:cache` then `php artisan permissions:discover`.',
+            ),
             'administrator-absent' => Message::make(
                 summary: 'The global Administrator role does not exist.',
                 remediation: 'Run `php artisan morph-map:cache` then `php artisan permissions:discover`.',
@@ -42,7 +46,7 @@ class PermissionCatalogIsSynced extends Diagnostic
                 summary: 'The Administrator role lacks {count} permission(s): {names}',
                 remediation: 'Run `php artisan morph-map:cache` then `php artisan permissions:discover`.',
             ),
-            'synced' => 'Every declared permission exists and the Administrator role holds all of them.',
+            'synced' => 'The permissions match those the policies declare and the Administrator role holds all of them.',
         ];
     }
 
@@ -61,6 +65,12 @@ class PermissionCatalogIsSynced extends Diagnostic
 
         if ($missing !== []) {
             return $this->fail('permissions-absent', ['count' => count($missing), 'names' => $this->list($missing)]);
+        }
+
+        $undeclared = array_values(array_diff($existing, $expected));
+
+        if ($undeclared !== []) {
+            return $this->fail('permissions-undeclared', ['count' => count($undeclared), 'names' => $this->list($undeclared)]);
         }
 
         $administrator = Role::query()->whereNull('team_id')->where('name', SysRole::Administrator->value)->first();

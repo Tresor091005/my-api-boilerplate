@@ -7,32 +7,34 @@ namespace Lahatre\{{Module}}\Policies;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\{{Module}}\Models\{{Entity}};
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 
+#[Permissions(['view', 'create', 'update', 'delete'])]
 class {{ClassName}} extends BasePolicy
 {
     public function list(Authorizable $user): bool
     {
-        return $this->can('{{PermissionPrefix}}.list');
+        return $this->canModel('view', {{Entity}}::class);
     }
 
     public function retrieve(Authorizable $user, {{Entity}} $model): bool
     {
-        return $this->canOnModel('{{PermissionPrefix}}.retrieve', $model);
+        return $this->canOnModel('view', $model);
     }
 
     public function create(Authorizable $user): bool
     {
-        return $this->can('{{PermissionPrefix}}.create');
+        return $this->canModel('create', {{Entity}}::class);
     }
 
     public function update(Authorizable $user, {{Entity}} $model): bool
     {
-        return $this->canOnModel('{{PermissionPrefix}}.update', $model);
+        return $this->canOnModel('update', $model);
     }
 
     public function delete(Authorizable $user, {{Entity}} $model): bool
     {
-        return $this->canOnModel('{{PermissionPrefix}}.delete', $model);
+        return $this->canOnModel('delete', $model);
     }
 
     public function restore(Authorizable $user, {{Entity}} $model): bool

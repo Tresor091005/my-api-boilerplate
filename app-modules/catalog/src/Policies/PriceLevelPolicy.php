@@ -7,7 +7,9 @@ namespace Lahatre\Catalog\Policies;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Lahatre\Catalog\Models\PriceLevel;
 use Lahatre\Shared\Policies\BasePolicy;
+use Lahatre\Shared\Policies\Permissions;
 
+#[Permissions(['view', 'create', 'update', 'delete'])]
 class PriceLevelPolicy extends BasePolicy
 {
     /**
@@ -15,7 +17,7 @@ class PriceLevelPolicy extends BasePolicy
      */
     public function list(Authorizable $user): bool
     {
-        return $this->canModel('list', PriceLevel::class);
+        return $this->canModel('view', PriceLevel::class);
     }
 
     /**
@@ -23,7 +25,7 @@ class PriceLevelPolicy extends BasePolicy
      */
     public function retrieve(Authorizable $user, PriceLevel $model): bool
     {
-        return $this->canOnModel('retrieve', $model);
+        return $this->canOnModel('view', $model);
     }
 
     /**

@@ -25,7 +25,7 @@ beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
     $this->setUpTaxTenant();
     $this->authenticateTaxMember([
-        'catalog_product.retrieve', 'catalog_product.manage_prices', 'catalog_product.update_variant',
+        'catalog_product.view', 'catalog_product.manage_prices', 'catalog_product.update_variant',
         'tax_tax.update', 'tax_profile.update',
     ]);
 

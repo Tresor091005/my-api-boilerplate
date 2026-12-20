@@ -36,7 +36,7 @@ beforeEach(function (): void {
         'role_id'         => $role->id,
     ]);
 
-    $permissions = ['organization_setting.retrieve', 'organization_exchange_rate.list', 'organization_exchange_rate.retrieve'];
+    $permissions = ['organization_setting.view', 'organization_exchange_rate.view'];
     foreach ($permissions as $permission) {
         Permission::query()->firstOrCreate(['name' => $permission]);
     }
