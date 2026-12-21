@@ -4,7 +4,7 @@ Goal: take the goods of a sale out of the stock in its three modes, rebuilding
 the `fulfillment` branch commit `cb8bd83b` on what `main` now offers (inventory
 stock blocks, all shortages at once, `previewTransaction`).
 
-Date: 2026-12-18
+Date: 2026-12-18, revised 2026-12-21
 
 ## 1. Decisions
 
@@ -13,8 +13,12 @@ Date: 2026-12-18
   and carries everything confirmation needs (`docs/modules/sale.md`, "Gestures
   and actors").
 - A sale line stays commercial (price, discount, taxes, invoice). Its
-  logistics live in a child table, so one line can leave from several
+  logistics live in child tables, so one line can leave from several
   warehouses without being split.
+- A line's sources are a commitment: what leaves (`counter`) or what is set
+  aside (`bill_and_hold`), and in every mode what actually left. A wish is
+  never a source: in `progress_billing` the seller's proposal lives apart, as
+  preferred sources.
 - Setting goods aside is an inventory `block` with the sale as reference, on
   the warehouse itself. No customer hold location, no transfer, no
   `sale_holds`: the commit `9c8d7527` and those parts of `cb8bd83b` are
@@ -35,6 +39,7 @@ Table `sale_line_sources`, one row per line and warehouse:
 | `sale_line_id` | The line. |
 | `stock_location_id` | A warehouse of the organization, active. |
 | `quantity` | Whole number, in the unit the line is sold in. |
+| `delivered_quantity` | What completed fulfillments took from this source, same unit; `0 <= delivered_quantity <= quantity`. |
 | `stock_ids` | Optional JSON list of lots to take, in that order. |
 
 ```json
@@ -53,12 +58,30 @@ Table `sale_line_sources`, one row per line and warehouse:
   on those lots, which must be of that item in that warehouse (inventory
   checks it).
 - By mode:
-  - `counter`, `bill_and_hold`: every tracked line has sources adding up to its
-    quantity, at the latest at validation.
-  - `progress_billing`: sources are optional and may cover part of the line;
-    they are the proposal a fulfillment starts from.
-- The sources are written with the draft (create and replace) and rendered
-  with the line (`include=lines.sources`).
+  - `counter`, `bill_and_hold`: written by the seller with the draft (create
+    and replace); every tracked line has sources adding up to its quantity, at
+    the latest at validation.
+  - `progress_billing`: never written by the seller; `sources` on a line is
+    refused. Each completed fulfillment adds what it took to the line's source
+    for that warehouse, creating it when needed, so `quantity` and
+    `delivered_quantity` are always equal and the line's sources are the real
+    record of where its goods left from.
+- A completed fulfillment raises `delivered_quantity` on the source of its
+  warehouse, in every mode.
+- Rendered with the line (`include=lines.sources`).
+
+### Preferred sources (`progress_billing`)
+
+Table `sale_line_preferred_sources`: same shape as the sources without
+`delivered_quantity` (line, warehouse, quantity, optional `stock_ids`).
+
+- Written with the draft as `preferred_sources` on a line, in
+  `progress_billing` only; refused in the other modes.
+- Optional, may cover part of the line, never more than its quantity.
+- A wish only: no stock check, nothing blocked, nothing binding. A new
+  fulfillment may start from them (preferred quantity less what that source
+  already delivered); the fulfillment's own lines decide.
+- Rendered with the line (`include=lines.preferredSources`).
 
 ### Stock check
 
@@ -69,21 +92,30 @@ Table `sale_line_sources`, one row per line and warehouse:
   `errorKeyMap` to `lines.*.sources.*`.
 - At confirmation the real transaction runs, so a stock that moved since
   validation refuses the confirmation and nothing moves.
-- No check on the draft.
+- No check on the draft, and none on preferred sources.
 
 ## 3. Changing the sources of a validated sale
 
 - `PUT sales/{sale}/sources`, permission `sale_sale.change_sources`. It
   replaces the sources of the lines sent, all at once, and touches nothing
   else: prices, quantities and customer stay, so the sale keeps its approval.
+- `counter` and `bill_and_hold` only. In `progress_billing` it is refused:
+  sources there are only what left, and where goods leave is decided on each
+  fulfillment.
 - Same rules and same stock check as at validation.
 - Recorded in `sale_transitions` (event `change_sources`).
 - Allowed while the sale is `waiting_approval` or `approved`, and on an
   `active` `bill_and_hold` sale for what is not delivered yet:
-  - each line's new sources add up to what is left to deliver on it;
-  - in one inventory transaction pair, everything the sale still blocks is
-    released and the new combination blocked, so the whole replacement holds
-    or nothing changes.
+  - a line is sent whole, its new sources still adding up to its quantity;
+  - what a source delivered is never touched: a source with a delivered part
+    stays, with a quantity at least its `delivered_quantity`, and keeps its
+    `delivered_quantity`; only the undelivered part
+    (`quantity - delivered_quantity`) moves between warehouses or lots;
+  - refused while a fulfillment of the sale is `ready`, since it aims at the
+    current sources;
+  - in one database transaction, everything the sale still blocks is released
+    and the undelivered part of every new source blocked, so the whole
+    replacement holds or nothing changes.
 - Without the permission, the way is the existing one: reopen the sale to a
   draft.
 
@@ -107,7 +139,8 @@ Statuses:
 - `ready` → `draft`: releases the block.
 - `ready` → `completed`: takes the blocked goods out; the fulfillment's id
   feeds the idempotency key, so completing twice never moves stock twice. Each
-  line keeps its `total_cost`.
+  line keeps its `total_cost`, and the sale line's source for its warehouse
+  gets the quantity added to `delivered_quantity`.
 - Only a `draft` is changed or deleted.
 - A fulfillment never takes more than is left to deliver on a line: the line's
   quantity less what completed and ready fulfillments hold.
@@ -121,30 +154,32 @@ Statuses:
 
 | Mode | At confirmation | Afterwards |
 | --- | --- | --- |
-| `counter` | One `completed` fulfillment from the sale's sources, one `out` transaction. Untracked lines are delivered whole, with no warehouse. | Nothing. |
-| `bill_and_hold` | One `block` transaction from the sale's sources, reference `sale_sale` / the sale's id. | Fulfillments name the warehouse; `ready` blocks nothing more, `completed` is an `out` with `is_from_blocked` under the sale's reference, never more than the sale still blocks there. |
-| `progress_billing` | Nothing moves. | Fulfillments from the warehouses: `ready` blocks, `completed` takes the blocked goods out. |
+| `counter` | One `completed` fulfillment from the sale's sources, one `out` transaction; every source fully delivered. Untracked lines are delivered whole, with no warehouse. | Nothing. |
+| `bill_and_hold` | One `block` transaction from the sale's sources, reference `sale_sale` / the sale's id. | Fulfillments take from the line's sources; `ready` blocks nothing more, `completed` is an `out` with `is_from_blocked` under the sale's reference. |
+| `progress_billing` | Nothing moves. | Fulfillments from any warehouse: `ready` blocks, `completed` takes the blocked goods out and writes the line's sources. |
 
 Inventory blocks per sale, not per line: two lines of one item in one
-warehouse share their blocks. The sale keeps its own per-line counters, so
-this does not matter.
+warehouse share their blocks. The sale's sources keep the per-line and
+per-warehouse account (`quantity`, `delivered_quantity`), so this does not
+matter.
 
 ### Matrix
 
 | | `counter` | `bill_and_hold` | `progress_billing` |
 | --- | --- | --- | --- |
-| Sale sources | Required, whole line | Required, whole line | Optional, partial allowed |
-| Their role | Where the stock leaves at confirmation | What is blocked at confirmation | A proposal fulfillments start from |
+| Sale sources | Seller, required, whole line | Seller, required, whole line | Written by completed fulfillments only |
+| Their role | Where the stock leaves at confirmation | What is blocked at confirmation, then delivered | Where the stock left |
+| Preferred sources | Refused | Refused | Optional wish, partial allowed |
 | Check at validation | Preview of an `out` | Preview of a `block` | None |
 | At confirmation | `out`, one `completed` fulfillment created from the sources | `block`, reference the sale | Nothing |
 | Blocked by the sale | Never | From confirmation to delivery | Never |
-| Fulfillment sources | No manual fulfillment | Warehouse (and lots) among what the sale blocks | Any active warehouse, optional lots |
+| Fulfillment sources | No manual fulfillment | A source of the line (warehouse, its lots) | Any active warehouse, optional lots |
 | Fulfillment `draft` | — | Nothing moves | Nothing moves |
 | Fulfillment `ready` | — | Nothing moves: the sale already blocks it | `block`, reference the fulfillment |
 | `ready` back to `draft` | — | Nothing | `release`, reference the fulfillment |
-| Fulfillment `completed` | Done at confirmation | `out` with `is_from_blocked`, reference the sale | `out` with `is_from_blocked`, reference the fulfillment |
-| Cap of a fulfillment | — | What the sale still blocks there, and what is left to deliver | What is left to deliver |
-| `change_sources` | Before confirmation | Before confirmation, then on what is not delivered (release, then block) | Before confirmation, no stock effect |
+| Fulfillment `completed` | Done at confirmation | `out` with `is_from_blocked`, reference the sale; source's `delivered_quantity` raised | `out` with `is_from_blocked`, reference the fulfillment; source created or raised |
+| Cap of a fulfillment line | — | Source's `quantity - delivered_quantity`, less what ready fulfillments hold on it | What is left to deliver on the line |
+| `change_sources` | Before confirmation | Before confirmation, then on the undelivered part only (release, then block) | Refused: decided on each fulfillment |
 | `cancel` refused when | Confirmed (stock left) | Confirmed (stock blocked) | A fulfillment is `ready` or `completed` |
 
 Who blocks: the sale in `bill_and_hold`, from confirmation; the fulfillment in
@@ -155,10 +190,10 @@ Settled:
 
 - In `bill_and_hold`, a `ready` fulfillment does not move the sale's block to
   itself. Two `ready` fulfillments aiming at the same blocked goods are kept
-  apart by the cap on what is left to deliver, and in the worst case inventory
-  refuses the second `completed`, since the sale's block is short: no goods
-  leave twice.
-- In `progress_billing`, the sale's sources stay optional, as a proposal.
+  apart by the cap on each source, and in the worst case inventory refuses the
+  second `completed`, since the sale's block is short: no goods leave twice.
+- In `progress_billing`, the seller's proposal is a preferred source, never a
+  source; sources only record what left.
 
 ## 6. Cancelling
 
@@ -194,34 +229,43 @@ never branch on the mode:
 ```php
 interface FulfillmentFlow
 {
-    public function sourcesCoverWholeLines(): bool;          // counter, bill_and_hold
+    public function sellerWritesSources(): bool;             // counter, bill_and_hold
+    public function acceptsPreferredSources(): bool;         // progress_billing
     public function confirmationTransaction(Sale $sale): ?array;  // out, block, or null
     public function blockReference(Fulfillment $fulfillment): ?InventoryReference; // null when ready moves nothing
     public function outReference(Fulfillment $fulfillment): InventoryReference;    // the sale or the fulfillment
-    public function sourceScope(Sale $sale): SourceScope;    // any warehouse, or what the sale blocks
+    public function sourceScope(SaleLine $line): SourceScope; // any warehouse, or the line's undelivered sources
+    public function canChangeSources(Sale $sale): bool;      // status and mode
     public function hasMovedStock(Sale $sale): bool;         // the cancel guard
 }
 ```
 
 - `SaleMode::flow()` resolves the class once; `CounterFlow`,
   `BillAndHoldFlow` and `ProgressBillingFlow` hold the matrix above.
-- Shared code does not know the mode: validating and storing sources, turning
-  sources into inventory movements with an `errorKeyMap`, the preview at
-  validation, numbering, the fulfillment state machine (`draft`, `ready`,
-  `completed`) and its counters.
+- Shared code does not know the mode: validating and storing sources and
+  preferred sources, turning sources into inventory movements with an
+  `errorKeyMap`, the preview at validation, numbering, the fulfillment state
+  machine (`draft`, `ready`, `completed`) and its counters.
+- Completion always upserts the line's source for the warehouse and raises
+  its `delivered_quantity` (and its `quantity` when the row is new or the
+  mode records only what left); `sourceScope` has already refused a warehouse
+  the mode does not allow, so this needs no mode check.
 - Confirmation asks the flow for its transaction; `ready` and `unready` ask it
   for a block reference and do nothing when there is none; `completed` asks it
   for the reference to take the blocked goods out under. The `counter`
   fulfillment created at confirmation goes through the same completion code.
 - `change_sources` on an active `bill_and_hold` sale is the one gesture of its
-  own (release, then block, in one database transaction).
+  own (keep delivered parts, release, then block the undelivered parts, in one
+  database transaction).
 
 ## 10. Steps
 
-1. Sources on the sale: table, draft input, rules by mode, stock check at
-   validation, `change_sources` before confirmation.
+1. Sources on the sale: tables (sources with `delivered_quantity`, preferred
+   sources), draft input, rules by mode, stock check at validation,
+   `change_sources` before confirmation.
 2. `counter`: delivery at confirmation.
-3. Fulfillments (`draft`, `ready`, `completed`) for `progress_billing`.
-4. `bill_and_hold`: block at confirmation, fulfillments from the blocked
-   goods, `change_sources` on an active sale.
+3. Fulfillments (`draft`, `ready`, `completed`) for `progress_billing`,
+   writing the line's sources on completion.
+4. `bill_and_hold`: block at confirmation, fulfillments from the line's
+   sources, `change_sources` on an active sale.
 5. The guard on `cancel`.
