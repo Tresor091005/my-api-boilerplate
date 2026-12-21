@@ -7,6 +7,7 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Testing\TestResponse;
 use Lahatre\Catalog\Models\PriceLevel;
 use Lahatre\Customer\Models\Customer;
+use Lahatre\Inventory\Models\InventoryStock;
 use Lahatre\Sale\Models\Sale;
 use Lahatre\Sale\Models\SaleLineSource;
 use Lahatre\Sale\Models\SaleTransition;
@@ -244,4 +245,26 @@ it('refuses a line of another sale', function (): void {
 
     $this->putJson("/v1/sale/sales/{$saleId}/sources", ['lines' => [['sale_line_id' => $otherLineId, 'sources' => [sourceAt($this->main, 1)]]]])
         ->assertJsonValidationErrors(['lines.0.sale_line_id']);
+});
+
+it('checks the stock again at approval', function (): void {
+    $this->authenticateTaxMember(array_values(array_diff(SALE_SOURCES_PERMISSIONS, ['sale_sale.approve'])));
+    app('auth')->forgetGuards();
+    $saleId = (string) $this->postJson('/v1/sale/sales?response=resource', [
+        'customer_id'              => $this->customer->id,
+        'mode'                     => 'counter',
+        'required_payment_percent' => 50,
+        'payment_due_date'         => now()->addDays(30)->toDateString(),
+        'lines'                    => pricedSaleLines([['catalog_item_id' => $this->rice->id, 'unit_code' => 'kg', 'quantity' => 4, 'sources' => [sourceAt($this->main, 4)]]], $this->retail->id),
+    ])->assertCreated()->json('data.id');
+    $this->postJson("/v1/sale/sales/{$saleId}/validate", ['version' => 1])->assertNoContent();
+    expect(Sale::query()->findOrFail($saleId)->status->value)->toBe('waiting_approval');
+
+    InventoryStock::query()->update(['remaining' => 0, 'quantity' => 0]);
+    $this->authenticateTaxMember(SALE_SOURCES_PERMISSIONS);
+    app('auth')->forgetGuards();
+
+    $this->postJson("/v1/sale/sales/{$saleId}/approve")
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.stock_short');
 });

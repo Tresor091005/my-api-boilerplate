@@ -83,7 +83,7 @@ it('creates exactly the permissions the policies declare', function (): void {
         ->and(array_values(array_filter($names, fn (string $name): bool => str_starts_with($name, 'sale_sale.'))))
         ->toEqualCanonicalizing([
             'sale_sale.view', 'sale_sale.create', 'sale_sale.update',
-            'sale_sale.approve', 'sale_sale.confirm', 'sale_sale.cancel', 'sale_sale.change_sources',
+            'sale_sale.approve', 'sale_sale.confirm', 'sale_sale.cancel', 'sale_sale.keep_approved_prices', 'sale_sale.change_sources',
             'sale_sale.create_fulfillment', 'sale_sale.update_fulfillment', 'sale_sale.delete_fulfillment',
             'sale_sale.prepare_fulfillment', 'sale_sale.complete_fulfillment',
         ])

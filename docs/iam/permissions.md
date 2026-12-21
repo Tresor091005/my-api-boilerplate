@@ -196,7 +196,9 @@ simulate the taxes of a sale, which does not grant `tax_profile.view`
 with their tax or profile. See the [tax module](../modules/tax.md#permissions).
 
 The sale module declares `sale_sale.view`, `create`, `update`, `approve`
-(approve and reject), `confirm`, `cancel`, `change_sources` (replacing
+(approve and reject), `confirm`, `cancel`, `keep_approved_prices` (selling
+at the approved prices when the catalog moved since; it alone does not grant
+`view`, it comes on top of `confirm`), `change_sources` (replacing
 where the goods of a validated sale leave from) and the fulfillment gestures, and `sale_setting.view` and
 `update`. Writing a draft and validating, reopening or abandoning a sale need
 `sale_sale.update`. A sale is never deleted, so there is no

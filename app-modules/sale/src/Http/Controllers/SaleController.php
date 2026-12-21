@@ -105,8 +105,12 @@ final readonly class SaleController
 
     public function confirm(SaleConfirmRequest $request, Sale $sale): JsonResponse|Response
     {
+        $keepApprovedPrices = (bool) $request->validated('keep_approved_prices', false);
         Gate::authorize('confirm', $sale);
-        $sale = $this->saleWorkflowService->confirm($sale, (bool) $request->validated('keep_approved_prices', false));
+        if ($keepApprovedPrices) {
+            Gate::authorize('keepApprovedPrices', $sale);
+        }
+        $sale = $this->saleWorkflowService->confirm($sale, $keepApprovedPrices);
 
         return ApiResponse::item($sale, SaleResource::class);
     }

@@ -387,20 +387,41 @@ final class SaleException extends AssertionException
      */
     public static function pricesChangedSinceApproval(string $number, array $changes): self
     {
-        $labels = array_map(fn (array $change): string => __(
-            $change['current_price_level_name'] === $change['price_level_name'] ? 'sale::exceptions.price_change' : 'sale::exceptions.price_change_with_level',
-            [
-                'line'     => __('sale::exceptions.priced_line', ['line' => $change['item'], 'level' => $change['price_level_name']]),
-                'approved' => $change['approved_unit_amount'],
-                'current'  => $change['current_unit_amount'],
-                'level'    => $change['current_price_level_name'],
-            ],
-        ), $changes);
-
         return new self(
-            __('sale::exceptions.prices_changed_since_approval', ['number' => $number, 'items' => self::listed($labels)]),
+            __('sale::exceptions.prices_changed_since_approval', ['number' => $number, 'items' => self::listed(self::priceChanges($changes, 'approved'))]),
             ['number' => $number, 'price_changes' => $changes],
         );
+    }
+
+    /**
+     * A price moved before the sale was approved: the sale takes the new one.
+     *
+     * @param  list<array{item: string, price_level_name: string, approved_unit_amount: string, current_price_level_name: string, current_unit_amount: string}>  $changes  `approved_unit_amount` is the price the draft holds
+     */
+    public static function pricesChangedSinceDraft(string $number, array $changes): self
+    {
+        return new self(
+            __('sale::exceptions.prices_changed_since_draft', ['number' => $number, 'items' => self::listed(self::priceChanges($changes, 'written'))]),
+            ['number' => $number, 'price_changes' => $changes],
+        );
+    }
+
+    /**
+     * @param  list<array{item: string, price_level_name: string, approved_unit_amount: string, current_price_level_name: string, current_unit_amount: string}>  $changes
+     * @param  'approved'|'written'  $held  what the price the sale holds is called
+     * @return list<string>
+     */
+    private static function priceChanges(array $changes, string $held): array
+    {
+        return array_map(fn (array $change): string => __(
+            $change['current_price_level_name'] === $change['price_level_name'] ? "sale::exceptions.price_change_{$held}" : "sale::exceptions.price_change_{$held}_with_level",
+            [
+                'line'    => __('sale::exceptions.priced_line', ['line' => $change['item'], 'level' => $change['price_level_name']]),
+                'held'    => $change['approved_unit_amount'],
+                'current' => $change['current_unit_amount'],
+                'level'   => $change['current_price_level_name'],
+            ],
+        ), $changes);
     }
 
     /** Wraps a refusal met while confirming a locked sale; `blocked_by` keeps that refusal's code. */

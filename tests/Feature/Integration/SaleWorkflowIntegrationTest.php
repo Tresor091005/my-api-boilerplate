@@ -29,7 +29,7 @@ uses(DatabaseTransactions::class, InteractsWithTaxTenant::class);
 
 const SALE_WORKFLOW_PERMISSIONS = [
     'sale_sale.view', 'sale_sale.create', 'sale_sale.update',
-    'sale_sale.approve', 'sale_sale.confirm', 'sale_sale.cancel',
+    'sale_sale.approve', 'sale_sale.confirm', 'sale_sale.cancel', 'sale_sale.keep_approved_prices',
     'customer_customer.view', 'customer_customer.update', 'customer_customer.delete',
 ];
 
@@ -633,10 +633,10 @@ describe('confirmation', function (): void {
             ->assertJsonPath('message', __('sale::exceptions.prices_changed_since_approval', [
                 'number' => workflowSale($saleId)->number,
                 'items'  => __($expectedChange, [
-                    'line'     => __('sale::exceptions.priced_line', ['line' => workflowLabel($this->rice), 'level' => 'retail']),
-                    'approved' => '1180',
-                    'current'  => $expectedChange === 'sale::exceptions.price_change' ? '1200' : '900',
-                    'level'    => 'wholesale',
+                    'line'    => __('sale::exceptions.priced_line', ['line' => workflowLabel($this->rice), 'level' => 'retail']),
+                    'held'    => '1180',
+                    'current' => $expectedChange === 'sale::exceptions.price_change_approved' ? '1200' : '900',
+                    'level'   => 'wholesale',
                 ]),
             ]))
             ->assertJsonPath('context.price_changes.0.approved_unit_amount', '1180');
@@ -647,10 +647,10 @@ describe('confirmation', function (): void {
     })->with([
         'at the level of the line' => [function (): void {
             $this->ricePrice->update(['amount' => 1200]);
-        }, 'sale::exceptions.price_change'],
+        }, 'sale::exceptions.price_change_approved'],
         'at a level the customer was since tied to' => [function (Sale $sale): void {
             workflowTieCustomerToWholesale($sale->customer_id, 900);
-        }, 'sale::exceptions.price_change_with_level'],
+        }, 'sale::exceptions.price_change_approved_with_level'],
     ]);
 
     it('confirms at the approved prices when asked to keep them', function (Closure $change): void {
@@ -671,6 +671,55 @@ describe('confirmation', function (): void {
             workflowTieCustomerToWholesale($sale->customer_id, 900);
         }],
     ]);
+
+    it('keeps the approved prices only with its own permission', function (): void {
+        $saleId = workflowSaleIn(SaleStatus::Approved);
+        $this->ricePrice->update(['amount' => 1200]);
+        workflowActAs(workflowPermissionsWithout('sale_sale.keep_approved_prices'));
+
+        saleGesture($saleId, 'confirm', ['keep_approved_prices' => true])->assertForbidden();
+        saleGesture($saleId, 'confirm')->assertUnprocessable()->assertJsonPath('code', 'sale.prices_changed_since_approval');
+    });
+
+    it('does not let keeping approved prices read sales on its own', function (): void {
+        $saleId = workflowSaleIn(SaleStatus::Approved);
+        workflowActAs(['sale_sale.keep_approved_prices']);
+
+        $this->getJson("/v1/sale/sales/{$saleId}")->assertForbidden();
+    });
+
+    it('refuses to validate or approve on a catalog price that moved since the draft was written', function (): void {
+        $draftId = workflowDraft();
+        $waitingId = workflowSaleIn(SaleStatus::WaitingApproval);
+        $this->ricePrice->update(['amount' => 1200]);
+
+        saleGesture($draftId, 'validate', ['version' => 1])
+            ->assertUnprocessable()
+            ->assertJsonPath('code', 'sale.prices_changed_since_draft')
+            ->assertJsonPath('message', __('sale::exceptions.prices_changed_since_draft', [
+                'number' => workflowSale($draftId)->number,
+                'items'  => __('sale::exceptions.price_change_written', [
+                    'line'    => __('sale::exceptions.priced_line', ['line' => workflowLabel($this->rice), 'level' => 'retail']),
+                    'held'    => '1180',
+                    'current' => '1200',
+                ]),
+            ]));
+        saleGesture($waitingId, 'approve')
+            ->assertUnprocessable()
+            ->assertJsonPath('code', 'sale.prices_changed_since_draft');
+
+        expect(workflowSale($draftId)->status)->toBe(SaleStatus::Draft)
+            ->and(workflowSale($waitingId)->status)->toBe(SaleStatus::WaitingApproval);
+    });
+
+    it('refuses to validate or approve an item made inactive since the draft was written', function (): void {
+        $draftId = workflowDraft();
+        $waitingId = workflowSaleIn(SaleStatus::WaitingApproval);
+        CatalogItem::query()->whereKey($this->rice->id)->update(['is_active' => false]);
+
+        saleGesture($draftId, 'validate', ['version' => 1])->assertUnprocessable()->assertJsonPath('code', 'sale.items_inactive');
+        saleGesture($waitingId, 'approve')->assertUnprocessable()->assertJsonPath('code', 'sale.items_inactive');
+    });
 
     it('confirms with keep_approved_prices when nothing moved, and false behaves as left out', function (): void {
         $saleId = workflowSaleIn(SaleStatus::Approved);

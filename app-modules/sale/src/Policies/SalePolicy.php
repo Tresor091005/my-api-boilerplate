@@ -10,7 +10,7 @@ use Lahatre\Shared\Policies\BasePolicy;
 use Lahatre\Shared\Policies\Permissions;
 
 /** A sale is never deleted, so there is no delete ability. */
-#[Permissions(['view', 'create', 'update', 'approve', 'confirm', 'cancel', 'change_sources', 'create_fulfillment', 'update_fulfillment', 'delete_fulfillment', 'prepare_fulfillment', 'complete_fulfillment'])]
+#[Permissions(['view', 'create', 'update', 'approve', 'confirm', 'cancel', 'keep_approved_prices', 'change_sources', 'create_fulfillment', 'update_fulfillment', 'delete_fulfillment', 'prepare_fulfillment', 'complete_fulfillment'], withoutView: ['keep_approved_prices'])]
 class SalePolicy extends BasePolicy
 {
     public function list(Authorizable $user): bool
@@ -47,6 +47,12 @@ class SalePolicy extends BasePolicy
     public function cancel(Authorizable $user, Sale $model): bool
     {
         return $this->canOnModel('cancel', $model);
+    }
+
+    /** Selling at the approved prices when the catalog moved since: granting a price. */
+    public function keepApprovedPrices(Authorizable $user, Sale $model): bool
+    {
+        return $this->canOnModel('keep_approved_prices', $model);
     }
 
     /** Replacing where the goods of a validated sale leave from, keeping its approval. */

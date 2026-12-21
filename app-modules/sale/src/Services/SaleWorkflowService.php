@@ -38,8 +38,10 @@ final readonly class SaleWorkflowService
 
     /**
      * Validates a draft into `approved`, or `waiting_approval` when the approval is not the actor's to give.
+     * Leaving the draft, the sale is checked again against today's catalog, taxes and stock.
      *
-     * @throws SaleException If the sale is not a draft, changed since it was read, its customer may no longer buy, it is a credit refused (walk-in customer, no due date, a past due date), or its sources do not cover its lines from the stock there is now.
+     * @throws SaleException If the sale is not a draft, changed since it was read, its customer may no longer buy, it is a credit refused (walk-in customer, no due date, a past due date), a line is no longer sellable or its price or amounts moved, or its sources do not cover its lines from the stock there is now.
+     * @throws TaxException If the taxes of a line cannot be calculated.
      */
     public function validate(Sale $sale, int $version, bool $actorMayApprove): Sale
     {
@@ -48,18 +50,28 @@ final readonly class SaleWorkflowService
             $this->saleAssertion->assertVersionCurrent($sale, $version);
             $customer = $this->buyingCustomer($sale, $organizationId);
             $this->settleApproval($sale, $organizationId, $customer);
+            $this->assertStillSellable($sale, $organizationId);
             $this->saleSourceService->assertSourcesCoverSale($sale, $organizationId);
 
             $this->move($sale, SaleEvent::Validate, $this->context($sale, $actorMayApprove));
         });
     }
 
-    /** @throws SaleException If the sale is not waiting for approval, or its customer may no longer buy. */
+    /**
+     * Approves a sale waiting for approval, checked again like at validation: an approval is never
+     * given on prices the catalog no longer holds.
+     *
+     * @throws SaleException If the sale is not waiting for approval, its customer may no longer buy, a credit's due date has passed, a line is no longer sellable or its price or amounts moved, or its sources do not cover its lines from the stock there is now.
+     * @throws TaxException If the taxes of a line cannot be calculated.
+     */
     public function approve(Sale $sale): Sale
     {
         return $this->withLockedSale($sale, function (Sale $sale, string $organizationId): void {
             $this->assertGestureAllowed($sale, SaleEvent::Approve);
             $this->buyingCustomer($sale, $organizationId);
+            $this->assertDueDateCurrent($sale, $organizationId);
+            $this->assertStillSellable($sale, $organizationId);
+            $this->saleSourceService->assertSourcesCoverSale($sale, $organizationId);
             $this->move($sale, SaleEvent::Approve, $this->context($sale, true));
         });
     }
@@ -107,24 +119,12 @@ final readonly class SaleWorkflowService
         return $this->withLockedSale($sale, function (Sale $sale, string $organizationId) use ($keepApprovedPrices): void {
             $this->assertGestureAllowed($sale, SaleEvent::Confirm);
 
-            /** @var Collection<int, SaleLine> $storedLines */
-            $storedLines = SaleLine::query()
-                ->where('organization_id', $organizationId)
-                ->where('sale_id', $sale->id)
-                ->orderBy('position')
-                ->get();
             try {
                 $this->assertDueDateCurrent($sale, $organizationId);
-                $current = $this->saleCalculationService->recalculate($sale, $storedLines, $organizationId);
             } catch (SaleException $obstacle) {
                 throw SaleException::confirmationBlocked($sale->number, $obstacle);
             }
-
-            if ($current['price_changes'] !== [] && !$keepApprovedPrices) {
-                throw SaleException::pricesChangedSinceApproval($sale->number, $current['price_changes']);
-            }
-
-            $this->saleAssertion->assertAmountsUnchanged($sale, $storedLines, $current['lines']);
+            $this->assertStillSellable($sale, $organizationId, $keepApprovedPrices);
 
             try {
                 $this->moveStockAtConfirmation($sale, $organizationId);
@@ -196,6 +196,40 @@ final readonly class SaleWorkflowService
         return $this->withLockedSale($sale, function (Sale $sale) use ($reason): void {
             $this->move($sale, SaleEvent::Resume, $this->context($sale, false), $reason);
         });
+    }
+
+    /**
+     * Calculates the sale again with today's customer, catalog and taxes, at the prices it holds.
+     * A catalog price that moved is refused; once the sale is approved, the cashier may keep the
+     * approved prices instead. A refusal of an approved sale says it is locked.
+     *
+     * @throws SaleException If a line is no longer sellable, a price moved and is not kept, or the amounts changed.
+     * @throws TaxException If the taxes of a line cannot be calculated.
+     */
+    private function assertStillSellable(Sale $sale, string $organizationId, bool $keepApprovedPrices = false): void
+    {
+        $isApproved = $sale->status === SaleStatus::Approved;
+
+        /** @var Collection<int, SaleLine> $storedLines */
+        $storedLines = SaleLine::query()
+            ->where('organization_id', $organizationId)
+            ->where('sale_id', $sale->id)
+            ->orderBy('position')
+            ->get();
+        try {
+            $current = $this->saleCalculationService->recalculate($sale, $storedLines, $organizationId);
+        } catch (SaleException $obstacle) {
+            throw $isApproved ? SaleException::confirmationBlocked($sale->number, $obstacle) : $obstacle;
+        }
+
+        if ($current['price_changes'] !== [] && !$isApproved) {
+            throw SaleException::pricesChangedSinceDraft($sale->number, $current['price_changes']);
+        }
+        if ($current['price_changes'] !== [] && !$keepApprovedPrices) {
+            throw SaleException::pricesChangedSinceApproval($sale->number, $current['price_changes']);
+        }
+
+        $this->saleAssertion->assertAmountsUnchanged($sale, $storedLines, $current['lines']);
     }
 
     /**

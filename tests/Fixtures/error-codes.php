@@ -228,6 +228,7 @@ return [
     'sale.price_levels_unavailable',
     'sale.prices_changed',
     'sale.prices_changed_since_approval',
+    'sale.prices_changed_since_draft',
     'sale.prices_missing',
     'sale.sale_not_active',
     'sale.services_not_sold',

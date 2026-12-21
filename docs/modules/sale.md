@@ -186,14 +186,17 @@ who holds it.
   the cashier confirms, and `confirm` is refused on a draft. One person
   holding every permission sends the two in a row, and a front end may chain
   them if it wants.
-- Two checks protect what was read. The one who validates sends the version
-  of the draft they read. A draft keeps the amounts of its last calculation;
-  confirmation recalculates the taxes and names any line whose amounts
-  differ. Either check refuses when something changed; the way out is to
-  reopen, read again and validate.
-- The approval covers the prices: a catalog price that moves after it does not
-  change the sale on its own. Confirmation asks the cashier instead (see
-  below).
+- Every gesture that commits the sale checks it again against today: the one
+  who validates sends the version of the draft they read, and validating,
+  approving and confirming each calculate the sale again with today's
+  customer, catalog, taxes and stock. A line no longer sellable, a tax that
+  changes an amount or a stock that no longer covers the sources refuses; the
+  way out is to reopen, read again and validate.
+- Until the approval, a catalog price that moved refuses
+  (`prices_changed_since_draft`): the sale takes the new price. The approval
+  covers the prices: a price that moves after it does not change the sale on
+  its own, and confirmation asks the cashier instead (see below); keeping the
+  approved price grants a price, so it needs its own permission.
 
 ### What confirmation does
 
@@ -477,8 +480,9 @@ its relations in that answer.
 The policies declare the permissions (`#[Permissions]`). `sale_setting` has
 only `view` and `update`: the settings are always those of the current
 organization, so there is no list, create or delete. `sale_sale` has `view`,
-`create`, `update`, `approve`, `confirm`, `cancel` (`resume` uses `cancel`)
-and `change_sources`.
+`create`, `update`, `approve`, `confirm`, `cancel` (`resume` uses `cancel`),
+`keep_approved_prices` (confirming with `keep_approved_prices: true`) and
+`change_sources`.
 `update` covers writing the draft and the gestures that move it back and forth
 (validate, reopen, abandon); `approve` covers approving and
 rejecting. A sale is never deleted, so there is no `sale_sale.delete`.
@@ -518,7 +522,9 @@ and must be reopened to be changed.
 | The due date typed on the sale has passed since the draft was written (at validation). | Type a due date from today on the draft. |
 | Emptying the customer's due date while credit sales follow it (waiting for approval, approved, active or cancelling, with no date of their own). | Keep a date on the customer and move it instead of emptying it; confirmed sales cannot be changed. |
 | Confirming an approved credit whose due date that applies has passed. | The message adds that the sale is locked: reopen it, type a due date from today on, validate again. |
-| At confirmation, a catalog price moved since the approval, at the line's level or at the customer's new level (names SKU, unit, level, approved and current price). | Confirm with `keep_approved_prices: true` to sell at the approved prices, or reopen the sale to take the new ones. |
+| At validation or approval, a catalog price moved since the draft was written (names SKU, unit, level, written and current price). | Take the new prices into the draft, reopening it if it waits for approval, then validate again. |
+| At validation or approval, an item, level or price no longer sellable, or a tax that changes an amount. | As at confirmation, without the locked sale. |
+| At confirmation, a catalog price moved since the approval, at the line's level or at the customer's new level (names SKU, unit, level, approved and current price). | Confirm with `keep_approved_prices: true` (needs `sale_sale.keep_approved_prices`) to sell at the approved prices, or reopen the sale to take the new ones. |
 | Amounts changed since the calculation, by a tax (names SKU and unit code). | Reopen the sale, read it again, validate it, then confirm. |
 | Sources sent in `progress_billing`, or preferred sources in another mode. | Send the other kind, or leave them out. |
 | Sources on an item that tracks no stock; a warehouse deleted or inactive. | Remove those sources; choose an active warehouse. |
