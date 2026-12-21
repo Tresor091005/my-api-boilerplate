@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -17,8 +16,9 @@ use Lahatre\Iam\Models\Role;
 use Lahatre\Iam\Models\User;
 use Lahatre\Organization\Models\Organization;
 use Lahatre\Sentinel\Facades\Sentinel;
+use Tests\Concerns\CommitsToTheDatabase;
 
-uses(DatabaseMigrations::class);
+uses(CommitsToTheDatabase::class);
 
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);

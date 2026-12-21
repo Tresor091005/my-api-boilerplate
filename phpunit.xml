@@ -14,6 +14,8 @@
         </include>
     </source>
     <php>
+        <!-- parallel workers do not inherit -d memory_limit from the command line -->
+        <ini name="memory_limit" value="1G"/>
         <server name="APP_ENV" value="testing"/>
         <server name="APP_MAINTENANCE_DRIVER" value="file"/>
         <server name="BCRYPT_ROUNDS" value="4"/>
@@ -23,6 +25,10 @@
 
         <server name="DB_CONNECTION" value="pgsql"/>
         <server name="DB_PORT" value="5432"/>
+        <!-- never the working database; in parallel each worker gets its own `_test_<token>` copy -->
+        <server name="DB_DATABASE" value="my_api_boilerplate_test" force="true"/>
+        <!-- Pest only sets it in the parent process; Laravel still needs a worker token to act on it -->
+        <server name="LARAVEL_PARALLEL_TESTING" value="1"/>
 
         <server name="QUEUE_CONNECTION" value="sync"/>
         <server name="BROADCAST_CONNECTION" value="null"/>

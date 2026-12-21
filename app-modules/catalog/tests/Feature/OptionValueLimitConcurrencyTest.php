@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Database\QueryException;
-use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -11,8 +10,9 @@ use Lahatre\Catalog\Models\Option;
 use Lahatre\Catalog\Services\Option\TransactionalOptionService;
 use Lahatre\Catalog\Tests\Concerns\InteractsWithCatalogTenantContext;
 use Lahatre\Shared\Exceptions\ChildLimitException;
+use Tests\Concerns\CommitsToTheDatabase;
 
-uses(DatabaseMigrations::class, InteractsWithCatalogTenantContext::class);
+uses(CommitsToTheDatabase::class, InteractsWithCatalogTenantContext::class);
 
 /**
  * Runs $work in a forked process with its own database connection and writes what it returns to $resultFile.

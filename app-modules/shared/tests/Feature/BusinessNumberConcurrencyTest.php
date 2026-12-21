@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Lahatre\Shared\Tests\Feature;
 
-use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Lahatre\Sentinel\Facades\Sentinel;
 use Lahatre\Shared\Services\BusinessNumberService as BusinessNumber;
+use Tests\Concerns\CommitsToTheDatabase;
 
-uses(DatabaseMigrations::class);
+uses(CommitsToTheDatabase::class);
 
 beforeEach(function (): void {
     $this->organizationId = Str::uuid7()->toString();
