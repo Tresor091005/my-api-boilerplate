@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        // what completed fulfillments delivered, in the base unit like `quantity`
+        Schema::table('sale_lines', function (Blueprint $table): void {
+            $table->bigInteger('delivered_quantity')->default(0)->after('quantity');
+        });
+        DB::statement('ALTER TABLE sale_lines ADD CONSTRAINT sale_lines_delivered_quantity_check CHECK (delivered_quantity >= 0 AND delivered_quantity <= quantity)');
+
+        // every line wholly delivered, set as fulfillments complete
+        Schema::table('sale_sales', function (Blueprint $table): void {
+            $table->boolean('is_fully_delivered')->default(false)->after('total');
+            $table->index(['organization_id', 'is_fully_delivered', 'created_at'], 'sale_sales_fully_delivered_created_at_index');
+        });
+
+        Schema::create('sale_fulfillments', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->foreignUuid('organization_id')
+                ->constrained('organization_organizations')
+                ->restrictOnDelete();
+            $table->uuid('sale_id');
+            $table->string('number', 50);
+            $table->string('status', 30)->default('draft');
+            // the block a `progress_billing` fulfillment holds while ready
+            $table->uuid('block_transaction_id')->nullable();
+            $table->uuid('out_transaction_id')->nullable();
+            $table->timestamp('ready_at')->nullable();
+            $table->timestamp('completed_at')->nullable();
+            $table->foreignUuid('created_by_member_id')
+                ->nullable()
+                ->constrained('iam_organization_members')
+                ->nullOnDelete();
+            $table->timestamps();
+
+            $table->unique(['organization_id', 'id'], 'sale_fulfillments_organization_id_id_unique');
+            $table->unique(['organization_id', 'number'], 'sale_fulfillments_organization_number_unique');
+            $table->index(['organization_id', 'sale_id', 'created_at'], 'sale_fulfillments_sale_created_at_index');
+            $table->index('created_by_member_id', 'sale_fulfillments_created_by_member_id_index');
+            $table->foreign(['organization_id', 'sale_id'], 'sale_fulfillments_sale_foreign')
+                ->references(['organization_id', 'id'])
+                ->on('sale_sales')
+                ->restrictOnDelete();
+        });
+
+        DB::statement("ALTER TABLE sale_fulfillments ADD CONSTRAINT sale_fulfillments_status_check CHECK (status IN ('draft', 'ready', 'completed'))");
+
+        // quantities in the base unit of the sale line; no warehouse for an item that tracks no stock
+        Schema::create('sale_fulfillment_lines', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->foreignUuid('organization_id')
+                ->constrained('organization_organizations')
+                ->restrictOnDelete();
+            $table->uuid('fulfillment_id');
+            $table->uuid('sale_line_id');
+            $table->uuid('stock_location_id')->nullable();
+            $table->bigInteger('quantity');
+            $table->jsonb('stock_ids')->nullable();
+            // minor units of the functional currency, once completed
+            $table->bigInteger('total_cost')->nullable();
+            $table->timestamps();
+
+            $table->index(['organization_id', 'fulfillment_id'], 'sale_fulfillment_lines_fulfillment_index');
+            $table->index(['organization_id', 'sale_line_id'], 'sale_fulfillment_lines_sale_line_index');
+            $table->index(['organization_id', 'stock_location_id'], 'sale_fulfillment_lines_stock_location_index');
+            $table->foreign(['organization_id', 'fulfillment_id'], 'sale_fulfillment_lines_fulfillment_foreign')
+                ->references(['organization_id', 'id'])
+                ->on('sale_fulfillments')
+                ->cascadeOnDelete();
+            $table->foreign(['organization_id', 'sale_line_id'], 'sale_fulfillment_lines_sale_line_foreign')
+                ->references(['organization_id', 'id'])
+                ->on('sale_lines')
+                ->restrictOnDelete();
+            $table->foreign(['organization_id', 'stock_location_id'], 'sale_fulfillment_lines_stock_location_foreign')
+                ->references(['organization_id', 'id'])
+                ->on('catalog_stock_locations')
+                ->restrictOnDelete();
+        });
+
+        DB::statement('ALTER TABLE sale_fulfillment_lines ADD CONSTRAINT sale_fulfillment_lines_quantity_check CHECK (quantity > 0 AND quantity <= 999999999999999999)');
+        DB::statement('ALTER TABLE sale_fulfillment_lines ADD CONSTRAINT sale_fulfillment_lines_total_cost_check CHECK (total_cost IS NULL OR total_cost >= 0)');
+        DB::statement('CREATE UNIQUE INDEX sale_fulfillment_lines_line_location_unique ON sale_fulfillment_lines (organization_id, fulfillment_id, sale_line_id, stock_location_id) NULLS NOT DISTINCT');
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('sale_fulfillment_lines');
+        Schema::dropIfExists('sale_fulfillments');
+
+        Schema::table('sale_lines', function (Blueprint $table): void {
+            $table->dropColumn('delivered_quantity');
+        });
+
+        Schema::table('sale_sales', function (Blueprint $table): void {
+            $table->dropIndex('sale_sales_fully_delivered_created_at_index');
+            $table->dropColumn('is_fully_delivered');
+        });
+    }
+};

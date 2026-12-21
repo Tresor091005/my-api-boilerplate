@@ -207,6 +207,172 @@ final class SaleException extends AssertionException
         );
     }
 
+    /** @param list<string> $labels "SKU (unit)" of each line sent with sources */
+    public static function sourcesNotAccepted(string $mode, array $labels): self
+    {
+        return new self(
+            __('sale::exceptions.sources_not_accepted', ['mode' => $mode, 'items' => self::listed($labels)]),
+            ['mode' => $mode, 'items' => $labels],
+        );
+    }
+
+    /** @param list<string> $labels "SKU (unit)" of each line sent with preferred sources */
+    public static function preferredSourcesNotAccepted(string $mode, array $labels): self
+    {
+        return new self(
+            __('sale::exceptions.preferred_sources_not_accepted', ['mode' => $mode, 'items' => self::listed($labels)]),
+            ['mode' => $mode, 'items' => $labels],
+        );
+    }
+
+    /** @param list<string> $labels "SKU (unit)" of each line whose item does not track stock */
+    public static function sourcesOnUntrackedItems(array $labels): self
+    {
+        return new self(
+            __('sale::exceptions.sources_on_untracked_items', ['items' => self::listed($labels)]),
+            ['items' => $labels],
+        );
+    }
+
+    /** @param list<string> $stockLocationIds */
+    public static function warehousesUnavailable(array $stockLocationIds): self
+    {
+        return new self(
+            __('sale::exceptions.warehouses_unavailable', ['count' => count($stockLocationIds)]),
+            ['stock_location_ids' => $stockLocationIds],
+        );
+    }
+
+    /** @param list<string> $labels "SKU (unit)" of each line whose sources exceed its quantity */
+    public static function sourcesExceedLines(array $labels): self
+    {
+        return new self(
+            __('sale::exceptions.sources_exceed_lines', ['items' => self::listed($labels)]),
+            ['items' => $labels],
+        );
+    }
+
+    /** @param list<string> $labels "SKU (unit)" of each line whose preferred sources exceed its quantity */
+    public static function preferredSourcesExceedLines(array $labels): self
+    {
+        return new self(
+            __('sale::exceptions.preferred_sources_exceed_lines', ['items' => self::listed($labels)]),
+            ['items' => $labels],
+        );
+    }
+
+    /** @param list<string> $labels "SKU (unit)" of each tracked line whose sources do not add up to its quantity */
+    public static function sourcesIncomplete(string $number, array $labels): self
+    {
+        return new self(
+            __('sale::exceptions.sources_incomplete', ['number' => $number, 'items' => self::listed($labels)]),
+            ['number' => $number, 'items' => $labels],
+        );
+    }
+
+    /**
+     * Quantities are in the unit each line is sold in; `blocked` marks goods the sale itself blocked.
+     *
+     * @param  list<array{position: int, item: string, stock_location_id: string, requested: string, available: string, unit_code: string, blocked: bool}>  $shortages
+     */
+    public static function stockShort(string $number, array $shortages): self
+    {
+        $labels = array_map(fn (array $shortage): string => __('sale::exceptions.stock_shortage', [
+            'item'      => $shortage['item'],
+            'requested' => $shortage['requested'],
+            'available' => $shortage['available'],
+        ]), $shortages);
+
+        return new self(
+            __('sale::exceptions.stock_short', ['number' => $number, 'items' => self::listed($labels)]),
+            ['number' => $number, 'shortages' => $shortages],
+        );
+    }
+
+    public static function sourcesNotChangeable(string $number, string $status): self
+    {
+        return new self(
+            __('sale::exceptions.sources_not_changeable', ['number' => $number, 'status' => $status]),
+            ['number' => $number, 'status' => $status],
+        );
+    }
+
+    public static function sourcesDecidedByFulfillments(string $number): self
+    {
+        return new self(
+            __('sale::exceptions.sources_decided_by_fulfillments', ['number' => $number]),
+            ['number' => $number],
+        );
+    }
+
+    /** @param list<string> $labels "SKU (unit)" of each line whose new sources drop what a source delivered or a ready fulfillment holds */
+    public static function committedSourcesDropped(string $number, array $labels): self
+    {
+        return new self(
+            __('sale::exceptions.committed_sources_dropped', ['number' => $number, 'items' => self::listed($labels)]),
+            ['number' => $number, 'items' => $labels],
+        );
+    }
+
+    public static function fulfillmentsNotTaken(string $number, string $mode): self
+    {
+        return new self(
+            __('sale::exceptions.fulfillments_not_taken', ['number' => $number, 'mode' => $mode]),
+            ['number' => $number, 'mode' => $mode],
+        );
+    }
+
+    public static function saleNotActive(string $number, string $status): self
+    {
+        return new self(
+            __('sale::exceptions.sale_not_active', ['number' => $number, 'status' => $status]),
+            ['number' => $number, 'status' => $status],
+        );
+    }
+
+    public static function fulfillmentNotInStatus(string $number, string $status, string $expected): self
+    {
+        return new self(
+            __('sale::exceptions.fulfillment_not_in_status', ['number' => $number, 'status' => $status, 'expected' => $expected]),
+            ['number' => $number, 'status' => $status, 'expected' => $expected],
+        );
+    }
+
+    /** @param list<string> $labels "SKU (unit)" of each line whose item tracks stock but names no warehouse */
+    public static function fulfillmentWarehousesMissing(array $labels): self
+    {
+        return new self(
+            __('sale::exceptions.fulfillment_warehouses_missing', ['items' => self::listed($labels)]),
+            ['items' => $labels],
+        );
+    }
+
+    /** @param list<string> $labels "SKU (unit)" of each line taken from a warehouse that is not one of its sources */
+    public static function fulfillmentOutsideSources(array $labels): self
+    {
+        return new self(
+            __('sale::exceptions.fulfillment_outside_sources', ['items' => self::listed($labels)]),
+            ['items' => $labels],
+        );
+    }
+
+    /** @param list<string> $labels "SKU (unit)" of each line asked for more than it has left to deliver */
+    public static function fulfillmentExceedsLeft(array $labels): self
+    {
+        return new self(
+            __('sale::exceptions.fulfillment_exceeds_left', ['items' => self::listed($labels)]),
+            ['items' => $labels],
+        );
+    }
+
+    public static function stockMoved(string $number): self
+    {
+        return new self(
+            __('sale::exceptions.stock_moved', ['number' => $number]),
+            ['number' => $number],
+        );
+    }
+
     /** @param list<string> $labels */
     private static function listed(array $labels): string
     {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lahatre\Catalog\Services;
 
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -17,6 +18,7 @@ use Lahatre\Catalog\Models\PriceLevel;
 use Lahatre\Catalog\Models\Product;
 use Lahatre\Catalog\Models\ProductVariant;
 use Lahatre\Catalog\Models\Service;
+use Lahatre\Catalog\Models\StockLocation;
 use Lahatre\Catalog\Models\VariantOptionValue;
 use Lahatre\Catalog\ViewData\SellableItemViewData;
 use Lahatre\Master\Contracts\MasterInterface;
@@ -77,6 +79,42 @@ final readonly class CatalogService implements CatalogInterface
                     includedTaxIds: $price === null ? [] : $price->includedTaxes->pluck('id')->values()->all(),
                 )];
             });
+    }
+
+    /** @param  Collection<int, string>  $catalogItemIds */
+    public function trackedInventoryItems(string $organizationId, Collection $catalogItemIds): Collection
+    {
+        $catalogItemIds = $catalogItemIds->filter(fn (string $id): bool => Str::isUuid($id))->unique()->values();
+
+        if ($catalogItemIds->isEmpty()) {
+            return collect();
+        }
+
+        return CatalogItem::query()
+            ->where('organization_id', $organizationId)
+            ->whereIn('id', $catalogItemIds)
+            ->whereHas('inventoryItem', fn (EloquentBuilder $query): EloquentBuilder => $query->where('stock_tracking_enabled', true))
+            ->with('inventoryItem:id,itemable_type,itemable_id')
+            ->get(['id'])
+            ->mapWithKeys(fn (CatalogItem $item): array => [$item->id => (string) $item->inventoryItem?->getKey()]);
+    }
+
+    /** @param  Collection<int, string>  $stockLocationIds */
+    public function activeInventoryLocations(string $organizationId, Collection $stockLocationIds): Collection
+    {
+        $stockLocationIds = $stockLocationIds->filter(fn (string $id): bool => Str::isUuid($id))->unique()->values();
+
+        if ($stockLocationIds->isEmpty()) {
+            return collect();
+        }
+
+        return StockLocation::query()
+            ->where('organization_id', $organizationId)
+            ->whereIn('id', $stockLocationIds)
+            ->whereHas('inventoryLocation', fn (EloquentBuilder $query): EloquentBuilder => $query->where('is_active', true))
+            ->with('inventoryLocation:id,external_type,external_id')
+            ->get(['id'])
+            ->mapWithKeys(fn (StockLocation $location): array => [$location->id => (string) $location->inventoryLocation?->getKey()]);
     }
 
     /**

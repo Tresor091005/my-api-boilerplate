@@ -32,6 +32,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property int $lines_tax_total
  * @property int $lines_total
  * @property int $total
+ * @property bool $is_fully_delivered every line wholly delivered
  * @property CarbonImmutable|null $confirmed_at
  * @property CarbonImmutable|null $cancelled_at
  * @property string|null $created_by_member_id
@@ -70,6 +71,7 @@ class Sale extends Model
         'lines_tax_total',
         'lines_total',
         'total',
+        'is_fully_delivered',
         'confirmed_at',
         'cancelled_at',
         'created_by_member_id',
@@ -92,6 +94,7 @@ class Sale extends Model
         'lines_tax_total'          => 'integer',
         'lines_total'              => 'integer',
         'total'                    => 'integer',
+        'is_fully_delivered'       => 'boolean',
         'confirmed_at'             => 'immutable_datetime',
         'cancelled_at'             => 'immutable_datetime',
         'created_by_member_id'     => 'string',
@@ -105,6 +108,15 @@ class Sale extends Model
         return $this->hasMany(SaleLine::class)
             ->where('sale_lines.organization_id', currentOrganizationId())
             ->orderBy('position');
+    }
+
+    /** @return HasMany<Fulfillment, $this> */
+    public function fulfillments(): HasMany
+    {
+        return $this->hasMany(Fulfillment::class)
+            ->where('sale_fulfillments.organization_id', currentOrganizationId())
+            ->orderBy('created_at')
+            ->orderBy('id');
     }
 
     /** @return HasMany<SaleTransition, $this> */

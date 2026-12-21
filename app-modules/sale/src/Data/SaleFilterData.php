@@ -19,6 +19,7 @@ final readonly class SaleFilterData
         public ?string $number,
         public ?string $fromDate,
         public ?string $toDate,
+        public ?bool $isFullyDelivered,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -39,6 +40,7 @@ final readonly class SaleFilterData
             number: $data['number'] ?? null,
             fromDate: $data['from_date'] ?? null,
             toDate: $data['to_date'] ?? null,
+            isFullyDelivered: isset($data['is_fully_delivered']) ? filter_var($data['is_fully_delivered'], FILTER_VALIDATE_BOOLEAN) : null,
         );
     }
 }

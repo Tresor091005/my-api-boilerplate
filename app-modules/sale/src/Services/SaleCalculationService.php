@@ -120,19 +120,23 @@ final readonly class SaleCalculationService
 
     /**
      * @param  list<DraftLine>  $lines
+     * @return list<string> the id given to each line, in the same order
      */
-    public function insertLines(Sale $sale, array $lines): void
+    public function insertLines(Sale $sale, array $lines): array
     {
         $now = now();
-
-        SaleLine::query()->insert(array_map(fn (array $line): array => [
+        $rows = array_map(fn (array $line): array => [
             ...$line,
             'id'              => (string) Str::uuid7(),
             'organization_id' => $sale->organization_id,
             'sale_id'         => $sale->id,
             'created_at'      => $now,
             'updated_at'      => $now,
-        ], $lines));
+        ], $lines);
+
+        SaleLine::query()->insert($rows);
+
+        return array_column($rows, 'id');
     }
 
     /** @throws SaleException */

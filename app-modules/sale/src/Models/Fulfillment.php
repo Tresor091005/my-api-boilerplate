@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Lahatre\Sale\Models;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
+use Lahatre\Sale\Database\Factories\FulfillmentFactory;
+use Lahatre\Sale\Enums\FulfillmentStatus;
+use Lahatre\Shared\Traits\SharedTraits;
+
+/**
+ * Goods of a sale handed over together.
+ *
+ * @property string $id
+ * @property string $organization_id
+ * @property string $sale_id
+ * @property string $number
+ * @property FulfillmentStatus $status
+ * @property string|null $block_transaction_id
+ * @property string|null $out_transaction_id
+ * @property CarbonImmutable|null $ready_at
+ * @property CarbonImmutable|null $completed_at
+ * @property string|null $created_by_member_id
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
+ * @property-read Sale|null $sale
+ * @property-read Collection<int, FulfillmentLine> $lines
+ *
+ * @method static Builder<static>|Fulfillment newModelQuery()
+ * @method static Builder<static>|Fulfillment newQuery()
+ * @method static Builder<static>|Fulfillment query()
+ * @method static FulfillmentFactory factory($count = null, $state = [])
+ *
+ * @mixin \Eloquent
+ */
+class Fulfillment extends Model
+{
+    use SharedTraits;
+
+    protected $table = 'sale_fulfillments';
+
+    protected $fillable = [
+        'organization_id',
+        'sale_id',
+        'number',
+        'status',
+        'block_transaction_id',
+        'out_transaction_id',
+        'ready_at',
+        'completed_at',
+        'created_by_member_id',
+    ];
+
+    protected $casts = [
+        'id'                   => 'string',
+        'organization_id'      => 'string',
+        'sale_id'              => 'string',
+        'number'               => 'string',
+        'status'               => FulfillmentStatus::class,
+        'block_transaction_id' => 'string',
+        'out_transaction_id'   => 'string',
+        'ready_at'             => 'immutable_datetime',
+        'completed_at'         => 'immutable_datetime',
+        'created_by_member_id' => 'string',
+        'created_at'           => 'immutable_datetime',
+        'updated_at'           => 'immutable_datetime',
+    ];
+
+    /** @return BelongsTo<Sale, $this> */
+    public function sale(): BelongsTo
+    {
+        return $this->belongsTo(Sale::class)
+            ->where('sale_sales.organization_id', currentOrganizationId());
+    }
+
+    /** @return HasMany<FulfillmentLine, $this> */
+    public function lines(): HasMany
+    {
+        return $this->hasMany(FulfillmentLine::class)
+            ->where('sale_fulfillment_lines.organization_id', currentOrganizationId())
+            ->orderBy('created_at')
+            ->orderBy('id');
+    }
+}

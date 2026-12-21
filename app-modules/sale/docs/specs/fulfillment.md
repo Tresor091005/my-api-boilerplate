@@ -38,7 +38,7 @@ Table `sale_line_sources`, one row per line and warehouse:
 | --- | --- |
 | `sale_line_id` | The line. |
 | `stock_location_id` | A warehouse of the organization, active. |
-| `quantity` | Whole number, in the unit the line is sold in. |
+| `quantity` | Stored in the line's base unit like `sale_lines.quantity`; sent and rendered whole in the unit the line is sold in. |
 | `delivered_quantity` | What completed fulfillments took from this source, same unit; `0 <= delivered_quantity <= quantity`. |
 | `stock_ids` | Optional JSON list of lots to take, in that order. |
 
@@ -107,15 +107,14 @@ Table `sale_line_preferred_sources`: same shape as the sources without
 - Allowed while the sale is `waiting_approval` or `approved`, and on an
   `active` `bill_and_hold` sale for what is not delivered yet:
   - a line is sent whole, its new sources still adding up to its quantity;
-  - what a source delivered is never touched: a source with a delivered part
-    stays, with a quantity at least its `delivered_quantity`, and keeps its
-    `delivered_quantity`; only the undelivered part
-    (`quantity - delivered_quantity`) moves between warehouses or lots;
-  - refused while a fulfillment of the sale is `ready`, since it aims at the
-    current sources;
-  - in one database transaction, everything the sale still blocks is released
-    and the undelivered part of every new source blocked, so the whole
-    replacement holds or nothing changes.
+  - what a source delivered or a `ready` fulfillment holds there is never
+    touched: such a source stays, with a quantity at least that much, and
+    keeps its `delivered_quantity`; only the free part moves between
+    warehouses or lots, and what ready fulfillments hold stays blocked as it
+    is;
+  - in one database transaction, the free part the sale blocks is released
+    and the free part of every new source blocked, so the whole replacement
+    holds or nothing changes.
 - Without the permission, the way is the existing one: reopen the sale to a
   draft.
 
@@ -144,11 +143,14 @@ Statuses:
 - Only a `draft` is changed or deleted.
 - A fulfillment never takes more than is left to deliver on a line: the line's
   quantity less what completed and ready fulfillments hold.
-- A line renders `delivered_quantity` and `left_to_deliver`, in the unit sold
-  in.
+- A line renders `delivered_quantity` (kept on `sale_lines`, raised at
+  completion) and `left_to_deliver`, in the unit sold in. The sale keeps
+  `is_fully_delivered`, set at each completion, a filter of the sale list.
 - Routes under `sales/{sale}/fulfillments`: list, read, create and replace a
   draft, delete a draft, `ready`, `unready` (back to draft), `complete`.
-  Permissions `sale_fulfillment.*` plus `prepare` and `complete`.
+  Authorized on the sale: `sale_sale.create_fulfillment`, `update_fulfillment`,
+  `delete_fulfillment`, `prepare_fulfillment` (ready and unready) and
+  `complete_fulfillment`; reading is `sale_sale.view`.
 
 ## 5. By mode
 
@@ -179,7 +181,7 @@ matter.
 | `ready` back to `draft` | — | Nothing | `release`, reference the fulfillment |
 | Fulfillment `completed` | Done at confirmation | `out` with `is_from_blocked`, reference the sale; source's `delivered_quantity` raised | `out` with `is_from_blocked`, reference the fulfillment; source created or raised |
 | Cap of a fulfillment line | — | Source's `quantity - delivered_quantity`, less what ready fulfillments hold on it | What is left to deliver on the line |
-| `change_sources` | Before confirmation | Before confirmation, then on the undelivered part only (release, then block) | Refused: decided on each fulfillment |
+| `change_sources` | Before confirmation | Before confirmation, then on the part neither delivered nor held by a ready fulfillment (release, then block) | Refused: decided on each fulfillment |
 | `cancel` refused when | Confirmed (stock left) | Confirmed (stock blocked) | A fulfillment is `ready` or `completed` |
 
 Who blocks: the sale in `bill_and_hold`, from confirmation; the fulfillment in
@@ -206,9 +208,11 @@ Settled:
 
 - The sale reaches inventory and catalog only through their interfaces. The
   commit read `StockLocation`, `InventoryItem` and inventory relations
-  directly; it needs instead, from the catalog, the inventory location of an
-  active warehouse of the organization, and from inventory, whether an item
-  tracks stock and its base unit.
+  directly; the catalog, which owns the link between its items and
+  warehouses and their inventory records, now answers
+  `CatalogInterface::trackedInventoryItems` (the inventory item of each
+  catalog item whose stock is tracked) and `activeInventoryLocations` (the
+  inventory location of each active warehouse).
 - Inventory transactions use the inventory location ids those interfaces
   return; their `errorKeyMap` points inventory's field errors at the sale's
   request fields.
@@ -229,14 +233,15 @@ never branch on the mode:
 ```php
 interface FulfillmentFlow
 {
-    public function sellerWritesSources(): bool;             // counter, bill_and_hold
-    public function acceptsPreferredSources(): bool;         // progress_billing
-    public function confirmationTransaction(Sale $sale): ?array;  // out, block, or null
-    public function blockReference(Fulfillment $fulfillment): ?InventoryReference; // null when ready moves nothing
-    public function outReference(Fulfillment $fulfillment): InventoryReference;    // the sale or the fulfillment
-    public function sourceScope(SaleLine $line): SourceScope; // any warehouse, or the line's undelivered sources
-    public function canChangeSources(Sale $sale): bool;      // status and mode
-    public function hasMovedStock(Sale $sale): bool;         // the cancel guard
+    public function sellerWritesSources(): bool;            // counter, bill_and_hold
+    public function acceptsPreferredSources(): bool;        // progress_billing
+    public function confirmationTransactionType(): ?TransactionType; // out, block, or null; previewed at validation
+    public function deliversAtConfirmation(): bool;         // counter: one completed fulfillment
+    public function takesFulfillments(): bool;              // bill_and_hold, progress_billing
+    public function fulfillmentsTakeFromSources(): bool;    // bill_and_hold: within each source's undelivered part
+    public function blockReference(Sale $sale, Fulfillment $fulfillment): ?Model; // null when ready moves nothing
+    public function outReference(Sale $sale, Fulfillment $fulfillment): Model;    // the sale or the fulfillment
+    public function canChangeSources(Sale $sale): bool;     // status and mode
 }
 ```
 
@@ -248,15 +253,19 @@ interface FulfillmentFlow
   machine (`draft`, `ready`, `completed`) and its counters.
 - Completion always upserts the line's source for the warehouse and raises
   its `delivered_quantity` (and its `quantity` when the row is new or the
-  mode records only what left); `sourceScope` has already refused a warehouse
-  the mode does not allow, so this needs no mode check.
+  mode records only what left); the checks before have already refused a
+  warehouse the mode does not allow. Each movement carries its fulfillment
+  line's id in `metadata`, so each line keeps its own `total_cost`.
+- The cancel guard needs no mode either: goods moved when a ready or completed
+  fulfillment has a line with a warehouse, or when confirmation moves stock
+  and a source still has an undelivered part (blocked).
 - Confirmation asks the flow for its transaction; `ready` and `unready` ask it
   for a block reference and do nothing when there is none; `completed` asks it
   for the reference to take the blocked goods out under. The `counter`
   fulfillment created at confirmation goes through the same completion code.
 - `change_sources` on an active `bill_and_hold` sale is the one gesture of its
-  own (keep delivered parts, release, then block the undelivered parts, in one
-  database transaction).
+  own (keep delivered and ready parts, release, then block the free parts, in
+  one database transaction).
 
 ## 10. Steps
 

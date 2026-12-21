@@ -27,6 +27,7 @@ final readonly class SaleService
     public function __construct(
         private SaleAssertion $saleAssertion,
         private SaleCalculationService $saleCalculationService,
+        private SaleSourceService $saleSourceService,
         private OrganizationInterface $organizationInterface,
     ) {}
 
@@ -42,6 +43,7 @@ final readonly class SaleService
             ->when($filters->fromDate, fn (Builder $query, string $date): Builder => $query->where('created_at', '>=', $dayStart($date)->utc()))
             ->when($filters->toDate, fn (Builder $query, string $date): Builder => $query->where('created_at', '<', $dayStart($date)->addDay()->utc()))
             ->when($filters->statuses !== [], fn (Builder $query): Builder => $query->whereIn('status', $filters->statuses))
+            ->when($filters->isFullyDelivered !== null, fn (Builder $query): Builder => $query->where('is_fully_delivered', $filters->isFullyDelivered))
             ->when($filters->customerId, fn (Builder $query, string $customerId): Builder => $query->where('customer_id', $customerId))
             ->when($filters->number, fn (Builder $query, string $number): Builder => $query->where(
                 'number',
@@ -60,7 +62,7 @@ final readonly class SaleService
     /**
      * Creates a draft with its number and a `create` transition, in one transaction.
      *
-     * @throws SaleException If the customer, the price level, a credit to the walk-in customer or a line is refused.
+     * @throws SaleException If the customer, the price level, a credit to the walk-in customer, a line or its sources are refused.
      * @throws TaxException If the taxes of a line cannot be calculated.
      */
     public function create(SaleData $data): Sale
@@ -70,6 +72,7 @@ final readonly class SaleService
 
         return DB::transaction(function () use ($data, $organizationId, $memberId): Sale {
             $draft = $this->saleCalculationService->draft($data, $organizationId);
+            $this->saleSourceService->assertDraftSources($draft['header']['mode'], $data->lines, $draft['lines'], $organizationId);
 
             $sale = Sale::query()->create([
                 ...$draft['header'],
@@ -79,7 +82,8 @@ final readonly class SaleService
                 'version'              => 1,
                 'created_by_member_id' => $memberId,
             ]);
-            $this->saleCalculationService->insertLines($sale, $draft['lines']);
+            $lineIds = $this->saleCalculationService->insertLines($sale, $draft['lines']);
+            $this->saleSourceService->insertDraftSources($sale, $lineIds, $data->lines);
             SaleTransition::query()->create([
                 'organization_id' => $organizationId,
                 'sale_id'         => $sale->id,
@@ -114,6 +118,7 @@ final readonly class SaleService
             $this->saleAssertion->assertDraftReplaceable($lockedSale, (int) $data->version, $memberId);
 
             $draft = $this->saleCalculationService->draft($data, $organizationId);
+            $this->saleSourceService->assertDraftSources($draft['header']['mode'], $data->lines, $draft['lines'], $organizationId);
 
             $lockedSale->fill([...$draft['header'], 'version' => $lockedSale->version + 1]);
             $lockedSale->save();
@@ -121,7 +126,8 @@ final readonly class SaleService
                 ->where('organization_id', $organizationId)
                 ->where('sale_id', $lockedSale->id)
                 ->delete();
-            $this->saleCalculationService->insertLines($lockedSale, $draft['lines']);
+            $lineIds = $this->saleCalculationService->insertLines($lockedSale, $draft['lines']);
+            $this->saleSourceService->insertDraftSources($lockedSale, $lineIds, $data->lines);
 
             return $lockedSale;
         });

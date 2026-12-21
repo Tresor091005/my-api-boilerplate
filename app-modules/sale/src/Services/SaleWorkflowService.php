@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Lahatre\Customer\Models\Customer;
 use Lahatre\Organization\Contracts\OrganizationInterface;
 use Lahatre\Sale\Assertions\SaleAssertion;
+use Lahatre\Sale\Data\SaleSourcesData;
 use Lahatre\Sale\Data\SaleTransitionContext;
 use Lahatre\Sale\Enums\SaleApprovalReason;
 use Lahatre\Sale\Enums\SaleEvent;
@@ -30,13 +31,15 @@ final readonly class SaleWorkflowService
         private StateMachine $saleStateMachine,
         private SaleAssertion $saleAssertion,
         private SaleCalculationService $saleCalculationService,
+        private SaleSourceService $saleSourceService,
+        private FulfillmentService $fulfillmentService,
         private OrganizationInterface $organizationInterface,
     ) {}
 
     /**
      * Validates a draft into `approved`, or `waiting_approval` when the approval is not the actor's to give.
      *
-     * @throws SaleException If the sale is not a draft, changed since it was read, its customer may no longer buy, or it is a credit refused (walk-in customer, no due date, a past due date).
+     * @throws SaleException If the sale is not a draft, changed since it was read, its customer may no longer buy, it is a credit refused (walk-in customer, no due date, a past due date), or its sources do not cover its lines from the stock there is now.
      */
     public function validate(Sale $sale, int $version, bool $actorMayApprove): Sale
     {
@@ -45,6 +48,7 @@ final readonly class SaleWorkflowService
             $this->saleAssertion->assertVersionCurrent($sale, $version);
             $customer = $this->buyingCustomer($sale, $organizationId);
             $this->settleApproval($sale, $organizationId, $customer);
+            $this->saleSourceService->assertSourcesCoverSale($sale, $organizationId);
 
             $this->move($sale, SaleEvent::Validate, $this->context($sale, $actorMayApprove));
         });
@@ -90,11 +94,12 @@ final readonly class SaleWorkflowService
 
     /**
      * Confirms an approved sale after recalculating it at its approved prices with today's catalog and taxes; it becomes `active`.
-     * Creates no invoice and takes no stock out.
+     * Creates no invoice. The mode decides what the stock does: everything handed over (`counter`), blocked for the sale
+     * (`bill_and_hold`), or nothing yet (`progress_billing`).
      *
      * @param  bool  $keepApprovedPrices  whether to sell at the approved prices when the catalog prices moved since
      *
-     * @throws SaleException If the sale is not approved, a credit's due date has passed, something is no longer sellable, a catalog price moved and the approved prices are not kept, or its amounts changed.
+     * @throws SaleException If the sale is not approved, a credit's due date has passed, something is no longer sellable, a catalog price moved and the approved prices are not kept, its amounts changed, or the stock no longer covers its sources.
      * @throws TaxException If the taxes of a line cannot be calculated.
      */
     public function confirm(Sale $sale, bool $keepApprovedPrices = false): Sale
@@ -121,6 +126,12 @@ final readonly class SaleWorkflowService
 
             $this->saleAssertion->assertAmountsUnchanged($sale, $storedLines, $current['lines']);
 
+            try {
+                $this->moveStockAtConfirmation($sale, $organizationId);
+            } catch (SaleException $obstacle) {
+                throw SaleException::confirmationBlocked($sale->number, $obstacle);
+            }
+
             $sale->confirmed_at = now();
 
             $this->move($sale, SaleEvent::Confirm, $this->context($sale, false));
@@ -128,13 +139,49 @@ final readonly class SaleWorkflowService
     }
 
     /**
-     * Moves an active or completed sale to `cancelling`; only the system makes it `cancelled`.
+     * Replaces the sources of the lines sent, all at once, and nothing else: the sale keeps its
+     * approval. Checked like at validation, the stock included.
      *
-     * @throws SaleException If the sale is neither active nor completed.
+     * @throws SaleException If the mode decides sources on each fulfillment, the status no longer allows a change, or the new sources are refused.
+     */
+    public function changeSources(Sale $sale, SaleSourcesData $data): Sale
+    {
+        return $this->withLockedSale($sale, function (Sale $sale, string $organizationId) use ($data): void {
+            $flow = $sale->mode->flow();
+            if (!$flow->sellerWritesSources()) {
+                throw SaleException::sourcesDecidedByFulfillments($sale->number);
+            }
+            if (!$flow->canChangeSources($sale)) {
+                throw SaleException::sourcesNotChangeable($sale->number, $sale->status->value);
+            }
+
+            $lines = $this->saleSourceService->linesWithSources($sale, $organizationId);
+
+            if ($sale->status === SaleStatus::Active) {
+                $this->saleSourceService->replaceHeldSources($sale, $lines, $data->sources, $organizationId);
+            } else {
+                $this->saleSourceService->replaceSources($sale, $lines, $data->sources, $organizationId);
+                $this->saleSourceService->assertSourcesCoverSale($sale, $organizationId);
+            }
+
+            $this->move($sale, SaleEvent::ChangeSources, $this->context($sale, false));
+        });
+    }
+
+    /**
+     * Moves an active or completed sale to `cancelling`; only the system makes it `cancelled`. Refused once
+     * its goods moved in the stock, until returns exist.
+     *
+     * @throws SaleException If the sale is neither active nor completed, or its goods moved in the stock.
      */
     public function cancel(Sale $sale, ?string $reason): Sale
     {
-        return $this->withLockedSale($sale, function (Sale $sale) use ($reason): void {
+        return $this->withLockedSale($sale, function (Sale $sale, string $organizationId) use ($reason): void {
+            $this->assertGestureAllowed($sale, SaleEvent::Cancel);
+            if ($this->fulfillmentService->hasMovedStock($sale, $organizationId)) {
+                throw SaleException::stockMoved($sale->number);
+            }
+
             $this->move($sale, SaleEvent::Cancel, $this->context($sale, false), $reason);
         });
     }
@@ -149,6 +196,21 @@ final readonly class SaleWorkflowService
         return $this->withLockedSale($sale, function (Sale $sale) use ($reason): void {
             $this->move($sale, SaleEvent::Resume, $this->context($sale, false), $reason);
         });
+    }
+
+    /**
+     * @throws SaleException If a warehouse is unavailable or the stock is short.
+     */
+    private function moveStockAtConfirmation(Sale $sale, string $organizationId): void
+    {
+        $flow = $sale->mode->flow();
+        $type = $flow->confirmationTransactionType();
+
+        if ($flow->deliversAtConfirmation()) {
+            $this->fulfillmentService->deliverSale($sale, $organizationId);
+        } elseif ($type !== null) {
+            $this->saleSourceService->recordConfirmation($sale, $type, $organizationId);
+        }
     }
 
     /**

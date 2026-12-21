@@ -9,11 +9,13 @@ use Illuminate\Support\Facades\Gate;
 use Lahatre\ResponseSelection\ApiResponse;
 use Lahatre\Sale\Data\SaleData;
 use Lahatre\Sale\Data\SaleFilterData;
+use Lahatre\Sale\Data\SaleSourcesData;
 use Lahatre\Sale\Http\Requests\SaleConfirmRequest;
 use Lahatre\Sale\Http\Requests\SaleCreateRequest;
 use Lahatre\Sale\Http\Requests\SaleFilterRequest;
 use Lahatre\Sale\Http\Requests\SaleReasonRequest;
 use Lahatre\Sale\Http\Requests\SaleRejectRequest;
+use Lahatre\Sale\Http\Requests\SaleSourcesRequest;
 use Lahatre\Sale\Http\Requests\SaleUpdateRequest;
 use Lahatre\Sale\Http\Requests\SaleValidateRequest;
 use Lahatre\Sale\Http\Resources\SaleResource;
@@ -121,6 +123,14 @@ final readonly class SaleController
     {
         Gate::authorize('cancel', $sale);
         $sale = $this->saleWorkflowService->resume($sale, $request->validated('reason'));
+
+        return ApiResponse::item($sale, SaleResource::class);
+    }
+
+    public function changeSources(SaleSourcesRequest $request, Sale $sale): JsonResponse|Response
+    {
+        Gate::authorize('changeSources', $sale);
+        $sale = $this->saleWorkflowService->changeSources($sale, SaleSourcesData::fromArray($request->validated()));
 
         return ApiResponse::item($sale, SaleResource::class);
     }

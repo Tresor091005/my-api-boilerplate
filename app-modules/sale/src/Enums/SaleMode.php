@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Lahatre\Sale\Enums;
 
+use Lahatre\Sale\Services\Fulfillment\BillAndHoldFlow;
+use Lahatre\Sale\Services\Fulfillment\CounterFlow;
+use Lahatre\Sale\Services\Fulfillment\FulfillmentFlow;
+use Lahatre\Sale\Services\Fulfillment\ProgressBillingFlow;
+
 /** A sale never sets its invoicing or delivery itself; its mode decides both. */
 enum SaleMode: string
 {
@@ -24,6 +29,16 @@ enum SaleMode: string
         return match ($this) {
             self::Counter                            => SaleDelivery::Immediate,
             self::BillAndHold, self::ProgressBilling => SaleDelivery::Deferred,
+        };
+    }
+
+    /** How the goods of a sale in this mode leave the stock. */
+    public function flow(): FulfillmentFlow
+    {
+        return match ($this) {
+            self::Counter         => new CounterFlow,
+            self::BillAndHold     => new BillAndHoldFlow,
+            self::ProgressBilling => new ProgressBillingFlow,
         };
     }
 }

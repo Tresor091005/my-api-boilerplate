@@ -42,6 +42,7 @@ class SaleServiceProvider extends ServiceProvider
             ->addTransition(SaleEvent::Abandon, SaleStatus::Abandoned)
             ->from(SaleStatus::WaitingApproval)
             ->addTransition(SaleEvent::Approve, SaleStatus::Approved)
+            ->addTransition(SaleEvent::ChangeSources, SaleStatus::WaitingApproval)
             ->addTransition(SaleEvent::Reject, SaleStatus::Rejected)
             ->addTransition(SaleEvent::Reopen, SaleStatus::Draft)
             ->addTransition(SaleEvent::Abandon, SaleStatus::Abandoned)
@@ -50,11 +51,14 @@ class SaleServiceProvider extends ServiceProvider
             ->addTransition(SaleEvent::Abandon, SaleStatus::Abandoned)
             ->from(SaleStatus::Approved)
             ->addTransition(SaleEvent::Reopen, SaleStatus::Draft)
+            ->addTransition(SaleEvent::ChangeSources, SaleStatus::Approved)
             ->addTransition(SaleEvent::Confirm, SaleStatus::Active)
             ->addTransition(SaleEvent::Abandon, SaleStatus::Abandoned)
             // the system makes it `cancelled` once everything is given back
             ->from(SaleStatus::Active)
             ->addTransition(SaleEvent::Cancel, SaleStatus::Cancelling)
+            // the mode decides whether an active sale may still change them
+            ->addTransition(SaleEvent::ChangeSources, SaleStatus::Active)
             ->from(SaleStatus::Completed)
             ->addTransition(SaleEvent::Cancel, SaleStatus::Cancelling)
             ->from(SaleStatus::Cancelling)

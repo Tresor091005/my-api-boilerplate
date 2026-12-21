@@ -8,6 +8,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Lahatre\Catalog\Enums\CatalogItemType;
 use Lahatre\Catalog\Models\PriceLevel;
 use Lahatre\Sale\Database\Factories\SaleLineFactory;
@@ -22,6 +24,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property int $position
  * @property string $catalog_item_id
  * @property int $quantity in the ratio-1 base unit; `display_unit_code` is the unit sold in
+ * @property int $delivered_quantity what completed fulfillments handed over, in the base unit
  * @property CatalogItemType $item_type
  * @property string $item_name
  * @property string $item_sku
@@ -39,6 +42,8 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property array<string, mixed> $tax_result
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
+ * @property-read Collection<int, SaleLineSource> $sources
+ * @property-read Collection<int, SaleLinePreferredSource> $preferredSources
  *
  * @method static Builder<static>|SaleLine newModelQuery()
  * @method static Builder<static>|SaleLine newQuery()
@@ -59,6 +64,7 @@ class SaleLine extends Model
         'position',
         'catalog_item_id',
         'quantity',
+        'delivered_quantity',
         'item_type',
         'item_name',
         'item_sku',
@@ -83,6 +89,7 @@ class SaleLine extends Model
         'position'            => 'integer',
         'catalog_item_id'     => 'string',
         'quantity'            => 'integer',
+        'delivered_quantity'  => 'integer',
         'item_type'           => CatalogItemType::class,
         'item_name'           => 'string',
         'item_sku'            => 'string',
@@ -114,5 +121,23 @@ class SaleLine extends Model
         return $this->belongsTo(PriceLevel::class)
             ->withTrashed()
             ->where('catalog_price_levels.organization_id', currentOrganizationId());
+    }
+
+    /** @return HasMany<SaleLineSource, $this> */
+    public function sources(): HasMany
+    {
+        return $this->hasMany(SaleLineSource::class)
+            ->where('sale_line_sources.organization_id', currentOrganizationId())
+            ->orderBy('created_at')
+            ->orderBy('id');
+    }
+
+    /** @return HasMany<SaleLinePreferredSource, $this> */
+    public function preferredSources(): HasMany
+    {
+        return $this->hasMany(SaleLinePreferredSource::class)
+            ->where('sale_line_preferred_sources.organization_id', currentOrganizationId())
+            ->orderBy('created_at')
+            ->orderBy('id');
     }
 }

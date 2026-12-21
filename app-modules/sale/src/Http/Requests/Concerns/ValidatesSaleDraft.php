@@ -16,6 +16,8 @@ use Lahatre\Shared\Rules\YmdDate;
 /** Shared by draft creation and replacement; the service checks what can be sold. */
 trait ValidatesSaleDraft
 {
+    use ValidatesLineSources;
+
     /** @return array<string, ValidationRule|array<mixed>|string> */
     protected function draftRules(): array
     {
@@ -59,6 +61,9 @@ trait ValidatesSaleDraft
             'lines.*.price_level_id'  => ['required', 'uuid'],
             // the unit price read at that level, checked against the catalog by the service
             'lines.*.unit_amount' => ['required', 'decimal:0,8', 'min:0', 'max:1000000000000'],
+            // where the goods leave from (`counter`, `bill_and_hold`), or the wish of a `progress_billing` seller
+            ...$this->sourceRules('lines.*.sources'),
+            ...$this->sourceRules('lines.*.preferred_sources'),
         ];
     }
 
@@ -76,6 +81,11 @@ trait ValidatesSaleDraft
                 $seen = [];
 
                 foreach ($lines as $index => $line) {
+                    if (is_array($line)) {
+                        $this->validateSourcesUnique($validator, "lines.{$index}.sources", $line['sources'] ?? null);
+                        $this->validateSourcesUnique($validator, "lines.{$index}.preferred_sources", $line['preferred_sources'] ?? null);
+                    }
+
                     if (!is_array($line) || !is_string($line['catalog_item_id'] ?? null) || !is_string($line['unit_code'] ?? null)) {
                         continue;
                     }

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Lahatre\Sale\Http\Controllers\FulfillmentController;
 use Lahatre\Sale\Http\Controllers\SaleController;
 use Lahatre\Sale\Http\Controllers\SaleSettingController;
 
@@ -25,5 +26,10 @@ Route::group([
         Route::post('sales/{sale}/confirm', [SaleController::class, 'confirm'])->name('sales.confirm');
         Route::post('sales/{sale}/cancel', [SaleController::class, 'cancel'])->name('sales.cancel');
         Route::post('sales/{sale}/resume', [SaleController::class, 'resume'])->name('sales.resume');
+        Route::put('sales/{sale}/sources', [SaleController::class, 'changeSources'])->name('sales.sources.update');
+        Route::apiResource('sales.fulfillments', FulfillmentController::class)->scoped();
+        Route::post('sales/{sale}/fulfillments/{fulfillment}/ready', [FulfillmentController::class, 'ready'])->scopeBindings()->name('sales.fulfillments.ready');
+        Route::post('sales/{sale}/fulfillments/{fulfillment}/unready', [FulfillmentController::class, 'unready'])->scopeBindings()->name('sales.fulfillments.unready');
+        Route::post('sales/{sale}/fulfillments/{fulfillment}/complete', [FulfillmentController::class, 'complete'])->scopeBindings()->name('sales.fulfillments.complete');
     });
 });

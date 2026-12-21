@@ -22,6 +22,8 @@ class SaleLineResource extends ApiResource
             ->field('catalog_item_id')
             // stored in the base unit, rendered in the unit sold in
             ->field('quantity', columns: ['quantity', 'display_unit_code'], computedBy: fn (Model $line): int => (int) app(MasterInterface::class)->convertUnitFromBase((string) $line->getAttribute('quantity'), (string) $line->getAttribute('display_unit_code'))['amount'])
+            ->field('delivered_quantity', columns: ['delivered_quantity', 'display_unit_code'], computedBy: fn (Model $line): int => self::sold($line, 'delivered_quantity'))
+            ->field('left_to_deliver', columns: ['quantity', 'delivered_quantity', 'display_unit_code'], computedBy: fn (Model $line): int => self::sold($line, 'quantity') - self::sold($line, 'delivered_quantity'))
             ->field('item_type')
             ->field('item_name')
             ->field('item_sku')
@@ -40,7 +42,15 @@ class SaleLineResource extends ApiResource
             ->field('tax_result', computedBy: fn (Model $line): array => app(TaxInterface::class)->presentResult((array) $line->getAttribute('tax_result')), columns: ['tax_result'])
             ->field('created_at')
             ->field('updated_at')
-            ->include('price_level', PriceLevelResource::class);
+            ->include('price_level', PriceLevelResource::class)
+            // at most 20 each, all rendered
+            ->include('sources', SaleLineSourceResource::class, limit: 20)
+            ->include('preferred_sources', SaleLinePreferredSourceResource::class, limit: 20);
+    }
+
+    private static function sold(Model $line, string $column): int
+    {
+        return (int) app(MasterInterface::class)->convertUnitFromBase((string) $line->getAttribute($column), (string) $line->getAttribute('display_unit_code'))['amount'];
     }
 
     private static function decimal(Model $line, string $column): string

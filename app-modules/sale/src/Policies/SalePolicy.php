@@ -10,7 +10,7 @@ use Lahatre\Shared\Policies\BasePolicy;
 use Lahatre\Shared\Policies\Permissions;
 
 /** A sale is never deleted, so there is no delete ability. */
-#[Permissions(['view', 'create', 'update', 'approve', 'confirm', 'cancel'])]
+#[Permissions(['view', 'create', 'update', 'approve', 'confirm', 'cancel', 'change_sources', 'create_fulfillment', 'update_fulfillment', 'delete_fulfillment', 'prepare_fulfillment', 'complete_fulfillment'])]
 class SalePolicy extends BasePolicy
 {
     public function list(Authorizable $user): bool
@@ -47,6 +47,38 @@ class SalePolicy extends BasePolicy
     public function cancel(Authorizable $user, Sale $model): bool
     {
         return $this->canOnModel('cancel', $model);
+    }
+
+    /** Replacing where the goods of a validated sale leave from, keeping its approval. */
+    public function changeSources(Authorizable $user, Sale $model): bool
+    {
+        return $this->canOnModel('change_sources', $model);
+    }
+
+    public function createFulfillment(Authorizable $user, Sale $model): bool
+    {
+        return $this->canOnModel('create_fulfillment', $model);
+    }
+
+    public function updateFulfillment(Authorizable $user, Sale $model): bool
+    {
+        return $this->canOnModel('update_fulfillment', $model);
+    }
+
+    public function deleteFulfillment(Authorizable $user, Sale $model): bool
+    {
+        return $this->canOnModel('delete_fulfillment', $model);
+    }
+
+    /** Making a fulfillment ready, and taking it back to draft. */
+    public function prepareFulfillment(Authorizable $user, Sale $model): bool
+    {
+        return $this->canOnModel('prepare_fulfillment', $model);
+    }
+
+    public function completeFulfillment(Authorizable $user, Sale $model): bool
+    {
+        return $this->canOnModel('complete_fulfillment', $model);
     }
 
     public function delete(Authorizable $user, Sale $model): bool

@@ -15,8 +15,15 @@ use Lahatre\Billing\Registries\FeatureRegistry;
 use Lahatre\Catalog\Models\CatalogItem;
 use Lahatre\Catalog\Models\CatalogItemPrice;
 use Lahatre\Catalog\Models\PriceLevel;
+use Lahatre\Catalog\Models\Product;
 use Lahatre\Catalog\Models\ProductVariant;
+use Lahatre\Catalog\Models\StockLocation;
 use Lahatre\Iam\Jobs\SendLoginCode;
+use Lahatre\Inventory\Contracts\InventoryInterface;
+use Lahatre\Inventory\Data\InventoryItemConfigurationData;
+use Lahatre\Inventory\Data\InventoryLocationConfigurationData;
+use Lahatre\Inventory\Models\InventoryItem;
+use Lahatre\Inventory\Models\InventoryStock;
 use Lahatre\Master\Contracts\MasterInterface;
 use Lahatre\Master\Models\Currency;
 use Lahatre\Shared\Support\ModelFinder;
@@ -218,4 +225,67 @@ function subscribeOrganizationTo(string $organizationId, array $grants): PlanVer
     ]);
 
     return $version;
+}
+
+/** A warehouse of the current organization with its inventory location. */
+function saleWarehouse(string $name, bool $isActive = true): StockLocation
+{
+    $location = StockLocation::factory()->create(['organization_id' => currentOrganizationId(), 'name' => $name]);
+    app(InventoryInterface::class)->createLocation($location, InventoryLocationConfigurationData::fromArray(['is_active' => $isActive]));
+
+    return $location;
+}
+
+/** A variant sold per kg at the given price level, its stock tracked unless told otherwise. */
+function saleStockedVariant(string $name, string $priceLevelId, int $amount = 1000, bool $isTracked = true): ProductVariant
+{
+    $organizationId = currentOrganizationId();
+    $product = Product::factory()->create(['organization_id' => $organizationId, 'name' => $name]);
+    $variant = createCatalogProductVariant(
+        ['organization_id' => $organizationId, 'product_id' => $product->id],
+        ['organization_id' => $organizationId, 'unit_group_id' => app(MasterInterface::class)->unit('kg')->group_id],
+    );
+    app(InventoryInterface::class)->createItem(
+        CatalogItem::query()->findOrFail($variant->id),
+        InventoryItemConfigurationData::fromArray(['stock_tracking_enabled' => $isTracked]),
+    );
+    CatalogItemPrice::factory()->create([
+        'organization_id' => $organizationId,
+        'catalog_item_id' => $variant->id,
+        'price_level_id'  => $priceLevelId,
+        'unit_id'         => app(MasterInterface::class)->unit('kg')->id,
+        'amount'          => $amount,
+    ]);
+
+    return $variant;
+}
+
+/** A lot of the variant in the warehouse, the quantity in kg. */
+function saleStockLot(ProductVariant $variant, StockLocation $warehouse, int $kilograms): InventoryStock
+{
+    $item = InventoryItem::query()->where('itemable_id', $variant->id)->firstOrFail();
+    $quantity = (int) app(MasterInterface::class)->convertUnit((string) $kilograms, 'kg', $item->base_unit_code);
+    Currency::query()->firstOrCreate(['code' => 'XOF'], ['symbol' => 'F', 'precision' => 0]);
+
+    return InventoryStock::factory()->create([
+        'organization_id' => currentOrganizationId(),
+        'item_id'         => $item->id,
+        'location_id'     => $warehouse->inventoryLocation()->firstOrFail()->id,
+        'quantity'        => $quantity,
+        'remaining'       => $quantity,
+        'unit_cost'       => 1,
+        'currency_code'   => 'XOF',
+    ]);
+}
+
+/** What the warehouse holds of the variant in kg: available, and blocked. */
+function saleStockInKg(ProductVariant $variant, StockLocation $warehouse, string $column = 'remaining'): float
+{
+    $item = InventoryItem::query()->where('itemable_id', $variant->id)->firstOrFail();
+    $base = (string) InventoryStock::query()
+        ->where('item_id', $item->id)
+        ->where('location_id', $warehouse->inventoryLocation()->firstOrFail()->id)
+        ->sum($column);
+
+    return (float) app(MasterInterface::class)->convertUnit($base, $item->base_unit_code, 'kg');
 }

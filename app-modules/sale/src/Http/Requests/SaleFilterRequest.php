@@ -30,8 +30,9 @@ final class SaleFilterRequest extends FormRequest
             'customer_id' => ['nullable', 'uuid'],
             'number'      => ['nullable', 'string', 'max:50'],
             // days of creation, in the organization's timezone, both included
-            'from_date' => ['nullable', new YmdDate],
-            'to_date'   => ['nullable', new YmdDate, 'after_or_equal:from_date'],
+            'from_date'          => ['nullable', new YmdDate],
+            'to_date'            => ['nullable', new YmdDate, 'after_or_equal:from_date'],
+            'is_fully_delivered' => ['nullable', 'boolean'],
         ];
     }
 }

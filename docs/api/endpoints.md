@@ -632,7 +632,7 @@ with its amounts as decimals too. At most 250 lines per sale.
 | --- | --- | --- | --- |
 | GET | `/v1/sale/settings` | `sale_setting.view` | Return the organization's `default_mode` (`counter` when it never set one) and the three `modes` with their `invoicing` and `delivery`. Always `200` with a body. |
 | PUT | `/v1/sale/settings` | `sale_setting.update` | Set `default_mode` (`counter`, `bill_and_hold`, `progress_billing`; required), creating the settings on the first write. Sales already written keep their mode. Answers like the read. |
-| GET | `/v1/sale/sales` | `sale_sale.view` | List sales; filter by `status` (one or a list), `customer_id`, `number` prefix, and `from_date` / `to_date` (`Y-m-d` days of creation, both included, in the organization's timezone); `sort_by` `created_at` or `number`. |
+| GET | `/v1/sale/sales` | `sale_sale.view` | List sales; filter by `status` (one or a list), `customer_id`, `number` prefix, and `from_date` / `to_date` (`Y-m-d` days of creation, both included, in the organization's timezone), `is_fully_delivered`; `sort_by` `created_at` or `number`. |
 | GET | `/v1/sale/sales/{sale}` | `sale_sale.view` | Return one sale. |
 | POST | `/v1/sale/sales` | `sale_sale.create` | Create a draft, numbered, at version 1. Body: `customer_id` (omitted: the walk-in customer), `mode` (omitted: the organization's default mode), `required_payment_percent` (0 to 100; omitted or `null`: 100; below 100 is a credit, refused for the walk-in customer), `payment_due_date` (`Y-m-d`, today or later in the organization's timezone) and `lines` (1 to 250, each `catalog_item_id`, `unit_code`, a whole `quantity`, the `price_level_id` the seller chose and the `unit_amount` read at it, each item and unit once; an item priced at the customer's own level is sold at it, and an amount that is no longer the catalog's is refused). `invoicing` and `delivery` follow from the mode and cannot be sent. |
 | PUT | `/v1/sale/sales/{sale}` | `sale_sale.update` | Replace a draft whole, with the `version` read. Recalculates every line; the version grows by one. |
@@ -641,11 +641,20 @@ with its amounts as decimals too. At most 250 lines per sale.
 | POST | `/v1/sale/sales/{sale}/abandon` | `sale_sale.update` | Drop a sale before confirmation; optional `reason`. |
 | POST | `/v1/sale/sales/{sale}/approve` | `sale_sale.approve` | Approve a sale waiting for approval. |
 | POST | `/v1/sale/sales/{sale}/reject` | `sale_sale.approve` | Reject a sale waiting for approval; `reason` required. |
-| POST | `/v1/sale/sales/{sale}/confirm` | `sale_sale.confirm` | Confirm an approved sale; refused on any other status, a draft included: validating and confirming are two separate actions, and a front end may chain them. Calculates again at the approved prices. When a catalog price moved since the approval, it refuses unless `keep_approved_prices` is `true`; it refuses when a tax changed an amount. The sale becomes `active`. No invoice, no stock movement. |
-| POST | `/v1/sale/sales/{sale}/cancel` | `sale_sale.cancel` | Cancel an active sale at once; optional `reason`. |
+| POST | `/v1/sale/sales/{sale}/confirm` | `sale_sale.confirm` | Confirm an approved sale; refused on any other status, a draft included: validating and confirming are two separate actions, and a front end may chain them. Calculates again at the approved prices. When a catalog price moved since the approval, it refuses unless `keep_approved_prices` is `true`; it refuses when a tax changed an amount. The sale becomes `active`. No invoice. The stock follows the mode: `counter` hands everything over from the sources (one completed fulfillment), `bill_and_hold` blocks the sources for the sale, `progress_billing` moves nothing; a shortage refuses and nothing moves. |
+| POST | `/v1/sale/sales/{sale}/cancel` | `sale_sale.cancel` | Cancel an active sale at once; optional `reason`. Refused once its goods moved in the stock. |
 | POST | `/v1/sale/sales/{sale}/resume` | `sale_sale.cancel` | Take a sale being cancelled (`cancelling`) back to `active`; optional `reason`. What was already undone stays undone. |
+| PUT | `/v1/sale/sales/{sale}/sources` | `sale_sale.change_sources` | Replace the `sources` of the `lines` sent (`sale_line_id`, then 0 to 20 sources of `stock_location_id`, whole `quantity` in the unit sold in, optional `stock_ids`), each line whole, keeping the approval. Waiting for approval or approved; on an active `bill_and_hold` sale, keeping what each source delivered or a ready fulfillment holds. Refused in `progress_billing`. |
+| GET | `/v1/sale/sales/{sale}/fulfillments` | `sale_sale.view` | List the sale's fulfillments. |
+| GET | `/v1/sale/sales/{sale}/fulfillments/{fulfillment}` | `sale_sale.view` | Return one fulfillment; `include=lines`. |
+| POST | `/v1/sale/sales/{sale}/fulfillments` | `sale_sale.create_fulfillment` | Create a draft fulfillment of an active `bill_and_hold` or `progress_billing` sale: `lines` of `sale_line_id`, `stock_location_id` (required for an item that tracks stock, absent otherwise), whole `quantity` in the unit sold in, optional `stock_ids`. |
+| PUT | `/v1/sale/sales/{sale}/fulfillments/{fulfillment}` | `sale_sale.update_fulfillment` | Replace a draft's lines whole. |
+| DELETE | `/v1/sale/sales/{sale}/fulfillments/{fulfillment}` | `sale_sale.delete_fulfillment` | Delete a draft. |
+| POST | `/v1/sale/sales/{sale}/fulfillments/{fulfillment}/ready` | `sale_sale.prepare_fulfillment` | Check a draft again and make it `ready`; a `progress_billing` fulfillment blocks its goods. |
+| POST | `/v1/sale/sales/{sale}/fulfillments/{fulfillment}/unready` | `sale_sale.prepare_fulfillment` | Take a ready fulfillment back to `draft`, releasing what it blocked. |
+| POST | `/v1/sale/sales/{sale}/fulfillments/{fulfillment}/complete` | `sale_sale.complete_fulfillment` | Hand a ready fulfillment over: its blocked goods leave the stock, once. |
 
-Lines and transitions have no permission of their own. A sale is never deleted.
+Lines, their sources and transitions have no permission of their own. A sale is never deleted. Drafts take `lines.*.sources` (`counter`, `bill_and_hold`) or `lines.*.preferred_sources` (`progress_billing`), rendered with `include=lines.sources,lines.preferred_sources`; a line renders `delivered_quantity` and `left_to_deliver`.
 
 ## Root routes
 

@@ -1,0 +1,416 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Testing\TestResponse;
+use Lahatre\Catalog\Models\PriceLevel;
+use Lahatre\Catalog\Models\ProductVariant;
+use Lahatre\Catalog\Models\StockLocation;
+use Lahatre\Customer\Models\Customer;
+use Lahatre\Inventory\Models\InventoryStock;
+use Lahatre\Sale\Enums\FulfillmentStatus;
+use Lahatre\Sale\Models\Fulfillment;
+use Lahatre\Sale\Models\Sale;
+use Lahatre\Sale\Models\SaleLine;
+use Lahatre\Sale\Models\SaleLineSource;
+use Lahatre\Tax\Tests\Concerns\InteractsWithTaxTenant;
+
+uses(DatabaseTransactions::class, InteractsWithTaxTenant::class);
+
+const SALE_FULFILLMENT_PERMISSIONS = [
+    'sale_sale.create', 'sale_sale.update', 'sale_sale.approve',
+    'sale_sale.confirm', 'sale_sale.cancel', 'sale_sale.change_sources',
+    'sale_sale.create_fulfillment', 'sale_sale.update_fulfillment', 'sale_sale.delete_fulfillment',
+    'sale_sale.prepare_fulfillment', 'sale_sale.complete_fulfillment',
+];
+
+beforeEach(function (): void {
+    $this->withoutMiddleware(ThrottleRequests::class);
+    $this->setUpTaxTenant();
+    $this->authenticateTaxMember(SALE_FULFILLMENT_PERMISSIONS);
+
+    $this->retail = PriceLevel::factory()->create(['organization_id' => $this->organization->id, 'name' => 'retail']);
+    $this->customer = Customer::factory()->create(['organization_id' => $this->organization->id, 'name' => 'Ada']);
+    $this->main = saleWarehouse('Main');
+    $this->spare = saleWarehouse('Spare');
+    $this->rice = saleStockedVariant('Rice', $this->retail->id);
+    saleStockLot($this->rice, $this->main, 10);
+    saleStockLot($this->rice, $this->spare, 10);
+});
+
+/**
+ * An approved sale; each line is [variant, kg, [[warehouse, kg], ...]].
+ *
+ * @param  list<array{0: ProductVariant, 1: int, 2?: list<array{0: StockLocation, 1: int}>}>  $lines
+ */
+function approvedSaleWithSources(string $mode, array $lines): Sale
+{
+    $saleId = (string) test()->postJson('/v1/sale/sales?response=resource', [
+        'customer_id' => test()->customer->id,
+        'mode'        => $mode,
+        'lines'       => pricedSaleLines(array_map(fn (array $line): array => array_filter([
+            'catalog_item_id' => $line[0]->id,
+            'unit_code'       => 'kg',
+            'quantity'        => $line[1],
+            'sources'         => isset($line[2]) ? array_map(fn (array $source): array => ['stock_location_id' => $source[0]->id, 'quantity' => $source[1]], $line[2]) : null,
+        ], fn (mixed $value): bool => $value !== null), $lines), test()->retail->id),
+    ])->assertCreated()->json('data.id');
+    test()->postJson("/v1/sale/sales/{$saleId}/validate", ['version' => 1])->assertNoContent();
+
+    return Sale::query()->findOrFail($saleId);
+}
+
+function confirmedSaleWithSources(string $mode, array $lines): Sale
+{
+    $sale = approvedSaleWithSources($mode, $lines);
+    test()->postJson("/v1/sale/sales/{$sale->id}/confirm")->assertNoContent();
+
+    return $sale->refresh();
+}
+
+function lineOf(Sale $sale, ProductVariant $variant): SaleLine
+{
+    return SaleLine::query()->where('sale_id', $sale->id)->where('catalog_item_id', $variant->id)->firstOrFail();
+}
+
+/** @param list<array{0: SaleLine, 1: StockLocation|null, 2: int}> $lines */
+function draftFulfillment(Sale $sale, array $lines): TestResponse
+{
+    return test()->postJson("/v1/sale/sales/{$sale->id}/fulfillments?response=resource&include=lines", [
+        'lines' => array_map(fn (array $line): array => array_filter([
+            'sale_line_id'      => $line[0]->id,
+            'stock_location_id' => $line[1]?->id,
+            'quantity'          => $line[2],
+        ], fn (mixed $value): bool => $value !== null), $lines),
+    ]);
+}
+
+function fulfillmentGesture(Sale $sale, string $fulfillmentId, string $gesture): TestResponse
+{
+    return test()->postJson("/v1/sale/sales/{$sale->id}/fulfillments/{$fulfillmentId}/{$gesture}?response=resource");
+}
+
+/** @return array{on_hand: float, blocked: float} */
+function riceAt(StockLocation $warehouse): array
+{
+    return [
+        'remaining' => saleStockInKg(test()->rice, $warehouse),
+        'blocked'   => saleStockInKg(test()->rice, $warehouse, 'blocked'),
+    ];
+}
+
+/** @param list<array{0: StockLocation, 1: int}> $sources */
+function changeHeldSources(Sale $sale, SaleLine $line, array $sources): TestResponse
+{
+    return test()->putJson("/v1/sale/sales/{$sale->id}/sources", [
+        'lines' => [['sale_line_id' => $line->id, 'sources' => array_map(fn (array $source): array => ['stock_location_id' => $source[0]->id, 'quantity' => $source[1]], $sources)]],
+    ]);
+}
+
+function sourceOf(SaleLine $line, StockLocation $warehouse): ?SaleLineSource
+{
+    return SaleLineSource::query()->where('sale_line_id', $line->id)->where('stock_location_id', $warehouse->id)->first();
+}
+
+it('hands a counter sale over at confirmation, from its sources, untracked lines whole', function (): void {
+    $water = saleStockedVariant('Water', $this->retail->id, isTracked: false);
+    $sale = confirmedSaleWithSources('counter', [
+        [$this->rice, 7, [[$this->main, 4], [$this->spare, 3]]],
+        [$water, 2],
+    ]);
+
+    $fulfillment = Fulfillment::query()->where('sale_id', $sale->id)->sole();
+    $rice = lineOf($sale, $this->rice);
+
+    expect($fulfillment->status)->toBe(FulfillmentStatus::Completed)
+        ->and($fulfillment->number)->toStartWith('FL-')
+        ->and(riceAt($this->main))->toBe(['remaining' => 6.0, 'blocked' => 0.0])
+        ->and(riceAt($this->spare))->toBe(['remaining' => 7.0, 'blocked' => 0.0])
+        ->and($rice->delivered_quantity)->toBe($rice->quantity)
+        ->and(lineOf($sale, $water)->delivered_quantity)->toBe(lineOf($sale, $water)->quantity)
+        ->and(sourceOf($rice, $this->main)->delivered_quantity)->toBe(sourceOf($rice, $this->main)->quantity)
+        ->and($fulfillment->lines()->whereNull('stock_location_id')->count())->toBe(1)
+        ->and($fulfillment->lines()->where('stock_location_id', $this->main->id)->value('total_cost'))->toBeGreaterThan(0)
+        ->and($sale->refresh()->is_fully_delivered)->toBeTrue();
+
+    $this->getJson("/v1/sale/sales/{$sale->id}?include=lines")
+        ->assertJsonPath('data.lines.0.delivered_quantity', 7)
+        ->assertJsonPath('data.lines.0.left_to_deliver', 0);
+});
+
+it('refuses to confirm a counter sale the stock no longer covers, moving nothing', function (): void {
+    $sale = approvedSaleWithSources('counter', [[$this->rice, 4, [[$this->main, 4]]]]);
+    InventoryStock::query()->update(['remaining' => 0, 'quantity' => 0]);
+
+    $this->postJson("/v1/sale/sales/{$sale->id}/confirm")
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.confirmation_blocked')
+        ->assertJsonPath('context.blocked_by', 'sale.stock_short');
+
+    expect($sale->refresh()->status->value)->toBe('approved')
+        ->and(Fulfillment::query()->where('sale_id', $sale->id)->exists())->toBeFalse();
+});
+
+it('takes no fulfillment on a counter sale', function (): void {
+    $sale = confirmedSaleWithSources('counter', [[$this->rice, 4, [[$this->main, 4]]]]);
+
+    draftFulfillment($sale, [[lineOf($sale, $this->rice), $this->main, 1]])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.fulfillments_not_taken');
+});
+
+it('blocks a bill and hold sale at confirmation and hands it over from the blocked goods', function (): void {
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 7, [[$this->main, 4], [$this->spare, 3]]]]);
+    $line = lineOf($sale, $this->rice);
+
+    expect(riceAt($this->main))->toBe(['remaining' => 6.0, 'blocked' => 4.0])
+        ->and(riceAt($this->spare))->toBe(['remaining' => 7.0, 'blocked' => 3.0]);
+
+    $fulfillmentId = (string) draftFulfillment($sale, [[$line, $this->main, 3]])->assertCreated()->assertJsonPath('data.status', 'draft')->json('data.id');
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertOk()->assertJsonPath('data.status', 'ready');
+    expect(riceAt($this->main))->toBe(['remaining' => 6.0, 'blocked' => 4.0]);
+
+    fulfillmentGesture($sale, $fulfillmentId, 'complete')->assertOk()->assertJsonPath('data.status', 'completed');
+
+    expect(riceAt($this->main))->toBe(['remaining' => 6.0, 'blocked' => 1.0])
+        ->and(sourceOf($line, $this->main)->delivered_quantity)->toBe(sourceOf($line, $this->main)->quantity - (int) (sourceOf($line, $this->main)->quantity / 4))
+        ->and($line->refresh()->delivered_quantity)->toBe((int) ($line->quantity * 3 / 7));
+
+    fulfillmentGesture($sale, $fulfillmentId, 'complete')
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.fulfillment_not_in_status');
+    expect(riceAt($this->main))->toBe(['remaining' => 6.0, 'blocked' => 1.0]);
+});
+
+it('keeps a bill and hold fulfillment within its line sources', function (): void {
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 7, [[$this->main, 4], [$this->spare, 3]]]]);
+    $line = lineOf($sale, $this->rice);
+    $elsewhere = saleWarehouse('Elsewhere');
+
+    draftFulfillment($sale, [[$line, $elsewhere, 1]])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.fulfillment_outside_sources');
+    draftFulfillment($sale, [[$line, $this->spare, 4]])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.fulfillment_exceeds_left');
+
+    $first = (string) draftFulfillment($sale, [[$line, $this->spare, 2]])->assertCreated()->json('data.id');
+    $second = (string) draftFulfillment($sale, [[$line, $this->spare, 2]])->assertCreated()->json('data.id');
+    fulfillmentGesture($sale, $first, 'ready')->assertOk();
+    draftFulfillment($sale, [[$line, $this->spare, 2]])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.fulfillment_exceeds_left');
+    fulfillmentGesture($sale, $second, 'ready')
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.fulfillment_exceeds_left');
+});
+
+it('asks for a warehouse for a tracked item and none for an untracked one', function (): void {
+    $water = saleStockedVariant('Water', $this->retail->id, isTracked: false);
+    $sale = confirmedSaleWithSources('progress_billing', [[$this->rice, 4], [$water, 2]]);
+
+    draftFulfillment($sale, [[lineOf($sale, $this->rice), null, 1]])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.fulfillment_warehouses_missing');
+    draftFulfillment($sale, [[lineOf($sale, $water), $this->main, 1]])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.sources_on_untracked_items');
+
+    $fulfillmentId = (string) draftFulfillment($sale, [[lineOf($sale, $water), null, 2]])->assertCreated()->json('data.id');
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertOk();
+    fulfillmentGesture($sale, $fulfillmentId, 'complete')->assertOk();
+
+    expect(lineOf($sale, $water)->delivered_quantity)->toBe(lineOf($sale, $water)->quantity)
+        ->and(SaleLineSource::query()->where('sale_line_id', lineOf($sale, $water)->id)->exists())->toBeFalse();
+});
+
+it('changes where the undelivered goods of an active bill and hold sale are held, keeping what was delivered', function (): void {
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 7, [[$this->main, 4], [$this->spare, 3]]]]);
+    $line = lineOf($sale, $this->rice);
+    $fulfillmentId = (string) draftFulfillment($sale, [[$line, $this->main, 2]])->json('data.id');
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertOk();
+    fulfillmentGesture($sale, $fulfillmentId, 'complete')->assertOk();
+
+    changeHeldSources($sale, $line, [[$this->main, 1], [$this->spare, 6]])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.committed_sources_dropped');
+    changeHeldSources($sale, $line, [[$this->spare, 7]])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.committed_sources_dropped');
+
+    changeHeldSources($sale, $line, [[$this->main, 2], [$this->spare, 5]])->assertNoContent();
+
+    expect(riceAt($this->main))->toBe(['remaining' => 8.0, 'blocked' => 0.0])
+        ->and(riceAt($this->spare))->toBe(['remaining' => 5.0, 'blocked' => 5.0])
+        ->and(sourceOf($line, $this->main)->delivered_quantity)->toBe(sourceOf($line, $this->main)->quantity)
+        ->and(sourceOf($line, $this->spare)->delivered_quantity)->toBe(0)
+        ->and($sale->refresh()->status->value)->toBe('active');
+});
+
+it('moves only the free part while a fulfillment is ready, leaving what it holds blocked', function (): void {
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 7, [[$this->main, 4], [$this->spare, 3]]]]);
+    $line = lineOf($sale, $this->rice);
+    $fulfillmentId = (string) draftFulfillment($sale, [[$line, $this->main, 3]])->json('data.id');
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertOk();
+
+    changeHeldSources($sale, $line, [[$this->main, 2], [$this->spare, 5]])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.committed_sources_dropped');
+
+    changeHeldSources($sale, $line, [[$this->main, 3], [$this->spare, 4]])->assertNoContent();
+    expect(riceAt($this->main))->toBe(['remaining' => 7.0, 'blocked' => 3.0])
+        ->and(riceAt($this->spare))->toBe(['remaining' => 6.0, 'blocked' => 4.0]);
+
+    fulfillmentGesture($sale, $fulfillmentId, 'complete')->assertOk();
+    expect(riceAt($this->main))->toBe(['remaining' => 7.0, 'blocked' => 0.0])
+        ->and(sourceOf($line, $this->main)->delivered_quantity)->toBe(sourceOf($line, $this->main)->quantity);
+});
+
+it('refuses new held sources the stock does not cover, changing nothing', function (): void {
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 12, [[$this->main, 6], [$this->spare, 6]]]]);
+    $line = lineOf($sale, $this->rice);
+
+    $this->putJson("/v1/sale/sales/{$sale->id}/sources", [
+        'lines' => [['sale_line_id' => $line->id, 'sources' => [['stock_location_id' => $this->main->id, 'quantity' => 12]]]],
+    ])->assertUnprocessable()->assertJsonPath('code', 'sale.stock_short');
+
+    expect(riceAt($this->main))->toBe(['remaining' => 4.0, 'blocked' => 6.0])
+        ->and(riceAt($this->spare))->toBe(['remaining' => 4.0, 'blocked' => 6.0]);
+});
+
+it('hands a progress billing sale over fulfillment by fulfillment, recording where the goods left from', function (): void {
+    $sale = confirmedSaleWithSources('progress_billing', [[$this->rice, 9]]);
+    $line = lineOf($sale, $this->rice);
+    expect(riceAt($this->main))->toBe(['remaining' => 10.0, 'blocked' => 0.0]);
+
+    $first = (string) draftFulfillment($sale, [[$line, $this->main, 3], [$line, $this->spare, 1]])->assertCreated()->json('data.id');
+    fulfillmentGesture($sale, $first, 'ready')->assertOk();
+    expect(riceAt($this->main))->toBe(['remaining' => 7.0, 'blocked' => 3.0]);
+
+    fulfillmentGesture($sale, $first, 'unready')->assertOk()->assertJsonPath('data.status', 'draft');
+    expect(riceAt($this->main))->toBe(['remaining' => 10.0, 'blocked' => 0.0]);
+
+    fulfillmentGesture($sale, $first, 'ready')->assertOk();
+    fulfillmentGesture($sale, $first, 'complete')->assertOk();
+    expect(riceAt($this->main))->toBe(['remaining' => 7.0, 'blocked' => 0.0])
+        ->and(riceAt($this->spare))->toBe(['remaining' => 9.0, 'blocked' => 0.0]);
+
+    $second = (string) draftFulfillment($sale, [[$line, $this->main, 2]])->json('data.id');
+    fulfillmentGesture($sale, $second, 'ready')->assertOk();
+    fulfillmentGesture($sale, $second, 'complete')->assertOk();
+
+    $this->getJson("/v1/sale/sales/{$sale->id}?include=lines.sources")
+        ->assertJsonPath('data.lines.0.delivered_quantity', 6)
+        ->assertJsonPath('data.lines.0.left_to_deliver', 3)
+        ->assertJsonPath('data.lines.0.sources.0.stock_location_id', $this->main->id)
+        ->assertJsonPath('data.lines.0.sources.0.quantity', 5)
+        ->assertJsonPath('data.lines.0.sources.0.delivered_quantity', 5)
+        ->assertJsonPath('data.lines.0.sources.1.quantity', 1);
+
+    draftFulfillment($sale, [[$line, $this->main, 4]])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.fulfillment_exceeds_left');
+});
+
+it('refuses to make a progress billing fulfillment ready when the stock is short, moving nothing', function (): void {
+    $sale = confirmedSaleWithSources('progress_billing', [[$this->rice, 15]]);
+    $fulfillmentId = (string) draftFulfillment($sale, [[lineOf($sale, $this->rice), $this->main, 12]])->json('data.id');
+
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.stock_short')
+        ->assertJsonPath('context.shortages.0.stock_location_id', $this->main->id);
+
+    expect(riceAt($this->main))->toBe(['remaining' => 10.0, 'blocked' => 0.0])
+        ->and(Fulfillment::query()->findOrFail($fulfillmentId)->status)->toBe(FulfillmentStatus::Draft);
+});
+
+it('replaces and deletes only a draft fulfillment', function (): void {
+    $sale = confirmedSaleWithSources('progress_billing', [[$this->rice, 9]]);
+    $line = lineOf($sale, $this->rice);
+    $fulfillmentId = (string) draftFulfillment($sale, [[$line, $this->main, 3]])->json('data.id');
+
+    $this->putJson("/v1/sale/sales/{$sale->id}/fulfillments/{$fulfillmentId}?response=resource&include=lines", [
+        'lines' => [['sale_line_id' => $line->id, 'stock_location_id' => $this->spare->id, 'quantity' => 2]],
+    ])->assertOk()->assertJsonPath('data.lines.0.stock_location_id', $this->spare->id)->assertJsonPath('data.lines.0.quantity', 2);
+
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertOk();
+    $this->deleteJson("/v1/sale/sales/{$sale->id}/fulfillments/{$fulfillmentId}")
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.fulfillment_not_in_status');
+
+    fulfillmentGesture($sale, $fulfillmentId, 'unready')->assertOk();
+    $this->deleteJson("/v1/sale/sales/{$sale->id}/fulfillments/{$fulfillmentId}")->assertNoContent();
+    $this->getJson("/v1/sale/sales/{$sale->id}/fulfillments")->assertOk()->assertJsonCount(0, 'data');
+});
+
+it('refuses a fulfillment on a sale that is not confirmed', function (): void {
+    $sale = approvedSaleWithSources('progress_billing', [[$this->rice, 9]]);
+
+    draftFulfillment($sale, [[lineOf($sale, $this->rice), $this->main, 1]])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.sale_not_active');
+});
+
+it('refuses to cancel a sale once its goods moved in the stock', function (string $mode): void {
+    $sale = confirmedSaleWithSources($mode, [[$this->rice, 4, $mode === 'progress_billing' ? null : [[$this->main, 4]]]]);
+
+    $this->postJson("/v1/sale/sales/{$sale->id}/cancel")
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.stock_moved');
+})->with(['counter', 'bill_and_hold']);
+
+it('cancels a progress billing sale until a fulfillment is ready', function (): void {
+    $sale = confirmedSaleWithSources('progress_billing', [[$this->rice, 4]]);
+    $fulfillmentId = (string) draftFulfillment($sale, [[lineOf($sale, $this->rice), $this->main, 1]])->json('data.id');
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertOk();
+
+    $this->postJson("/v1/sale/sales/{$sale->id}/cancel")->assertUnprocessable()->assertJsonPath('code', 'sale.stock_moved');
+
+    fulfillmentGesture($sale, $fulfillmentId, 'unready')->assertOk();
+    $this->postJson("/v1/sale/sales/{$sale->id}/cancel")->assertNoContent();
+});
+
+it('needs the fulfillment permission of each gesture', function (): void {
+    $sale = confirmedSaleWithSources('progress_billing', [[$this->rice, 4]]);
+    $fulfillmentId = (string) draftFulfillment($sale, [[lineOf($sale, $this->rice), $this->main, 1]])->json('data.id');
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertOk();
+
+    $this->authenticateTaxMember(array_values(array_diff(SALE_FULFILLMENT_PERMISSIONS, ['sale_sale.complete_fulfillment'])));
+    app('auth')->forgetGuards();
+
+    fulfillmentGesture($sale, $fulfillmentId, 'complete')->assertForbidden();
+    fulfillmentGesture($sale, $fulfillmentId, 'unready')->assertOk();
+});
+
+it('never reaches a fulfillment through another sale', function (): void {
+    $sale = confirmedSaleWithSources('progress_billing', [[$this->rice, 4]]);
+    $other = confirmedSaleWithSources('progress_billing', [[$this->rice, 4]]);
+    $fulfillmentId = (string) draftFulfillment($sale, [[lineOf($sale, $this->rice), $this->main, 1]])->json('data.id');
+
+    $this->getJson("/v1/sale/sales/{$other->id}/fulfillments/{$fulfillmentId}")->assertNotFound();
+    draftFulfillment($other, [[lineOf($sale, $this->rice), $this->main, 1]])
+        ->assertJsonValidationErrors(['lines.0.sale_line_id']);
+});
+
+it('marks a sale fully delivered once its last fulfillment completes, and filters on it', function (): void {
+    $sale = confirmedSaleWithSources('progress_billing', [[$this->rice, 5]]);
+    $line = lineOf($sale, $this->rice);
+    $deliver = function (int $kilograms) use ($sale, $line): void {
+        $fulfillmentId = (string) draftFulfillment($sale, [[$line, $this->main, $kilograms]])->json('data.id');
+        fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertOk();
+        fulfillmentGesture($sale, $fulfillmentId, 'complete')->assertOk();
+    };
+
+    $deliver(3);
+    $this->getJson("/v1/sale/sales/{$sale->id}")->assertJsonPath('data.is_fully_delivered', false);
+
+    $deliver(2);
+    $this->getJson("/v1/sale/sales/{$sale->id}")->assertJsonPath('data.is_fully_delivered', true);
+
+    $pending = confirmedSaleWithSources('progress_billing', [[$this->rice, 1]]);
+    expect($this->getJson('/v1/sale/sales?is_fully_delivered=1')->json('data.*.id'))->toBe([$sale->id])
+        ->and($this->getJson('/v1/sale/sales?is_fully_delivered=0')->json('data.*.id'))->toContain($pending->id)->not->toContain($sale->id);
+});

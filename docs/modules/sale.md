@@ -220,7 +220,47 @@ changed tax bracket the line does not reach, does not count. A tax that changes
 an amount refuses, even with `keep_approved_prices`. It names the lines that
 differ by their SKU and unit code. If nothing differs, the sale stays as it was
 approved, copies included: it only sets `confirmed_at` and becomes `active`.
-The version does not grow. It creates no invoice and takes no stock out.
+The version does not grow. It creates no invoice. The stock follows the mode
+(see [Fulfillment](#fulfillment)): a `counter` sale is handed over at once
+from its sources, a `bill_and_hold` sale blocks them, a `progress_billing`
+sale moves nothing. A stock that moved since validation refuses the
+confirmation, and nothing moves.
+
+## Fulfillment
+
+The full design is in [the fulfillment spec](../../app-modules/sale/docs/specs/fulfillment.md).
+Each mode is one `FulfillmentFlow` (`SaleMode::flow()`); the services ask it
+what moves instead of testing the mode.
+
+- **Sources** (`sale_line_sources`): where a line's goods leave from, one row
+  per line and warehouse, with an optional ordered list of lots
+  (`stock_ids`). In `counter` and `bill_and_hold` the seller writes them with
+  the draft, and every line whose item tracks stock must be wholly sourced at
+  validation, which previews the `out` or `block` and names every shortage by
+  line and warehouse (`sale.stock_short`). In `progress_billing` they are
+  never written by the seller: completed fulfillments create and raise them,
+  so they record where the goods left from. `delivered_quantity` counts what
+  each source handed over.
+- **Preferred sources** (`sale_line_preferred_sources`), `progress_billing`
+  only: the seller's wish, optional, partial, binding nothing.
+- **Changing sources** (`PUT sales/{sale}/sources`, `change_sources`) while
+  waiting for approval or approved, same checks as validation, keeping the
+  approval; on an active `bill_and_hold` sale too, keeping what each source
+  delivered or a ready fulfillment holds there; the free part the sale blocks
+  is released and the new free parts blocked at once. Refused in
+  `progress_billing`.
+- **Fulfillments** (`sale_fulfillments`, `FL-{YEAR}-{SEQ}`): `draft` (nothing
+  moves), `ready` (picked: a `progress_billing` fulfillment blocks its goods
+  under its own reference; a `bill_and_hold` one moves nothing, the sale
+  already blocks them), `completed` (an `out` taking the blocked goods; each
+  line keeps its `total_cost`). A fulfillment never takes more than is left to
+  deliver once the other ready fulfillments are counted, per line and, in
+  `bill_and_hold`, per source. A line renders `delivered_quantity` and
+  `left_to_deliver`; the sale keeps `is_fully_delivered`, set when a
+  fulfillment completes the last of its lines, and lists filter on it. A `counter` sale takes no fulfillment: confirmation
+  records one, completed.
+- **Cancel** is refused once goods moved: blocked by the sale, or taken or
+  blocked by a ready or completed fulfillment.
 
 ## What a sale holds
 
@@ -437,11 +477,16 @@ its relations in that answer.
 The policies declare the permissions (`#[Permissions]`). `sale_setting` has
 only `view` and `update`: the settings are always those of the current
 organization, so there is no list, create or delete. `sale_sale` has `view`,
-`create`, `update`, `approve`, `confirm` and `cancel` (`resume` uses `cancel`).
+`create`, `update`, `approve`, `confirm`, `cancel` (`resume` uses `cancel`)
+and `change_sources`.
 `update` covers writing the draft and the gestures that move it back and forth
 (validate, reopen, abandon); `approve` covers approving and
 rejecting. A sale is never deleted, so there is no `sale_sale.delete`.
-`sale_line` and `sale_transition` have no policy and no permission. See
+`sale_sale` also carries the fulfillment gestures: `create_fulfillment`,
+`update_fulfillment`, `delete_fulfillment`, `prepare_fulfillment` (ready and
+back to draft) and `complete_fulfillment`; reading fulfillments is
+`sale_sale.view`. `sale_line`, its sources, `sale_fulfillment` and
+`sale_transition` have no policy and no permission. See
 [IAM permissions](../iam/permissions.md).
 
 ## Refusals
@@ -475,6 +520,14 @@ and must be reopened to be changed.
 | Confirming an approved credit whose due date that applies has passed. | The message adds that the sale is locked: reopen it, type a due date from today on, validate again. |
 | At confirmation, a catalog price moved since the approval, at the line's level or at the customer's new level (names SKU, unit, level, approved and current price). | Confirm with `keep_approved_prices: true` to sell at the approved prices, or reopen the sale to take the new ones. |
 | Amounts changed since the calculation, by a tax (names SKU and unit code). | Reopen the sale, read it again, validate it, then confirm. |
+| Sources sent in `progress_billing`, or preferred sources in another mode. | Send the other kind, or leave them out. |
+| Sources on an item that tracks no stock; a warehouse deleted or inactive. | Remove those sources; choose an active warehouse. |
+| Sources or preferred sources adding up to more than the line; at validation or on a change, tracked lines not wholly sourced. | Fix the quantities of the sources. |
+| The stock does not cover the sources (names line, warehouse, asked and available). | Take the goods from other warehouses or lots, or receive stock. |
+| Changing sources in a status that no longer allows it, in `progress_billing`, or dropping what a source delivered or a ready fulfillment holds. | Keep each of those warehouses with at least that quantity. |
+| A fulfillment on a sale not active, or on a `counter` sale; a gesture its status does not allow. | Confirm the sale first; a `counter` sale was handed over at confirmation. |
+| A fulfillment line without a warehouse for a tracked item, outside the line's sources (`bill_and_hold`), or over what is left to deliver. | Name the warehouse, take from the sources, lower the quantity. |
+| Cancelling a sale whose goods moved in the stock. | Waits for returns. |
 
 The tax engine may also refuse with a `TaxException` when the taxes of a line
 cannot be calculated; see the [tax module](tax.md).
@@ -499,11 +552,9 @@ cannot be calculated; see the [tax module](tax.md).
   amount of a payment are derived from the allocations, never kept as a
   balance of their own. Allocations exceed neither what the payment has
   available nor what the invoice still owes.
-- A delivery is prepared as a draft, which touches no stock and needs no
-  payment, then completed or cancelled. Completing it checks the paid share
-  and the quantities left to deliver again inside its transaction, and
-  completing it twice never moves stock twice. Goods coming back go through a
-  return, never through an edit of a completed delivery.
+- Completing a fulfillment will check the paid share once payments exist.
+  Goods coming back go through a return, never through an edit of a
+  completed fulfillment.
 - Corrections stay distinct: a credit note corrects an invoice, a return
   takes back delivered quantities, a refund is money actually given back,
   and reversing a payment voids a mistaken one without claiming a refund.
@@ -514,15 +565,10 @@ cannot be calculated; see the [tax module](tax.md).
   limit, a credit to the customer is granted without approval; going over
   the limit, or past the due date, is what needs an approval. Today every
   credit needs one.
-- The default stock location of an immediate delivery.
 - A confirmed sale of an inactive customer is still delivered, invoiced and
   paid, and credit notes, returns and refunds stay possible. Stopping the
   deliveries of a customer who does not pay is a separate, deliberate hold (a
   credit hold), to come with the customer wallet, not the inactive flag.
-- In `bill_and_hold` the goods are sold but still in stock: they must be
-  reserved at confirmation so they are not sold to someone else.
-- An immediate delivery without stock refuses the confirmation. The ways out:
-  a deferred delivery, a corrected stock, or dropping the line or the sale.
 - Giving up what remains to deliver closes a sale early; it then becomes
   `completed` by itself. A mark on the sale says a remainder was given up, and
   each line keeps the quantity given up; it is not a status. In the modes

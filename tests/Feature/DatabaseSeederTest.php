@@ -31,5 +31,6 @@ it('seeds a coherent and idempotent development dataset', function (): void {
     $this->assertDatabaseCount('inventory_locations', 2);
     $this->assertDatabaseCount('customer_customers', 4);
     $this->assertDatabaseHas('customer_customers', ['is_walk_in' => true]);
-    $this->assertDatabaseCount('inventory_transactions', 1);
+    // the stock received, then the block of the active bill_and_hold sale
+    $this->assertDatabaseCount('inventory_transactions', 2);
 });

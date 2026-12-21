@@ -196,10 +196,15 @@ simulate the taxes of a sale, which does not grant `tax_profile.view`
 with their tax or profile. See the [tax module](../modules/tax.md#permissions).
 
 The sale module declares `sale_sale.view`, `create`, `update`, `approve`
-(approve and reject), `confirm` and `cancel`, and `sale_setting.view` and
+(approve and reject), `confirm`, `cancel`, `change_sources` (replacing
+where the goods of a validated sale leave from) and the fulfillment gestures, and `sale_setting.view` and
 `update`. Writing a draft and validating, reopening or abandoning a sale need
 `sale_sale.update`. A sale is never deleted, so there is no
-`sale_sale.delete`. Lines and transitions have no permission of their own.
+`sale_sale.delete`. Fulfillments are gestures on the sale:
+`create_fulfillment`, `update_fulfillment`, `delete_fulfillment`,
+`prepare_fulfillment` (ready and back to draft) and `complete_fulfillment`;
+reading them is `sale_sale.view`, implied by any of these. Lines, their
+sources, fulfillments and transitions have no permission of their own.
 See the [sale module](../modules/sale.md#permissions).
 
 ## 5. Checking a permission

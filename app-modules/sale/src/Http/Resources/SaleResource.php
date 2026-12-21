@@ -38,6 +38,7 @@ class SaleResource extends ApiResource
             ->field('lines_tax_total', columns: ['lines_tax_total', 'currency_code'], computedBy: fn (Model $sale): string => self::decimal($sale, 'lines_tax_total'))
             ->field('lines_total', columns: ['lines_total', 'currency_code'], computedBy: fn (Model $sale): string => self::decimal($sale, 'lines_total'))
             ->field('total', columns: ['total', 'currency_code'], computedBy: fn (Model $sale): string => self::decimal($sale, 'total'))
+            ->field('is_fully_delivered')
             ->field('confirmed_at')
             ->field('cancelled_at')
             ->field('created_by_member_id')
@@ -46,7 +47,8 @@ class SaleResource extends ApiResource
             // a sale holds at most 250 lines, all rendered
             ->include('lines', SaleLineResource::class, limit: 250)
             ->include('customer', CustomerResource::class)
-            ->include('transitions', SaleTransitionResource::class);
+            ->include('transitions', SaleTransitionResource::class)
+            ->include('fulfillments', FulfillmentResource::class);
     }
 
     private static function mode(Model $sale): ?SaleMode
