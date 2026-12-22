@@ -511,12 +511,6 @@ Références et contexte : [rapport business](documentation-audit/business-repor
 
 ## Stock et composants partagés
 
-### Q69. Lots déjà expirés.
-
-Constat : FEFO les place en premier mais ne bloque pas leur consommation ; les filtres « expire avant » les incluent. Souhaites-tu laisser volontairement l'interdiction à chaque processus métier ? Quelle règle utiliserait un module de vente ou de préparation ? Source : `Services/InventoryService.php:1067`.
-
-Références et contexte : [rapport foundation](documentation-audit/foundation-report.md).
-
 ### Q70. Valorisation des hausses d'inventaire.
 
 Constat : il faut du stock fonctionnel existant pour calculer la moyenne, caller coût/devise sont supprimés. Comment souhaites-tu traiter la première découverte d'un stock physique ou une correction quand il ne reste aucun lot ? Pourquoi ignorer les champs plutôt que les rejeter ? Sources : `Services/InventoryService.php:1035`, `Validation/TransactionValidator.php:94`.
