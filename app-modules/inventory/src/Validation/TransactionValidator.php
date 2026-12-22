@@ -150,14 +150,19 @@ class TransactionValidator
             'movements.*.unit_code' => ['required', 'string'],
 
             // Basic format/type checks
-            'movements.*.total_cost'      => ['nullable', 'numeric', 'min:0'],
-            'movements.*.currency_code'   => ['nullable', 'string', 'size:3'],
-            'movements.*.expiration_date' => ['nullable', new YmdDate],
-            'movements.*.metadata'        => ['nullable', 'array'],
-            'movements.*.strategy'        => ['nullable', Rule::enum(DeductionStrategy::class)],
-            'movements.*.stock_ids'       => ['nullable', 'array'],
-            'movements.*.stock_ids.*'     => ['string'],
-            'movements.*.stock_metadata'  => ['nullable', 'array'],
+            'movements.*.total_cost'         => ['nullable', 'numeric', 'min:0'],
+            'movements.*.currency_code'      => ['nullable', 'string', 'size:3'],
+            'movements.*.expiration_date'    => ['nullable', new YmdDate],
+            'movements.*.expiration_unknown' => [
+                'nullable',
+                'boolean',
+                'prohibited_unless:transaction_type,'.TransactionType::In->value.','.TransactionType::Adjustment->value,
+            ],
+            'movements.*.metadata'       => ['nullable', 'array'],
+            'movements.*.strategy'       => ['nullable', Rule::enum(DeductionStrategy::class)],
+            'movements.*.stock_ids'      => ['nullable', 'array'],
+            'movements.*.stock_ids.*'    => ['string'],
+            'movements.*.stock_metadata' => ['nullable', 'array'],
         ];
     }
 
@@ -372,19 +377,16 @@ class TransactionValidator
                     );
                 }
 
-                if ($txType === TransactionType::In && $type === MovementType::In) {
-                    if ($item->is_expirable && ($m['expiration_date'] ?? null) === null && !$allowLegacyExpiration) {
-                        $validator->errors()->add(
-                            "movements.{$index}.expiration_date",
-                            __('inventory::validation.expiration_date_required_for_expirable_item')
-                        );
-                    }
+                // a reversal brings the goods back as they left, whatever the item says today
+                if ($txType === TransactionType::In && $type === MovementType::In && !$allowLegacyExpiration) {
+                    $expirationErrors = LotExpirationRules::errors(
+                        $item,
+                        ($m['expiration_date'] ?? null) !== null,
+                        filter_var($m['expiration_unknown'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                    );
 
-                    if (!$item->is_expirable && ($m['expiration_date'] ?? null) !== null) {
-                        $validator->errors()->add(
-                            "movements.{$index}.expiration_date",
-                            __('inventory::validation.expiration_date_prohibited_for_non_expirable_item')
-                        );
+                    foreach ($expirationErrors as $field => $message) {
+                        $validator->errors()->add("movements.{$index}.{$field}", $message);
                     }
                 }
             }

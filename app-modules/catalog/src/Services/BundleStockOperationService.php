@@ -31,6 +31,7 @@ use Lahatre\Inventory\Models\InventoryItem;
 use Lahatre\Inventory\Models\InventoryLocation;
 use Lahatre\Inventory\Models\InventoryMovement;
 use Lahatre\Inventory\Models\InventoryTransaction;
+use Lahatre\Inventory\Validation\LotExpirationRules;
 use Lahatre\Master\Contracts\MasterInterface;
 
 final readonly class BundleStockOperationService
@@ -264,10 +265,10 @@ final readonly class BundleStockOperationService
                 );
             }
 
-            $this->validateExpirationDate($data->expirationDate, $bundleInventory, 'expiration_date', $errors);
+            $this->validateExpiration($data, $bundleInventory, '', $errors);
 
             foreach ($data->components as $component) {
-                if ($component->expirationDate !== null) {
+                if ($component->expirationDate !== null || $component->expirationUnknown) {
                     $this->addOperationFieldError(
                         $errors,
                         "components.{$component->bundleItemId}.expiration_date",
@@ -288,7 +289,7 @@ final readonly class BundleStockOperationService
                 );
             }
         } else {
-            if ($data->expirationDate !== null) {
+            if ($data->expirationDate !== null || $data->expirationUnknown) {
                 $this->addOperationFieldError(
                     $errors,
                     'expiration_date',
@@ -317,12 +318,7 @@ final readonly class BundleStockOperationService
                     );
                 }
 
-                $this->validateExpirationDate(
-                    $component->expirationDate,
-                    $componentInventory,
-                    "components.{$component->bundleItemId}.expiration_date",
-                    $errors,
-                );
+                $this->validateExpiration($component, $componentInventory, "components.{$component->bundleItemId}.", $errors);
             }
         }
 
@@ -369,26 +365,14 @@ final readonly class BundleStockOperationService
     /**
      * @param  array<string, list<string>>  $errors
      */
-    private function validateExpirationDate(
-        mixed $expirationDate,
+    private function validateExpiration(
+        BundleStockOperationData|BundleStockOperationComponentData $lot,
         InventoryItem $inventoryItem,
-        string $path,
+        string $pathPrefix,
         array &$errors,
     ): void {
-        if ($inventoryItem->is_expirable && $expirationDate === null) {
-            $this->addOperationFieldError(
-                $errors,
-                $path,
-                __('catalog::validation.bundle_stock_operation_expiration_required'),
-            );
-        }
-
-        if (!$inventoryItem->is_expirable && $expirationDate !== null) {
-            $this->addOperationFieldError(
-                $errors,
-                $path,
-                __('catalog::validation.bundle_stock_operation_expiration_prohibited'),
-            );
+        foreach (LotExpirationRules::errors($inventoryItem, $lot->expirationDate !== null, $lot->expirationUnknown) as $field => $message) {
+            $this->addOperationFieldError($errors, $pathPrefix.$field, $message);
         }
     }
 
@@ -515,14 +499,15 @@ final readonly class BundleStockOperationService
             $inventoryItem = $catalogItem->inventoryItem;
 
             $movements = [[
-                'item_id'         => $inventoryItem->id,
-                'location_id'     => $inventoryLocationId,
-                'type'            => MovementType::In,
-                'quantity'        => (string) $data->quantity,
-                'unit_code'       => $inventoryItem->base_unit_code,
-                'total_cost'      => $this->masterInterface->fromMinor((string) $totalCostMinor, $currencyCode),
-                'currency_code'   => $currencyCode,
-                'expiration_date' => $data->expirationDate?->toDateString(),
+                'item_id'            => $inventoryItem->id,
+                'location_id'        => $inventoryLocationId,
+                'type'               => MovementType::In,
+                'quantity'           => (string) $data->quantity,
+                'unit_code'          => $inventoryItem->base_unit_code,
+                'total_cost'         => $this->masterInterface->fromMinor((string) $totalCostMinor, $currencyCode),
+                'currency_code'      => $currencyCode,
+                'expiration_date'    => $data->expirationDate?->toDateString(),
+                'expiration_unknown' => $data->expirationUnknown,
             ]];
         } else {
             $movements = $this->detachIncomingMovements($bundle, $data, $totalCostMinor, $currencyCode, $inventoryLocationId);
@@ -564,14 +549,15 @@ final readonly class BundleStockOperationService
             $allocated += $cost;
 
             $movements[] = [
-                'item_id'         => $inventoryItem->id,
-                'location_id'     => $inventoryLocationId,
-                'type'            => MovementType::In,
-                'quantity'        => (string) ($data->quantity * $bundleItem->quantity),
-                'unit_code'       => $inventoryItem->base_unit_code,
-                'total_cost'      => $this->masterInterface->fromMinor((string) $cost, $currencyCode),
-                'currency_code'   => $currencyCode,
-                'expiration_date' => $component->expirationDate?->toDateString(),
+                'item_id'            => $inventoryItem->id,
+                'location_id'        => $inventoryLocationId,
+                'type'               => MovementType::In,
+                'quantity'           => (string) ($data->quantity * $bundleItem->quantity),
+                'unit_code'          => $inventoryItem->base_unit_code,
+                'total_cost'         => $this->masterInterface->fromMinor((string) $cost, $currencyCode),
+                'currency_code'      => $currencyCode,
+                'expiration_date'    => $component->expirationDate?->toDateString(),
+                'expiration_unknown' => $component->expirationUnknown,
             ];
         }
 

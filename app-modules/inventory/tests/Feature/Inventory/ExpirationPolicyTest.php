@@ -96,7 +96,7 @@ it('rejects expiration dates for inbound movements of non-expirable items', func
     ])))->toThrow(ValidationException::class, 'prohibited for a non-expirable item');
 });
 
-it('uses FEFO automatically for expirable items and puts undated legacy lots last', function (): void {
+it('uses FEFO automatically for expirable items and puts lots with an unknown date last', function (): void {
     $item = InventoryItem::factory()->create([
         'base_unit_code' => $this->unit->code,
         'is_expirable'   => true,
@@ -154,62 +154,131 @@ it('rejects incompatible explicit deduction strategies', function (): void {
         ->toThrow(ValidationException::class, 'FEFO is not available');
 });
 
-it('rejects disabling expiration while active stock has expiration dates', function (): void {
+it('takes a lot whose expiration is said to be unknown', function (): void {
+    $item = InventoryItem::factory()->create([
+        'base_unit_code' => $this->unit->code,
+        'is_expirable'   => true,
+    ]);
+    $movement = [
+        'item_id'            => $item->id,
+        'location_id'        => $this->location->id,
+        'unit_code'          => $this->unit->code,
+        'expiration_unknown' => true,
+    ];
+
+    $this->service->recordTransaction(expirationPayload($movement + [
+        'type'          => MovementType::In->value,
+        'quantity'      => 10,
+        'total_cost'    => 100,
+        'currency_code' => $this->currency->code,
+    ]));
+    $this->service->recordTransaction(expirationPayload($movement + ['quantity' => 12], TransactionType::Adjustment->value));
+
+    expect(InventoryStock::query()->where('item_id', $item->id)->orderBy('id')->pluck('expiration_date', 'quantity')->all())
+        ->toBe([10 => null, 2 => null]);
+});
+
+it('refuses an unknown expiration that contradicts the date or the item', function (bool $isExpirable, ?string $date): void {
+    $item = InventoryItem::factory()->create([
+        'base_unit_code' => $this->unit->code,
+        'is_expirable'   => $isExpirable,
+    ]);
+
+    $errors = [];
+    try {
+        $this->service->recordTransaction(expirationPayload([
+            'item_id'            => $item->id,
+            'location_id'        => $this->location->id,
+            'type'               => MovementType::In->value,
+            'quantity'           => 10,
+            'unit_code'          => $this->unit->code,
+            'total_cost'         => 100,
+            'currency_code'      => $this->currency->code,
+            'expiration_date'    => $date,
+            'expiration_unknown' => true,
+        ]));
+    } catch (ValidationException $exception) {
+        $errors = $exception->errors();
+    }
+
+    expect(array_keys($errors))->toBe(['movements.0.expiration_unknown'])
+        ->and(InventoryTransaction::query()->count())->toBe(0);
+})->with([
+    'with a date'             => [true, '2027-01-31'],
+    'item that never expires' => [false, null],
+]);
+
+it('lets an item start or stop expiring while it holds stock, and keeps the dates of its lots', function (bool $becomesExpirable, ?string $date): void {
+    $material = $this->createTestMaterial();
+    $item = $this->service->createItem($material, new InventoryItemConfigurationData(isExpirable: !$becomesExpirable));
+    $stock = InventoryStock::factory()->for($item, 'item')->for($this->location, 'location')->create([
+        'remaining'       => 5,
+        'expiration_date' => $date,
+    ]);
+
+    $this->service->updateItem($material, ['is_expirable' => $becomesExpirable]);
+
+    expect($item->refresh()->is_expirable)->toBe($becomesExpirable)
+        ->and($stock->refresh()->expiration_date?->toDateString())->toBe($date)
+        ->and(InventoryTransaction::query()->count())->toBe(0);
+})->with([
+    'starts expiring' => [true, null],
+    'stops expiring'  => [false, '2027-01-31'],
+]);
+
+it('brings goods back with the date of their lot after their item stopped expiring', function (): void {
     $material = $this->createTestMaterial();
     $item = $this->service->createItem($material, new InventoryItemConfigurationData(isExpirable: true));
     $stock = InventoryStock::factory()->for($item, 'item')->for($this->location, 'location')->create([
+        'base_unit_code'  => $item->base_unit_code,
+        'currency_code'   => $this->currency->code,
+        'quantity'        => 5,
         'remaining'       => 5,
-        'expiration_date' => today()->addDays(10),
+        'expiration_date' => '2027-01-31',
     ]);
+    $out = $this->service->recordTransaction(expirationPayload([
+        'item_id'     => $item->id,
+        'location_id' => $this->location->id,
+        'type'        => MovementType::Out->value,
+        'quantity'    => 5,
+        'unit_code'   => $item->base_unit_code,
+    ], TransactionType::Out->value));
+    $this->service->updateItem($material, ['is_expirable' => false]);
 
-    expect(fn () => $this->service->updateItem($material, ['is_expirable' => false]))
-        ->toThrow(ValidationException::class, 'active stock has expiration dates');
+    $this->service->reverseTransaction($out->id);
 
-    expect($item->refresh()->is_expirable)->toBeTrue()
-        ->and($stock->refresh()->expiration_date)->not->toBeNull()
-        ->and(InventoryTransaction::query()->count())->toBe(0);
+    expect(InventoryStock::query()->where('item_id', $item->id)->whereKeyNot($stock->id)->sole()->expiration_date->toDateString())
+        ->toBe('2027-01-31');
 });
 
-it('rejects enabling expiration while active stock is missing expiration dates', function (): void {
-    $material = $this->createTestMaterial();
-    $item = $this->service->createItem($material);
+it('brings goods back with the date their lot was corrected to since they left', function (TransactionType $type): void {
+    $item = InventoryItem::factory()->create(['base_unit_code' => $this->unit->code, 'is_expirable' => true]);
     $stock = InventoryStock::factory()->for($item, 'item')->for($this->location, 'location')->create([
-        'remaining'       => 5,
-        'expiration_date' => null,
+        'currency_code'   => $this->currency->code,
+        'quantity'        => 10,
+        'remaining'       => 10,
+        'expiration_date' => '2027-01-31',
     ]);
+    $transaction = $this->service->recordTransaction(expirationPayload([
+        'item_id'     => $item->id,
+        'location_id' => $this->location->id,
+        'quantity'    => 4,
+        'unit_code'   => $this->unit->code,
+    ] + ($type === TransactionType::Transfer
+        ? ['to_location_id' => InventoryLocation::factory()->create()->id]
+        : ['type' => MovementType::Out->value]), $type->value));
+    $stock->update(['expiration_date' => '2027-02-28']);
 
-    expect(fn () => $this->service->updateItem($material, ['is_expirable' => true]))
-        ->toThrow(ValidationException::class, 'active stock is missing expiration dates');
+    $this->service->reverseTransaction($transaction->id);
 
-    expect($item->refresh()->is_expirable)->toBeFalse()
-        ->and($stock->refresh()->expiration_date)->toBeNull()
-        ->and(InventoryTransaction::query()->count())->toBe(0);
-});
-
-it('allows expiration toggles when only exhausted stock violates the target configuration', function (): void {
-    $expirableMaterial = $this->createTestMaterial();
-    $expirableItem = $this->service->createItem(
-        $expirableMaterial,
-        new InventoryItemConfigurationData(isExpirable: true),
-    );
-    $datedStock = InventoryStock::factory()->for($expirableItem, 'item')->for($this->location, 'location')->create([
-        'remaining'       => 0,
-        'expiration_date' => today()->addDays(10),
-    ]);
-
-    $nonExpirableMaterial = $this->createTestMaterial();
-    $nonExpirableItem = $this->service->createItem($nonExpirableMaterial);
-    $undatedStock = InventoryStock::factory()->for($nonExpirableItem, 'item')->for($this->location, 'location')->create([
-        'remaining'       => 0,
-        'expiration_date' => null,
-    ]);
-
-    $this->service->updateItem($expirableMaterial, ['is_expirable' => false]);
-    $this->service->updateItem($nonExpirableMaterial, ['is_expirable' => true]);
-
-    expect($expirableItem->refresh()->is_expirable)->toBeFalse()
-        ->and($nonExpirableItem->refresh()->is_expirable)->toBeTrue()
-        ->and($datedStock->refresh()->expiration_date)->not->toBeNull()
-        ->and($undatedStock->refresh()->expiration_date)->toBeNull()
-        ->and(InventoryTransaction::query()->count())->toBe(0);
-});
+    $returned = InventoryStock::query()
+        ->where('item_id', $item->id)
+        ->where('location_id', $this->location->id)
+        ->whereKeyNot($stock->id)
+        ->sole();
+    expect($returned->remaining)->toBe(4)
+        ->and($returned->expiration_date->toDateString())->toBe('2027-02-28');
+})->with([
+    'delivery' => TransactionType::Out,
+    'transfer' => TransactionType::Transfer,
+]);

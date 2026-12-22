@@ -31,7 +31,11 @@ class InventoryStockResource extends ApiResource
             ->field('on_hand')
             ->field('base_unit_code')
             ->field('expiration_date', columns: ['expiration_date'], computedBy: fn (Model $stock): ?string => InventoryValues::expirationDate($stock))
-            ->field('days_remaining', columns: ['expiration_date'], computedBy: fn (Model $stock): ?int => InventoryValues::daysRemaining($stock))
+            // an item that no longer expires keeps the dates of its lots, but nothing counts them
+            ->field('expiration_unknown', columns: ['expiration_date'], relations: ['item'], computedBy: fn (Model $stock): bool => InventoryValues::expires($stock) && $stock->getAttribute('expiration_date') === null)
+            ->field('days_remaining', columns: ['expiration_date'], relations: ['item'], computedBy: fn (Model $stock): ?int => InventoryValues::expires($stock) ? InventoryValues::daysRemaining($stock) : null)
+            ->field('expiration_changed_at')
+            ->field('expiration_changed_by')
             ->field('metadata')
             ->field('exchange_metadata')
             ->field('created_at')

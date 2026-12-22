@@ -9,18 +9,24 @@ The module stores inventory records separately from the application's business m
 - `sku`: optional operational identifier;
 - `base_unit_code`: unit used for internal quantities and costing;
 - `deduction_strategy`: default FIFO, FEFO, or manual strategy;
-- `is_expirable`: whether new inbound lots require an expiration date;
+- `is_expirable`: whether its lots expire; a new inbound lot then needs its expiration date, or `expiration_unknown: true`;
 - `stock_tracking_enabled`: whether the item can participate in new stock
   movements.
 
 When no item strategy is configured, expirable items default to FEFO and non-expirable items default to FIFO. FIFO is not valid for expirable items, and FEFO is not valid for non-expirable items.
 
-Changing `is_expirable` is strict for active stock. Changing an item from
-expirable to non-expirable is rejected when active lots have expiration dates;
-changing it from non-expirable to expirable is rejected when active lots do not
-have expiration dates. Exhausted lots (`remaining = 0`) do not block the
-change. Existing stock dates are never rewritten, and the toggle does not
-create an inventory transaction or movement.
+`is_expirable` changes freely, whatever stock the item holds. Lots never lose
+their date, and no transaction or movement is created:
+
+- an item that starts expiring: its lots without a date have an unknown
+  expiration, to complete later;
+- an item that stops expiring: its lots keep their dates, but nothing reads them
+  anymore. They count again if the item expires again.
+
+An unknown expiration is a lot without `expiration_date` whose item expires.
+Such lots leave after the dated ones. An expired lot leaves like any other, and
+first since its date is the nearest: inventory never skips a lot. Block the goods
+that must not leave.
 
 The inventoryable application model supplies getSku(), getUnitGroupId(), and
 the persisted organization_id attribute. Catalog uses CatalogItem as that
@@ -51,12 +57,12 @@ Every joined inventory table applies its own qualified
 - `item_id` and `location_id`;
 - `quantity`, `remaining` and `blocked`, stored in the item's base unit, with `on_hand`, a column the database computes as `remaining + blocked`;
 - `base_unit_code`, `unit_cost`, and `cost_remainder`;
-- `currency_code` (the organization's functional currency) and `expiration_date`;
+- `currency_code` (the organization's functional currency) and `expiration_date`, with `expiration_changed_at` and `expiration_changed_by` once someone completed or corrected it;
 - optional `exchange_metadata`, preserving the conversion snapshot for an
   inbound cost supplied in another enabled currency;
 - mutable `metadata`.
 
-Stock metadata is updated independently through the dedicated PATCH endpoint. Quantity and cost are changed only by transactions.
+Stock metadata and expiration are updated through their own [PATCH endpoints](stock-metadata.md). Quantity and cost are changed only by transactions.
 
 `InventoryStockBlock` records, per lot and reference (`reference_type`, `reference_id`), the quantity that reference has blocked; a lot's `blocked` is their sum.
 

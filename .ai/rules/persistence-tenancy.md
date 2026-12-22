@@ -56,10 +56,12 @@ the member role, which also gives the member. Decided 2026-12-22.
 - `member_id` names a person the row is about or addressed to (a mention), not
   who acted. A module that cannot reach IAM, such as master's note visibility,
   keeps the member it needs to filter on.
-- Inventory records no author: the module that orders a transaction owns the
+- Inventory records no author on its transactions: the module that orders a transaction owns the
   gesture, names it in `reference_type`/`reference_id`, and adds the gesture's
   own id to the transaction `metadata` when several gestures share one
-  reference (`sale_transition_id`, `sale_fulfillment_id`).
+  reference (`sale_transition_id`, `sale_fulfillment_id`). The one gesture
+  inventory owns, correcting the expiration of a lot, keeps its pair on the lot
+  (`expiration_changed_at`, `expiration_changed_by`).
 - Ordinary create and update history belongs to the future activity log, not
   to per-table columns.
 

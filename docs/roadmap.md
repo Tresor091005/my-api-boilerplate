@@ -208,7 +208,9 @@ purchasing requirements are clear.
   free block of stock with a reason and justification (quality check, damage,
   recall, a return to inspect), ending in a release, a loss or another outcome;
   recording goods leaving the system (loss, breakage, destruction), directly or
-  at the end of a block; and the physical stock count with its regularisation,
+  at the end of a block; blocking at once the expired lots of chosen stock
+  locations, the way to keep them from being sold, since an outgoing movement
+  never skips a lot; and the physical stock count with its regularisation,
   without counting the same gap twice. Inventory only moves stock: these
   documents belong to catalog, beside transfers and bundle operations, under
   the who and when rule.

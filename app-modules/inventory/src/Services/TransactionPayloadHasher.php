@@ -19,21 +19,22 @@ final class TransactionPayloadHasher
             'transaction_type' => $transaction->transactionType->value,
             'metadata'         => $transaction->metadata,
             'movements'        => $transaction->movements
-                ->map(fn (MovementData $movement): array => ($movement->isFromBlocked ? ['is_from_blocked' => true] : []) + [
-                    'item_id'         => $movement->itemId,
-                    'location_id'     => $movement->locationId,
-                    'to_location_id'  => $movement->toLocationId,
-                    'type'            => $movement->type?->value,
-                    'quantity'        => $movement->quantity,
-                    'unit_code'       => $movement->unitCode,
-                    'total_cost'      => $movement->totalCost,
-                    'currency_code'   => $movement->currencyCode,
-                    'expiration_date' => $movement->expirationDate?->toDateString(),
-                    'strategy'        => $movement->strategy?->value,
-                    'stock_ids'       => $movement->stockIds,
-                    'metadata'        => $movement->metadata,
-                    'stock_metadata'  => $movement->stockMetadata,
-                ])
+                ->map(fn (MovementData $movement): array => ($movement->isFromBlocked ? ['is_from_blocked' => true] : [])
+                    + ($movement->expirationUnknown ? ['expiration_unknown' => true] : []) + [
+                        'item_id'         => $movement->itemId,
+                        'location_id'     => $movement->locationId,
+                        'to_location_id'  => $movement->toLocationId,
+                        'type'            => $movement->type?->value,
+                        'quantity'        => $movement->quantity,
+                        'unit_code'       => $movement->unitCode,
+                        'total_cost'      => $movement->totalCost,
+                        'currency_code'   => $movement->currencyCode,
+                        'expiration_date' => $movement->expirationDate?->toDateString(),
+                        'strategy'        => $movement->strategy?->value,
+                        'stock_ids'       => $movement->stockIds,
+                        'metadata'        => $movement->metadata,
+                        'stock_metadata'  => $movement->stockMetadata,
+                    ])
                 ->values()
                 ->all(),
         ];

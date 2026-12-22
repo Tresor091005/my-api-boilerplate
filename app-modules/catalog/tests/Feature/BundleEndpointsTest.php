@@ -24,7 +24,6 @@ use Lahatre\Catalog\Services\TransactionalCatalogItemService;
 use Lahatre\Catalog\Tests\Concerns\InteractsWithCatalogTenantContext;
 use Lahatre\Inventory\Models\InventoryItem;
 use Lahatre\Inventory\Models\InventoryStock;
-use Lahatre\Inventory\Models\InventoryTransaction;
 use Lahatre\Master\Models\Unit;
 use Lahatre\Master\Models\UnitGroup;
 use Lahatre\ResponseSelection\Testing\RendersApiResources;
@@ -132,7 +131,7 @@ it('manages a bundle and its CatalogItem as one aggregate', function (): void {
         ->and(CatalogItem::query()->whereKey($updated->id)->exists())->toBeFalse();
 });
 
-it('rejects an incompatible expiration toggle and rolls back the bundle update', function (): void {
+it('rolls back the bundle update when its inventory settings contradict each other', function (): void {
     $bundle = $this->service->create(BundleData::fromArray([
         'name'      => 'Expirable Bundle',
         'is_active' => true,
@@ -144,56 +143,40 @@ it('rejects an incompatible expiration toggle and rolls back the bundle update',
     ]));
     $catalogItem = $bundle->catalogItem()->firstOrFail();
     $inventoryItem = $catalogItem->inventoryItem()->firstOrFail();
-    InventoryStock::factory()->for($inventoryItem, 'item')->create([
-        'remaining'       => 5,
-        'expiration_date' => today()->addDays(10),
-    ]);
 
     $errors = [];
     try {
         $this->service->update($bundle, BundleData::fromArray([
             'name'      => 'SHOULD-NOT-PERSIST',
-            'inventory' => ['is_expirable' => false],
+            'inventory' => ['is_expirable' => false, 'deduction_strategy' => 'fefo'],
         ], missingFields: ['sku', 'tax_profile_id', 'is_active', 'items']));
     } catch (ValidationException $exception) {
         $errors = $exception->errors();
     }
 
-    expect($errors)->toHaveKey('inventory.is_expirable')
+    expect($errors)->toHaveKey('inventory.deduction_strategy')
         ->and($bundle->refresh()->name)->toBe('Expirable Bundle')
-        ->and($inventoryItem->refresh()->is_expirable)->toBeTrue()
-        ->and(InventoryTransaction::query()->count())->toBe(0);
+        ->and($inventoryItem->refresh()->is_expirable)->toBeTrue();
 });
 
-it('rejects enabling expiration and rolls back the bundle update', function (): void {
+it('lets a bundle stop expiring while it holds dated stock', function (): void {
     $bundle = $this->service->create(BundleData::fromArray([
-        'name'  => 'Non-expirable Bundle',
+        'name'  => 'Expirable Bundle',
         'items' => [
             bundleItemPayload($this->variants[0], $this->unit, 1),
             bundleItemPayload($this->variants[1], $this->unit, 1),
         ],
+        'inventory' => ['is_expirable' => true],
     ]));
-    $catalogItem = $bundle->catalogItem()->firstOrFail();
-    $inventoryItem = $catalogItem->inventoryItem()->firstOrFail();
-    InventoryStock::factory()->for($inventoryItem, 'item')->create([
-        'remaining'       => 5,
-        'expiration_date' => null,
-    ]);
+    $inventoryItem = $bundle->catalogItem()->firstOrFail()->inventoryItem()->firstOrFail();
+    InventoryStock::factory()->for($inventoryItem, 'item')->create(['remaining' => 5, 'expiration_date' => '2027-01-31']);
 
-    $errors = [];
-    try {
-        $this->service->update($bundle, BundleData::fromArray([
-            'name'      => 'SHOULD-NOT-PERSIST',
-            'inventory' => ['is_expirable' => true],
-        ], missingFields: ['sku', 'tax_profile_id', 'is_active', 'items']));
-    } catch (ValidationException $exception) {
-        $errors = $exception->errors();
-    }
+    $this->service->update($bundle, BundleData::fromArray(
+        ['inventory' => ['is_expirable' => false]],
+        missingFields: ['name', 'sku', 'tax_profile_id', 'is_active', 'items'],
+    ));
 
-    expect($errors)->toHaveKey('inventory.is_expirable')
-        ->and($bundle->refresh()->name)->toBe('Non-expirable Bundle')
-        ->and($inventoryItem->refresh()->is_expirable)->toBeFalse()
-        ->and(InventoryTransaction::query()->count())->toBe(0);
+    expect($inventoryItem->refresh()->is_expirable)->toBeFalse();
 });
 
 it('resolves a bundle item component through its morph type and id', function (): void {

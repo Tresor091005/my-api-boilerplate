@@ -13,7 +13,7 @@
 $stock = $queries->getItemStock($inventoryItem);
 ```
 
-Lot reads include the stock ID, original quantity, `remaining` (available to move), `blocked` (set aside for references), `on_hand` (both, the goods physically there), base-unit cost, cost remainder, `total_cost` (the value of the goods on hand), currency, expiration, creation date, and metadata. `has_remaining` keeps the lots with goods available or the ones without; `has_on_hand` the lots with goods there, blocked or not, or the empty ones. `GET /stocks?sort_by=deduction` lists the open lots grouped by item, then location, each group in the order an outgoing movement takes it: by expiration for an item that expires (FEFO), by entry otherwise (FIFO); a manual item is shown in the same order. A picking screen reads it to fill `stock_ids`.
+Lot reads include the stock ID, original quantity, `remaining` (available to move), `blocked` (set aside for references), `on_hand` (both, the goods physically there), base-unit cost, cost remainder, `total_cost` (the value of the goods on hand), currency, expiration, creation date, and metadata. `has_remaining` keeps the lots with goods available or the ones without; `has_on_hand` the lots with goods there, blocked or not, or the empty ones. `expiration_unknown=1` keeps the lots of expirable items that have no date, which `expiring_within_days` cannot show; each lot also says it in `expiration_unknown`, and `days_remaining` is `null` for an item that does not expire. `GET /stocks?sort_by=deduction` lists the open lots grouped by item, then location, each group in the order an outgoing movement takes it: by expiration for an item that expires (FEFO), unknown dates last, by entry otherwise (FIFO); a manual item is shown in the same order. A picking screen reads it to fill `stock_ids`.
 
 ## Quantity and value summary
 
@@ -42,7 +42,7 @@ All package routes use the `/v1/inventory` prefix. Stocks, movements and transac
 |---|---|---|
 | GET | `/movements` | Movement history, optionally filtered by item, location, transaction or stock lot |
 | GET | `/stocks/summary` | Global item/location summary |
-| GET | `/stocks` | Lots; `has_remaining`, `has_on_hand`, `expiring_within_days`, and `sort_by=deduction` |
+| GET | `/stocks` | Lots; `has_remaining`, `has_on_hand`, `expiring_within_days`, `expiration_unknown`, and `sort_by=deduction` |
 | GET | `/transactions` | List transactions |
 | GET | `/transactions/{transaction}` | Retrieve one transaction |
 

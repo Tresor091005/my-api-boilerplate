@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection as SupportCollection;
+use Illuminate\Validation\ValidationException;
 use Lahatre\Billing\Exceptions\FeatureUnavailableException;
 use Lahatre\Billing\Models\PlanVersionFeature;
 use Lahatre\Catalog\Data\BundleData;
@@ -147,6 +148,26 @@ it('attaches component stock into bundle stock and records the operation', funct
         ->and($bundleStocks->sum('remaining'))->toBe(2)
         ->and($bundleStocks->sum(fn (InventoryStock $stock): int => $stock->unit_cost * $stock->remaining))
         ->toBe(100_000);
+});
+
+it('assembles an expirable bundle once its date is given or said to be unknown', function (): void {
+    $bundle = createBundle($this->bundleService, $this->variants, $this->unit);
+    $bundle->catalogItem()->firstOrFail()->inventoryItem()->firstOrFail()->update(['is_expirable' => true]);
+    createStock($this->variants[0], 4, 5_000, $this->organizationId, $this->location, $this->currency, $this->unit);
+    createStock($this->variants[1], 5, 5_000, $this->organizationId, $this->location, $this->currency, $this->unit);
+    createStock($this->variants[2], 1, 5_000, $this->organizationId, $this->location, $this->currency, $this->unit);
+    $attach = fn (array $expiration): BundleStockOperation => $this->operationService->create($bundle, BundleStockOperationData::fromArray([
+        'type'        => BundleStockOperationType::Attach->value,
+        'quantity'    => 1,
+        'location_id' => $this->stockLocation->id,
+        'components'  => $bundle->items()->get()->map(fn (BundleItem $item): array => ['bundle_item_id' => $item->id])->all(),
+    ] + $expiration));
+
+    expect(fn (): BundleStockOperation => $attach([]))->toThrow(ValidationException::class, 'expiration date is required');
+
+    $this->operationService->complete($bundle, $attach(['expiration_unknown' => true])->id);
+
+    expect(bundleStock($bundle, $this->organizationId, $this->location)->sole()->expiration_date)->toBeNull();
 });
 
 it('detaches bundle stock and allocates its cost by component quantity', function (): void {

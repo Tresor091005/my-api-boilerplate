@@ -18,6 +18,7 @@ final readonly class InventoryStockFilterData
         public ?array $itemId,
         public ?array $locationId,
         public ?CarbonImmutable $expiringBefore,
+        public ?bool $expirationUnknown,
         public ?bool $hasRemaining,
         public ?bool $hasOnHand,
         public string $sortBy,
@@ -36,6 +37,7 @@ final readonly class InventoryStockFilterData
                 : (isset($data['expiring_within_days'])
                     ? CarbonImmutable::today()->addDays((int) $data['expiring_within_days'])
                     : null),
+            expirationUnknown: isset($data['expiration_unknown']) ? filter_var($data['expiration_unknown'], FILTER_VALIDATE_BOOLEAN) : null,
             hasRemaining: isset($data['has_remaining']) ? filter_var($data['has_remaining'], FILTER_VALIDATE_BOOLEAN) : null,
             hasOnHand: isset($data['has_on_hand']) ? filter_var($data['has_on_hand'], FILTER_VALIDATE_BOOLEAN) : null,
             sortBy: $data['sort_by'] ?? 'id',

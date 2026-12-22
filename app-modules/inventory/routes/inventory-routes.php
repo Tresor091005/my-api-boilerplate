@@ -17,6 +17,7 @@ Route::group([
         Route::get('stocks/summary', [InventoryStockController::class, 'indexSummary'])->name('stocks.summary.index');
         // TODO: add low stock filters when inventory thresholds are modeled.
         Route::patch('stocks/{stock}', [InventoryStockController::class, 'update'])->name('stocks.update');
+        Route::patch('stocks/{stock}/expiration', [InventoryStockController::class, 'updateExpiration'])->name('stocks.expiration.update');
 
         Route::get('movements', [InventoryMovementController::class, 'index'])->name('movements.index');
         Route::get('transactions', [InventoryTransactionController::class, 'index'])->name('transactions.index');

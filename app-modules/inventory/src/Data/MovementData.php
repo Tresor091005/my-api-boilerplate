@@ -33,6 +33,7 @@ final readonly class MovementData
         public ?array $stockMetadata,
         public ?array $exchangeMetadata,
         public bool $isFromBlocked = false,
+        public bool $expirationUnknown = false,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -66,6 +67,7 @@ final readonly class MovementData
             stockMetadata: $data['stock_metadata'] ?? null,
             exchangeMetadata: $data['exchange_metadata'] ?? null,
             isFromBlocked: (bool) ($data['is_from_blocked'] ?? false),
+            expirationUnknown: (bool) ($data['expiration_unknown'] ?? false),
         );
     }
 
@@ -91,6 +93,7 @@ final readonly class MovementData
             stockMetadata: $this->stockMetadata,
             exchangeMetadata: $exchangeMetadata,
             isFromBlocked: $this->isFromBlocked,
+            expirationUnknown: $this->expirationUnknown,
         );
     }
 }

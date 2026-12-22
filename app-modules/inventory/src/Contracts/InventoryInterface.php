@@ -71,6 +71,7 @@ interface InventoryInterface
      *         total_cost?: int|float|string,
      *         currency_code?: string,
      *         expiration_date?: string|\DateTimeInterface,
+     *         expiration_unknown?: bool,
      *         metadata?: array,
      *         stock_metadata?: array
      *     }>

@@ -4,7 +4,7 @@ Movements are grouped inside a transaction. The service supports incoming stock,
 
 ## Incoming stock
 
-An `IN` movement creates a new inventory stock lot. It accepts the quantity, total cost in a transaction currency, that currency's code, and optional `stock_metadata` used to populate the new lot. The organization must have enabled the currency and configured a directed exchange rate when it differs from the functional currency. The service stores the resulting stock cost in the functional currency and persists the conversion snapshot in `exchange_metadata`. `expiration_date` is required for expirable items and rejected for non-expirable items.
+An `IN` movement creates a new inventory stock lot. It accepts the quantity, total cost in a transaction currency, that currency's code, and optional `stock_metadata` used to populate the new lot. The organization must have enabled the currency and configured a directed exchange rate when it differs from the functional currency. The service stores the resulting stock cost in the functional currency and persists the conversion snapshot in `exchange_metadata`. An expirable item needs either `expiration_date` or `expiration_unknown: true`, so a forgotten date is never taken for an unknown one; a non-expirable item takes neither.
 
 ```php
 $inventory->recordTransaction([

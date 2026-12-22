@@ -7,6 +7,7 @@ namespace Lahatre\Inventory\Services;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -38,6 +39,7 @@ use Lahatre\Inventory\Models\InventoryStockBlock;
 use Lahatre\Inventory\Models\InventoryTransaction;
 use Lahatre\Inventory\Services\Item\ManageInventoryItemService;
 use Lahatre\Inventory\Services\Location\ManageInventoryLocationService;
+use Lahatre\Inventory\Validation\LotExpirationRules;
 use Lahatre\Inventory\Validation\TransactionValidator;
 use Lahatre\Master\Contracts\MasterInterface;
 use Lahatre\Organization\Contracts\OrganizationInterface;
@@ -446,6 +448,7 @@ class InventoryService implements InventoryInterface
                 ];
             }
 
+            // the date is the lot's, which may have been corrected since the goods left
             return [
                 'item_id'           => $movement->item_id,
                 'location_id'       => $movement->location_id,
@@ -454,7 +457,7 @@ class InventoryService implements InventoryInterface
                 'unit_code'         => $movement->base_unit_code,
                 'total_cost'        => $movement->total_cost,
                 'currency_code'     => $movement->currency_code,
-                'expiration_date'   => $movement->expiration_date,
+                'expiration_date'   => $movement->stock->expiration_date,
                 'metadata'          => $movement->metadata,
                 'stock_metadata'    => $movement->stock_metadata_snapshot,
                 'exchange_metadata' => $movement->exchange_metadata,
@@ -532,7 +535,7 @@ class InventoryService implements InventoryInterface
                     'base_unit_code'    => $movement->base_unit_code,
                     'total_cost'        => $movement->total_cost,
                     'currency_code'     => $movement->currency_code,
-                    'expiration_date'   => $movement->expiration_date,
+                    'expiration_date'   => $movement->stock->expiration_date,
                     'metadata'          => $movement->metadata,
                     'stock_metadata'    => $movement->stock_metadata_snapshot,
                     'exchange_metadata' => $movement->exchange_metadata,
@@ -943,16 +946,10 @@ class InventoryService implements InventoryInterface
             $cmp = bccomp($delta, '0', 10);
 
             if ($cmp > 0) {
-                if ($item->is_expirable && $movement->expirationDate === null) {
-                    throw ValidationException::withMessages([
-                        "movements.{$index}.expiration_date" => __('inventory::validation.expiration_date_required_for_expirable_item'),
-                    ]);
-                }
+                $expirationErrors = LotExpirationRules::errors($item, $movement->expirationDate !== null, $movement->expirationUnknown);
 
-                if (!$item->is_expirable && $movement->expirationDate !== null) {
-                    throw ValidationException::withMessages([
-                        "movements.{$index}.expiration_date" => __('inventory::validation.expiration_date_prohibited_for_non_expirable_item'),
-                    ]);
+                if ($expirationErrors !== []) {
+                    throw ValidationException::withMessages(Arr::prependKeysWith($expirationErrors, "movements.{$index}."));
                 }
 
                 $functionalCurrencyCode = $this->organizationInterface

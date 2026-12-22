@@ -29,6 +29,8 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property int $blocked
  * @property string $base_unit_code
  * @property CarbonImmutable|null $expiration_date
+ * @property CarbonImmutable|null $expiration_changed_at
+ * @property string|null $expiration_changed_by
  * @property array|null $metadata
  * @property array|null $exchange_metadata
  * @property CarbonImmutable|null $created_at
@@ -57,6 +59,8 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|InventoryStock whereDeletedAt($value)
  * @method static Builder<static>|InventoryStock whereMetadata($value)
  * @method static Builder<static>|InventoryStock whereExpirationDate($value)
+ * @method static Builder<static>|InventoryStock whereExpirationChangedAt($value)
+ * @method static Builder<static>|InventoryStock whereExpirationChangedBy($value)
  * @method static Builder<static>|InventoryStock whereQuantity($value)
  * @method static Builder<static>|InventoryStock whereUnitCost($value)
  * @method static Builder<static>|InventoryStock whereBaseUnitCode($value)
@@ -90,29 +94,33 @@ class InventoryStock extends Model
         'blocked',
         'base_unit_code',
         'expiration_date',
+        'expiration_changed_at',
+        'expiration_changed_by',
         'metadata',
         'exchange_metadata',
     ];
 
     protected $casts = [
-        'id'                => 'string',
-        'organization_id'   => 'string',
-        'item_id'           => 'string',
-        'location_id'       => 'string',
-        'unit_cost'         => 'integer',
-        'cost_remainder'    => 'integer',
-        'currency_code'     => 'string',
-        'quantity'          => 'integer',
-        'remaining'         => 'integer',
-        'blocked'           => 'integer',
-        'on_hand'           => 'integer',
-        'base_unit_code'    => 'string',
-        'expiration_date'   => 'immutable_date',
-        'metadata'          => 'array',
-        'exchange_metadata' => 'array',
-        'created_at'        => 'immutable_datetime',
-        'updated_at'        => 'immutable_datetime',
-        'deleted_at'        => 'immutable_datetime',
+        'id'                    => 'string',
+        'organization_id'       => 'string',
+        'item_id'               => 'string',
+        'location_id'           => 'string',
+        'unit_cost'             => 'integer',
+        'cost_remainder'        => 'integer',
+        'currency_code'         => 'string',
+        'quantity'              => 'integer',
+        'remaining'             => 'integer',
+        'blocked'               => 'integer',
+        'on_hand'               => 'integer',
+        'base_unit_code'        => 'string',
+        'expiration_date'       => 'immutable_date',
+        'expiration_changed_at' => 'immutable_datetime',
+        'expiration_changed_by' => 'string',
+        'metadata'              => 'array',
+        'exchange_metadata'     => 'array',
+        'created_at'            => 'immutable_datetime',
+        'updated_at'            => 'immutable_datetime',
+        'deleted_at'            => 'immutable_datetime',
     ];
 
     public function item(): BelongsTo

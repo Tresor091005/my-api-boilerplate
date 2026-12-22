@@ -6,8 +6,10 @@ namespace Lahatre\Inventory\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
+use Lahatre\Inventory\Data\InventoryStockExpirationData;
 use Lahatre\Inventory\Data\InventoryStockFilterData;
 use Lahatre\Inventory\Data\InventoryStockSummaryFilterData;
+use Lahatre\Inventory\Http\Requests\InventoryStockExpirationRequest;
 use Lahatre\Inventory\Http\Requests\InventoryStockFilterRequest;
 use Lahatre\Inventory\Http\Requests\InventoryStockSummaryFilterRequest;
 use Lahatre\Inventory\Http\Requests\UpdateInventoryStockMetadataRequest;
@@ -34,6 +36,15 @@ class InventoryStockController
         $metadata = $request->validated('metadata');
 
         $stock = $this->inventoryStockService->updateMetadata($stock, $metadata);
+
+        return ApiResponse::item($stock, InventoryStockResource::class);
+    }
+
+    public function updateExpiration(InventoryStockExpirationRequest $request, InventoryStock $stock): JsonResponse|Response
+    {
+        Gate::authorize('update', $stock);
+
+        $stock = $this->inventoryStockService->updateExpiration($stock, InventoryStockExpirationData::fromArray($request->validated()));
 
         return ApiResponse::item($stock, InventoryStockResource::class);
     }

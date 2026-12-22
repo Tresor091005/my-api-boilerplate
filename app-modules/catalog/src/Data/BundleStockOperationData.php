@@ -19,6 +19,7 @@ final readonly class BundleStockOperationData
         public int $quantity,
         public string $locationId,
         public ?CarbonImmutable $expirationDate,
+        public bool $expirationUnknown,
         public array $sourceStockIds,
         public Collection $components,
     ) {}
@@ -35,6 +36,7 @@ final readonly class BundleStockOperationData
             expirationDate: is_string($expirationDate)
                 ? CarbonImmutable::createFromFormat('!Y-m-d', $expirationDate)
                 : null,
+            expirationUnknown: (bool) ($data['expiration_unknown'] ?? false),
             sourceStockIds: array_values($data['stock_ids'] ?? []),
             components: collect($data['components'] ?? [])
                 ->map(BundleStockOperationComponentData::fromArray(...))
@@ -48,16 +50,18 @@ final readonly class BundleStockOperationData
     public function toPayload(): array
     {
         return [
-            'type'            => $this->type->value,
-            'quantity'        => $this->quantity,
-            'location_id'     => $this->locationId,
-            'expiration_date' => $this->expirationDate?->toDateString(),
-            'stock_ids'       => $this->sourceStockIds,
-            'components'      => $this->components->map(
+            'type'               => $this->type->value,
+            'quantity'           => $this->quantity,
+            'location_id'        => $this->locationId,
+            'expiration_date'    => $this->expirationDate?->toDateString(),
+            'expiration_unknown' => $this->expirationUnknown,
+            'stock_ids'          => $this->sourceStockIds,
+            'components'         => $this->components->map(
                 fn (BundleStockOperationComponentData $component): array => [
-                    'bundle_item_id'  => $component->bundleItemId,
-                    'stock_ids'       => $component->stockIds,
-                    'expiration_date' => $component->expirationDate?->toDateString(),
+                    'bundle_item_id'     => $component->bundleItemId,
+                    'stock_ids'          => $component->stockIds,
+                    'expiration_date'    => $component->expirationDate?->toDateString(),
+                    'expiration_unknown' => $component->expirationUnknown,
                 ],
             )->all(),
         ];

@@ -32,6 +32,11 @@ final class BundleStockOperationCreateRequest extends FormRequest
                 'nullable',
                 new YmdDate,
             ],
+            'expiration_unknown' => [
+                'prohibited_if:type,'.BundleStockOperationType::Detach->value,
+                'nullable',
+                'boolean',
+            ],
             'stock_ids' => [
                 'prohibited_if:type,'.BundleStockOperationType::Attach->value,
                 'nullable',
@@ -54,6 +59,11 @@ final class BundleStockOperationCreateRequest extends FormRequest
                 'prohibited_if:type,'.BundleStockOperationType::Attach->value,
                 'nullable',
                 new YmdDate,
+            ],
+            'components.*.expiration_unknown' => [
+                'prohibited_if:type,'.BundleStockOperationType::Attach->value,
+                'nullable',
+                'boolean',
             ],
         ];
     }

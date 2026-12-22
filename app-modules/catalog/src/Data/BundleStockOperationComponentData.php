@@ -15,6 +15,7 @@ final readonly class BundleStockOperationComponentData
         public string $bundleItemId,
         public array $stockIds,
         public ?CarbonImmutable $expirationDate,
+        public bool $expirationUnknown,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -28,6 +29,7 @@ final readonly class BundleStockOperationComponentData
             expirationDate: is_string($expirationDate)
                 ? CarbonImmutable::createFromFormat('!Y-m-d', $expirationDate)
                 : null,
+            expirationUnknown: (bool) ($data['expiration_unknown'] ?? false),
         );
     }
 }

@@ -13,7 +13,7 @@ The Inventory Module provides a reusable, location-aware inventory ledger for La
 - Lot-level stock with expiration, currency, metadata, and exact minor-unit costs.
 - Base-unit conversion through the Master module.
 - FIFO, FEFO, or manual lot selection for deductions.
-- Metadata updates through a dedicated stock endpoint.
+- Metadata updates and expiration corrections through dedicated stock endpoints.
 - Idempotent reversals for in, out, and transfers.
 - Rollback-only previews that run the real validation and calculation pipeline.
 - Query services and API resources for stock summaries, lot details, movements, and transactions.
@@ -97,7 +97,7 @@ The module currently keeps configuration intentionally small:
 
 - `enable_model_reference_preprocessing`: enables direct model references in transaction movements; disabled by default for explicit ID-only payloads.
 
-Each inventory item also defines whether it is expirable. Expirable items use FEFO by default and require dates on new inbound lots; non-expirable items use FIFO by default and reject dates on new inbound lots. Existing lot dates are preserved when this setting changes.
+Each inventory item also defines whether it is expirable. Expirable items use FEFO by default and need a date, or an expiration said to be unknown, on new inbound lots; non-expirable items use FIFO by default and take neither. The setting changes freely, and existing lot dates are preserved.
 
 Record a receipt with optional stock metadata:
 

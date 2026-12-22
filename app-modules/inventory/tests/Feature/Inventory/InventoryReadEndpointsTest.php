@@ -101,9 +101,9 @@ it('groups open lots by item and location, each in the order they are deducted, 
     ]);
 
     $groups = [
-        $expirable->id.$locationA->id => [$lot($expirable, $locationA, 1, 5)->id, $lot($expirable, $locationA, 3, 10)->id],
+        $expirable->id.$locationA->id => [$lot($expirable, $locationA, 1, 5)->id, $lot($expirable, $locationA, 3, 10)->id, $lot($expirable, $locationA, 9, null)->id],
         $expirable->id.$locationB->id => [$lot($expirable, $locationB, 2, 7)->id],
-        $plain->id.$locationA->id     => [$lot($plain, $locationA, 4, null)->id, $lot($plain, $locationA, 2, null)->id, $lot($plain, $locationA, 1, null)->id],
+        $plain->id.$locationA->id     => [$lot($plain, $locationA, 4, null)->id, $lot($plain, $locationA, 2, 3)->id, $lot($plain, $locationA, 1, null)->id],
         $plain->id.$locationB->id     => [$lot($plain, $locationB, 1, null)->id],
     ];
     $lot($plain, $locationA, 5, null, 0);
@@ -262,6 +262,77 @@ it('updates stock metadata without a body unless the client asks for the stock',
             'unit'      => ['id' => $this->unit->id, 'code' => $this->unit->code],
             'currency'  => ['id' => $this->currency->id, 'code' => $this->currency->code],
         ]]);
+});
+
+it('completes or corrects the expiration of a lot, with who and when', function (): void {
+    $item = InventoryItem::factory()->create(['base_unit_code' => $this->unit->code, 'is_expirable' => true]);
+    $stock = InventoryStock::factory()->for($item, 'item')->create(['base_unit_code' => $this->unit->code, 'currency_code' => $this->currency->code]);
+    $uri = "/v1/inventory/stocks/{$stock->id}/expiration";
+
+    $this->travelTo('2027-01-01 10:00:00');
+    $this->patchJson("{$uri}?response=resource&fields=expiration_date,expiration_unknown,expiration_changed_by", ['expiration_date' => '2027-01-31'])
+        ->assertOk()
+        ->assertExactJson(['data' => [
+            'id'                    => $stock->id,
+            'expiration_date'       => '2027-01-31',
+            'expiration_unknown'    => false,
+            'expiration_changed_by' => authContext()->memberRole()->id,
+        ]]);
+
+    $this->travelTo('2027-01-02 10:00:00');
+    $this->patchJson($uri, ['expiration_date' => '2027-01-31'])->assertNoContent();
+    expect($stock->refresh()->expiration_changed_at->toDateString())->toBe('2027-01-01');
+
+    $this->patchJson($uri, ['expiration_unknown' => true])->assertNoContent();
+    expect($stock->refresh()->expiration_date)->toBeNull()
+        ->and($stock->expiration_changed_at->toDateString())->toBe('2027-01-02');
+});
+
+it('refuses a lot expiration that says nothing or that its item does not take', function (bool $isExpirable, array $payload, string $field): void {
+    $item = InventoryItem::factory()->create(['base_unit_code' => $this->unit->code, 'is_expirable' => $isExpirable]);
+    $stock = InventoryStock::factory()->for($item, 'item')->create(['base_unit_code' => $this->unit->code, 'currency_code' => $this->currency->code]);
+
+    $this->patchJson("/v1/inventory/stocks/{$stock->id}/expiration", $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors($field);
+
+    expect($stock->refresh()->expiration_changed_at)->toBeNull();
+})->with([
+    'nothing said'               => [true, ['expiration_date' => null], 'expiration_date'],
+    'a date and unknown'         => [true, ['expiration_date' => '2027-01-31', 'expiration_unknown' => true], 'expiration_unknown'],
+    'an instant'                 => [true, ['expiration_date' => '2027-01-31T10:00:00Z'], 'expiration_date'],
+    'an item that never expires' => [false, ['expiration_date' => '2027-01-31'], 'expiration_date'],
+]);
+
+it('protects the expiration of a lot with the stock update permission', function (): void {
+    $stock = InventoryStock::factory()->create();
+    authContext()->memberRole()->role->revokePermission('inventory_stock.update');
+
+    $this->patchJson("/v1/inventory/stocks/{$stock->id}/expiration", ['expiration_date' => '2027-01-31'])->assertForbidden();
+});
+
+it('lists the lots whose expiration is unknown, leaving out items that never expire', function (): void {
+    $expirable = InventoryItem::factory()->create(['base_unit_code' => $this->unit->code, 'is_expirable' => true]);
+    $plain = InventoryItem::factory()->create(['base_unit_code' => $this->unit->code]);
+    $lot = fn (InventoryItem $item, ?string $date): InventoryStock => InventoryStock::factory()->for($item, 'item')->create([
+        'base_unit_code'  => $this->unit->code,
+        'currency_code'   => $this->currency->code,
+        'expiration_date' => $date,
+    ]);
+    $unknown = $lot($expirable, null);
+    $dated = $lot($expirable, '2027-01-31');
+    $keptDate = $lot($plain, '2027-01-31');
+    $undated = $lot($plain, null);
+
+    $this->getJson('/v1/inventory/stocks?expiration_unknown=1&fields=expiration_unknown')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0', ['id' => $unknown->id, 'expiration_unknown' => true]);
+
+    $others = $this->getJson('/v1/inventory/stocks?expiration_unknown=0&fields=days_remaining,expiration_unknown')->assertOk()->json('data');
+    expect(array_column($others, 'id'))->toEqualCanonicalizing([$dated->id, $keptDate->id, $undated->id])
+        ->and(collect($others)->firstWhere('id', $keptDate->id)['days_remaining'])->toBeNull()
+        ->and(array_unique(array_column($others, 'expiration_unknown')))->toBe([false]);
 });
 
 it('validates expiring stock filters', function (): void {

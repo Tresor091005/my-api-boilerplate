@@ -63,6 +63,14 @@ class InventoryQueryService
                 ->whereHas('location');
         }
 
+        if ($filters->expirationUnknown === true) {
+            $query->whereNull('expiration_date')
+                ->whereHas('item', fn (Builder $itemQuery): Builder => $itemQuery->where('is_expirable', true));
+        } elseif ($filters->expirationUnknown === false) {
+            $query->where(fn (Builder $lotQuery): Builder => $lotQuery->whereNotNull('expiration_date')
+                ->orWhereHas('item', fn (Builder $itemQuery): Builder => $itemQuery->where('is_expirable', false)));
+        }
+
         if ($filters->sortBy === 'deduction') {
             return $this->orderedAsDeducted($query)->cursorPaginate($filters->perPage, ['*'], 'cursor', $filters->cursor);
         }
@@ -78,10 +86,10 @@ class InventoryQueryService
 
     /**
      * The lots grouped by item, then location, each group in the order an outgoing movement takes it.
-     * The open lots of an item that expires all carry a date and are taken by expiration (FEFO; FIFO is
-     * refused for such an item); those of an item that does not expire carry none and are taken by
-     * entry (FIFO). A manual item is shown in the same order. Cursor pagination compares plain
-     * columns and no null, so the date, missing for items that do not expire, is computed in a
+     * The open lots of an item that expires are taken by expiration, those with an unknown date last
+     * (FEFO; FIFO is refused for such an item); those of an item that does not expire are taken by
+     * entry (FIFO), whatever date they may still carry. A manual item is shown in the same order.
+     * Cursor pagination compares plain columns and no null, so the date that counts is computed in a
      * subquery under the stocks table name.
      *
      * @param  Builder<InventoryStock>  $query
@@ -90,7 +98,12 @@ class InventoryQueryService
     private function orderedAsDeducted(Builder $query): Builder
     {
         $lots = $query->select('inventory_stocks.*')
-            ->selectRaw("coalesce(inventory_stocks.expiration_date, date '9999-12-31') as deduction_date");
+            ->selectRaw("coalesce((
+                select inventory_stocks.expiration_date from inventory_items
+                where inventory_items.organization_id = inventory_stocks.organization_id
+                    and inventory_items.id = inventory_stocks.item_id
+                    and inventory_items.is_expirable
+            ), date '9999-12-31') as deduction_date");
 
         return InventoryStock::query()->withoutGlobalScopes()
             ->fromSub($lots->toBase(), 'inventory_stocks')

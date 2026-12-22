@@ -30,3 +30,26 @@ Content-Type: application/json
 ```
 
 The endpoint changes only `metadata`. It does not change quantity, cost, currency, expiration, item, location, or unit. Sending `metadata: null` clears it. It answers `204` by default; `?response=resource` returns the updated stock.
+
+## Correcting the expiration of a lot
+
+The expiration of a lot is completed or corrected with its date, or marked as
+unknown:
+
+```http
+PATCH /v1/inventory/stocks/{stock}/expiration
+Content-Type: application/json
+
+{"expiration_date":"2027-01-31"}
+```
+
+```json
+{"expiration_unknown": true}
+```
+
+The lot keeps the last change in `expiration_changed_at` and
+`expiration_changed_by` (a member role); sending the value it already has changes
+nothing. Movements already recorded keep the date they were made with, and so do
+the lots transferred from this one. It takes the same permission as the metadata,
+`inventory_stock.update`, and answers `204` by default. A lot whose item does not
+expire is refused: make the item expirable first.
