@@ -18,6 +18,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property string|null $token_hash
  * @property CarbonImmutable|null $expires_at
  * @property CarbonImmutable|null $accepted_at
+ * @property string|null $created_by the member role that sent the current invitation
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property CarbonImmutable|null $deleted_at
@@ -31,7 +32,7 @@ class Invitation extends Model
 
     protected $table = 'iam_invitations';
 
-    protected $fillable = ['organization_id', 'email', 'token_hash', 'expires_at', 'accepted_at'];
+    protected $fillable = ['organization_id', 'email', 'token_hash', 'expires_at', 'accepted_at', 'created_by'];
 
     protected $hidden = ['token_hash'];
 
@@ -42,6 +43,7 @@ class Invitation extends Model
         'token_hash'      => 'string',
         'expires_at'      => 'immutable_datetime',
         'accepted_at'     => 'immutable_datetime',
+        'created_by'      => 'string',
         'created_at'      => 'immutable_datetime',
         'updated_at'      => 'immutable_datetime',
         'deleted_at'      => 'immutable_datetime',

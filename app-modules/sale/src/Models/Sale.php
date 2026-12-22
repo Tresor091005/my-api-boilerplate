@@ -35,7 +35,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property bool $is_fully_delivered every line wholly delivered
  * @property CarbonImmutable|null $confirmed_at
  * @property CarbonImmutable|null $cancelled_at
- * @property string|null $created_by_member_id
+ * @property string|null $created_by the member role that created the draft
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  *
@@ -74,7 +74,7 @@ class Sale extends Model
         'is_fully_delivered',
         'confirmed_at',
         'cancelled_at',
-        'created_by_member_id',
+        'created_by',
     ];
 
     protected $casts = [
@@ -97,7 +97,7 @@ class Sale extends Model
         'is_fully_delivered'       => 'boolean',
         'confirmed_at'             => 'immutable_datetime',
         'cancelled_at'             => 'immutable_datetime',
-        'created_by_member_id'     => 'string',
+        'created_by'               => 'string',
         'created_at'               => 'immutable_datetime',
         'updated_at'               => 'immutable_datetime',
     ];

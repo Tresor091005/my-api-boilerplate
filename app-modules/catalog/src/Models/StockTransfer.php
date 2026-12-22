@@ -26,7 +26,9 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property string|null $inventory_transaction_id
  * @property string|null $reversal_transaction_id
  * @property CarbonImmutable|null $completed_at
+ * @property string|null $completed_by
  * @property CarbonImmutable|null $cancelled_at
+ * @property string|null $cancelled_by
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property CarbonImmutable|null $deleted_at
@@ -77,7 +79,9 @@ class StockTransfer extends Model
         'inventory_transaction_id',
         'reversal_transaction_id',
         'completed_at',
+        'completed_by',
         'cancelled_at',
+        'cancelled_by',
     ];
 
     protected $casts = [
@@ -89,7 +93,9 @@ class StockTransfer extends Model
         'inventory_transaction_id' => 'string',
         'reversal_transaction_id'  => 'string',
         'completed_at'             => 'immutable_datetime',
+        'completed_by'             => 'string',
         'cancelled_at'             => 'immutable_datetime',
+        'cancelled_by'             => 'string',
         'created_at'               => 'immutable_datetime',
         'updated_at'               => 'immutable_datetime',
         'deleted_at'               => 'immutable_datetime',

@@ -19,7 +19,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property SaleEvent $event
  * @property SaleStatus|null $from_status
  * @property SaleStatus $to_status
- * @property string|null $member_id
+ * @property string|null $created_by the member role that made the gesture
  * @property string|null $reason
  * @property CarbonImmutable|null $created_at
  *
@@ -44,7 +44,7 @@ class SaleTransition extends Model
         'event',
         'from_status',
         'to_status',
-        'member_id',
+        'created_by',
         'reason',
     ];
 
@@ -55,7 +55,7 @@ class SaleTransition extends Model
         'event'           => SaleEvent::class,
         'from_status'     => SaleStatus::class,
         'to_status'       => SaleStatus::class,
-        'member_id'       => 'string',
+        'created_by'      => 'string',
         'reason'          => 'string',
         'created_at'      => 'immutable_datetime',
     ];

@@ -23,6 +23,7 @@ class BundleStockOperationResource extends ApiResource
             ->field('out_transaction_id')
             ->field('in_transaction_id')
             ->field('completed_at')
+            ->field('completed_by')
             ->field('created_at')
             ->field('updated_at')
             ->include('bundle', BundleResource::class);

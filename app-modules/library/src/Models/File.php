@@ -27,7 +27,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property string $storage_disk
  * @property string $storage_key
  * @property string $checksum
- * @property string|null $uploaded_by
+ * @property string|null $created_by the member role that uploaded it
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property CarbonImmutable|null $deleted_at
@@ -77,7 +77,7 @@ class File extends Model
         'storage_disk',
         'storage_key',
         'checksum',
-        'uploaded_by',
+        'created_by',
     ];
 
     protected $casts = [
@@ -92,7 +92,7 @@ class File extends Model
         'storage_disk'    => 'string',
         'storage_key'     => 'string',
         'checksum'        => 'string',
-        'uploaded_by'     => 'string',
+        'created_by'      => 'string',
         'created_at'      => 'immutable_datetime',
         'updated_at'      => 'immutable_datetime',
         'deleted_at'      => 'immutable_datetime',

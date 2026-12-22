@@ -25,8 +25,10 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property string|null $block_transaction_id
  * @property string|null $out_transaction_id
  * @property CarbonImmutable|null $ready_at
+ * @property string|null $ready_by the member role that last made it ready
  * @property CarbonImmutable|null $completed_at
- * @property string|null $created_by_member_id
+ * @property string|null $completed_by
+ * @property string|null $created_by
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read Sale|null $sale
@@ -53,8 +55,10 @@ class Fulfillment extends Model
         'block_transaction_id',
         'out_transaction_id',
         'ready_at',
+        'ready_by',
         'completed_at',
-        'created_by_member_id',
+        'completed_by',
+        'created_by',
     ];
 
     protected $casts = [
@@ -66,8 +70,10 @@ class Fulfillment extends Model
         'block_transaction_id' => 'string',
         'out_transaction_id'   => 'string',
         'ready_at'             => 'immutable_datetime',
+        'ready_by'             => 'string',
         'completed_at'         => 'immutable_datetime',
-        'created_by_member_id' => 'string',
+        'completed_by'         => 'string',
+        'created_by'           => 'string',
         'created_at'           => 'immutable_datetime',
         'updated_at'           => 'immutable_datetime',
     ];

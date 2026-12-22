@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Lahatre\Catalog\Models\CatalogItem;
 use Lahatre\Catalog\Models\CatalogItemPrice;
@@ -16,7 +17,10 @@ use Lahatre\Catalog\Models\ProductVariant;
 use Lahatre\Catalog\Models\Service;
 use Lahatre\Customer\Contracts\CustomerInterface;
 use Lahatre\Customer\Models\Customer;
+use Lahatre\Iam\Models\MemberRole;
 use Lahatre\Iam\Models\OrganizationMember;
+use Lahatre\Iam\Models\Role;
+use Lahatre\Iam\Models\User;
 use Lahatre\Master\Contracts\MasterInterface;
 use Lahatre\Organization\Models\Organization;
 use Lahatre\Organization\Models\OrganizationSetting;
@@ -120,7 +124,7 @@ it('creates a draft for the walk-in customer, numbered, at version 1, with its c
 
     $walkIn = app(CustomerInterface::class)->walkInCustomer($this->organization->id);
     $year = now()->year;
-    $memberId = OrganizationMember::query()->where('organization_id', $this->organization->id)->value('id');
+    $memberRoleId = MemberRole::query()->where('organization_id', $this->organization->id)->value('id');
 
     $response->assertJsonPath('data.number', "S-{$year}-000001")
         ->assertJsonPath('data.status', 'draft')
@@ -138,8 +142,8 @@ it('creates a draft for the walk-in customer, numbered, at version 1, with its c
         ->assertJsonPath('data.transitions.0.event', 'create')
         ->assertJsonPath('data.transitions.0.from_status', null)
         ->assertJsonPath('data.transitions.0.to_status', 'draft')
-        ->assertJsonPath('data.transitions.0.member_id', $memberId)
-        ->assertJsonPath('data.created_by_member_id', $memberId);
+        ->assertJsonPath('data.transitions.0.created_by', $memberRoleId)
+        ->assertJsonPath('data.created_by', $memberRoleId);
 
     postSaleDraft()->assertCreated()->assertJsonPath('data.number', "S-{$year}-000002");
 });
@@ -604,6 +608,30 @@ describe('replacing a draft', function (): void {
 
         $this->postJson("/v1/sale/sales/{$saleId}/abandon", ['reason' => 'Created by a colleague.'])->assertNoContent();
         expect(Sale::query()->whereKey($saleId)->value('status'))->toBe(SaleStatus::Abandoned);
+    });
+
+    it('lets the member who created the draft replace it under another of their roles', function (): void {
+        $saleId = postSaleDraft()->json('data.id');
+        $creatorRole = MemberRole::query()->whereKey(Sale::query()->whereKey($saleId)->value('created_by'))->firstOrFail();
+        $cashier = Role::query()->create(['name' => 'cashier-'.Str::random(8), 'team_id' => $this->organization->id]);
+        $cashier->givePermission(SALE_DRAFT_PERMISSIONS);
+        $cashierRole = MemberRole::create([
+            'organization_id' => $this->organization->id,
+            'member_id'       => $creatorRole->member_id,
+            'role_id'         => $cashier->id,
+        ]);
+        $token = User::query()->findOrFail(OrganizationMember::query()->whereKey($creatorRole->member_id)->value('user_id'))->createToken('cashier');
+        $token->accessToken->update(['metadata' => [
+            'organization_id' => $this->organization->id,
+            'member_id'       => $creatorRole->member_id,
+            'member_role_id'  => $cashierRole->id,
+            'role_id'         => $cashier->id,
+        ]]);
+        app('auth')->forgetGuards();
+
+        $this->withToken($token->plainTextToken)->putJson("/v1/sale/sales/{$saleId}", saleDraftPayload(['version' => 1]))->assertNoContent();
+        expect(Sale::query()->whereKey($saleId)->value('version'))->toBe(2)
+            ->and(Sale::query()->whereKey($saleId)->value('created_by'))->toBe($creatorRole->id);
     });
 
     it('has no PATCH nor DELETE', function (): void {

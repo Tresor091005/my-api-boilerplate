@@ -71,11 +71,11 @@ final readonly class FulfillmentService
             $this->assertRows($sale, $flow, $lines, $rows, null, $organizationId);
 
             $fulfillment = Fulfillment::query()->create([
-                'organization_id'      => $organizationId,
-                'sale_id'              => $sale->id,
-                'number'               => BusinessNumberService::next('sale_fulfillment'),
-                'status'               => FulfillmentStatus::Draft,
-                'created_by_member_id' => $this->currentMemberId(),
+                'organization_id' => $organizationId,
+                'sale_id'         => $sale->id,
+                'number'          => BusinessNumberService::next('sale_fulfillment'),
+                'status'          => FulfillmentStatus::Draft,
+                'created_by'      => $this->currentMemberRoleId(),
             ]);
             $this->insertLines($fulfillment, $rows);
 
@@ -138,12 +138,13 @@ final readonly class FulfillmentService
 
             $reference = $flow->blockReference($sale, $fulfillment);
             if ($reference !== null) {
-                $transaction = $this->transaction($sale, $lines, $fulfillmentLines, $tracked, TransactionType::Block, $reference, "sale_fulfillment:{$fulfillment->id}:ready:".Str::uuid7(), $organizationId);
+                $transaction = $this->transaction($sale, $fulfillment, $lines, $fulfillmentLines, $tracked, TransactionType::Block, $reference, "sale_fulfillment:{$fulfillment->id}:ready:".Str::uuid7(), $organizationId);
                 $fulfillment->block_transaction_id = $this->record($sale, $transaction)?->id;
             }
 
             $fulfillment->status = FulfillmentStatus::Ready;
             $fulfillment->ready_at = now();
+            $fulfillment->ready_by = $this->currentMemberRoleId();
             $fulfillment->save();
 
             return $fulfillment;
@@ -167,6 +168,7 @@ final readonly class FulfillmentService
             $fulfillment->status = FulfillmentStatus::Draft;
             $fulfillment->block_transaction_id = null;
             $fulfillment->ready_at = null;
+            $fulfillment->ready_by = null;
             $fulfillment->save();
 
             return $fulfillment;
@@ -215,12 +217,13 @@ final readonly class FulfillmentService
         )->filter(fn (array $row): bool => $row['quantity'] > 0)->values()->all();
 
         $fulfillment = Fulfillment::query()->create([
-            'organization_id'      => $organizationId,
-            'sale_id'              => $sale->id,
-            'number'               => BusinessNumberService::next('sale_fulfillment'),
-            'status'               => FulfillmentStatus::Ready,
-            'ready_at'             => now(),
-            'created_by_member_id' => $this->currentMemberId(),
+            'organization_id' => $organizationId,
+            'sale_id'         => $sale->id,
+            'number'          => BusinessNumberService::next('sale_fulfillment'),
+            'status'          => FulfillmentStatus::Ready,
+            'ready_at'        => now(),
+            'ready_by'        => $this->currentMemberRoleId(),
+            'created_by'      => $this->currentMemberRoleId(),
         ]);
         $this->insertLines($fulfillment, $rows);
 
@@ -266,7 +269,7 @@ final readonly class FulfillmentService
     {
         $fulfillmentLines = $this->fulfillmentLines($fulfillment, $organizationId);
         $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $lines->pluck('catalog_item_id'));
-        $transaction = $this->transaction($sale, $lines, $fulfillmentLines, $tracked, TransactionType::Out, $reference, $idempotencyKey, $organizationId, $isFromBlocked);
+        $transaction = $this->transaction($sale, $fulfillment, $lines, $fulfillmentLines, $tracked, TransactionType::Out, $reference, $idempotencyKey, $organizationId, $isFromBlocked);
         $recorded = $this->record($sale, $transaction, ['movements']);
 
         if ($recorded !== null) {
@@ -283,19 +286,21 @@ final readonly class FulfillmentService
         $fulfillment->status = FulfillmentStatus::Completed;
         $fulfillment->out_transaction_id = $recorded?->id;
         $fulfillment->completed_at = now();
+        $fulfillment->completed_by = $this->currentMemberRoleId();
         $fulfillment->save();
     }
 
     /**
      * One movement per line with a warehouse; inventory's field errors point at the fulfillment's
-     * `lines.*`, and each movement carries its line's id so its cost can be kept.
+     * `lines.*`. The transaction names its fulfillment, whatever reference it is under, and each
+     * movement its line, so its cost can be kept.
      *
      * @param  Collection<string, SaleLine>  $lines
      * @param  Collection<int, FulfillmentLine>  $fulfillmentLines
      * @param  Collection<string, string>  $tracked
      * @return array{payload: array<string, mixed>, error_key_map: array<string, string>, movements: list<array{line: SaleLine, stock_location_id: string}>}|null
      */
-    private function transaction(Sale $sale, Collection $lines, Collection $fulfillmentLines, Collection $tracked, TransactionType $type, Model $reference, string $idempotencyKey, string $organizationId, bool $isFromBlocked = false): ?array
+    private function transaction(Sale $sale, Fulfillment $fulfillment, Collection $lines, Collection $fulfillmentLines, Collection $tracked, TransactionType $type, Model $reference, string $idempotencyKey, string $organizationId, bool $isFromBlocked = false): ?array
     {
         $stocked = $fulfillmentLines->values()->filter(fn (FulfillmentLine $line): bool => $line->stock_location_id !== null);
         $locations = $this->saleSourceService->inventoryLocations($stocked->pluck('stock_location_id'), $organizationId);
@@ -330,6 +335,7 @@ final readonly class FulfillmentService
         return [
             'payload' => [
                 'idempotency_key'  => $idempotencyKey,
+                'metadata'         => ['sale_fulfillment_id' => $fulfillment->id],
                 'reference_type'   => $reference->getMorphClass(),
                 'reference_id'     => (string) $reference->getKey(),
                 'transaction_type' => $type,
@@ -616,10 +622,10 @@ final readonly class FulfillmentService
         });
     }
 
-    private function currentMemberId(): ?string
+    private function currentMemberRoleId(): ?string
     {
-        $memberId = authContext()->member()?->getKey();
+        $memberRoleId = authContext()->memberRole()?->getKey();
 
-        return $memberId === null ? null : (string) $memberId;
+        return $memberRoleId === null ? null : (string) $memberRoleId;
     }
 }

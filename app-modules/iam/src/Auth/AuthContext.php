@@ -146,6 +146,26 @@ class AuthContext
         return $this->role;
     }
 
+    /**
+     * Whether the member acting now is the member of that member role, under whatever role they
+     * act now: what someone did under one function stays theirs under another.
+     */
+    public function isMemberOf(?string $memberRoleId): bool
+    {
+        if ($memberRoleId === null || $this->member === null) {
+            return false;
+        }
+
+        if ((string) $this->memberRole?->getKey() === $memberRoleId) {
+            return true;
+        }
+
+        return (string) MemberRole::withTrashed()
+            ->where('organization_id', $this->member->organization_id)
+            ->whereKey($memberRoleId)
+            ->value('member_id') === (string) $this->member->getKey();
+    }
+
     public function hasPlatformToken(): bool
     {
         return $this->platformToken;

@@ -76,6 +76,7 @@ final readonly class InvitationService
             $roles = $this->resolveRoles($organizationId, $data->roleIds);
             $invitation->deleted_at = null;
             $invitation->accepted_at = null;
+            $invitation->created_by = authContext()->memberRole()?->getKey();
             $invitation->roles()->syncWithPivotValues($roles->modelKeys(), ['organization_id' => $organizationId]);
             $this->issueLink($invitation);
 

@@ -10,11 +10,13 @@ use Lahatre\Catalog\Models\ProductVariant;
 use Lahatre\Catalog\Models\StockLocation;
 use Lahatre\Customer\Models\Customer;
 use Lahatre\Inventory\Models\InventoryStock;
+use Lahatre\Inventory\Models\InventoryTransaction;
 use Lahatre\Sale\Enums\FulfillmentStatus;
 use Lahatre\Sale\Models\Fulfillment;
 use Lahatre\Sale\Models\Sale;
 use Lahatre\Sale\Models\SaleLine;
 use Lahatre\Sale\Models\SaleLineSource;
+use Lahatre\Sale\Models\SaleTransition;
 use Lahatre\Tax\Tests\Concerns\InteractsWithTaxTenant;
 
 uses(DatabaseTransactions::class, InteractsWithTaxTenant::class);
@@ -413,4 +415,27 @@ it('marks a sale fully delivered once its last fulfillment completes, and filter
     $pending = confirmedSaleWithSources('progress_billing', [[$this->rice, 1]]);
     expect($this->getJson('/v1/sale/sales?is_fully_delivered=1')->json('data.*.id'))->toBe([$sale->id])
         ->and($this->getJson('/v1/sale/sales?is_fully_delivered=0')->json('data.*.id'))->toContain($pending->id)->not->toContain($sale->id);
+});
+
+it('records who prepared and handed over a fulfillment, and names the gesture behind each stock transaction', function (): void {
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 4, [[$this->main, 4]]]]);
+    $confirmation = SaleTransition::query()->where('sale_id', $sale->id)->where('event', 'confirm')->sole();
+    $fulfillmentId = (string) draftFulfillment($sale, [[lineOf($sale, $this->rice), $this->main, 2]])->json('data.id');
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertOk();
+    fulfillmentGesture($sale, $fulfillmentId, 'complete')->assertOk();
+    $fulfillment = Fulfillment::query()->findOrFail($fulfillmentId);
+
+    expect($confirmation->created_by)->not->toBeNull()
+        ->and($fulfillment->created_by)->toBe($confirmation->created_by)
+        ->and($fulfillment->ready_by)->toBe($confirmation->created_by)
+        ->and($fulfillment->completed_by)->toBe($confirmation->created_by)
+        ->and(InventoryTransaction::query()->where('reference_id', $sale->id)->where('transaction_type', 'block')->sole()->metadata)
+        ->toBe(['sale_transition_id' => $confirmation->id])
+        ->and(InventoryTransaction::query()->whereKey($fulfillment->out_transaction_id)->sole()->metadata)
+        ->toBe(['sale_fulfillment_id' => $fulfillment->id]);
+
+    $other = (string) draftFulfillment($sale, [[lineOf($sale, $this->rice), $this->main, 1]])->json('data.id');
+    fulfillmentGesture($sale, $other, 'ready')->assertOk();
+    fulfillmentGesture($sale, $other, 'unready')->assertOk();
+    expect(Fulfillment::query()->findOrFail($other)->ready_by)->toBeNull();
 });

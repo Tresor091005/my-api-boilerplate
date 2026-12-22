@@ -14,6 +14,7 @@ use Lahatre\Catalog\Models\Product;
 use Lahatre\Catalog\Models\ProductVariant;
 use Lahatre\Customer\Contracts\CustomerInterface;
 use Lahatre\Customer\Models\Customer;
+use Lahatre\Iam\Models\MemberRole;
 use Lahatre\Iam\Models\OrganizationMember;
 use Lahatre\Master\Contracts\MasterInterface;
 use Lahatre\Organization\Models\Organization;
@@ -36,7 +37,7 @@ const SALE_WORKFLOW_PERMISSIONS = [
 beforeEach(function (): void {
     $this->withoutMiddleware(ThrottleRequests::class);
     $this->setUpTaxTenant();
-    $this->memberId = workflowActAs(SALE_WORKFLOW_PERMISSIONS);
+    $this->memberRoleId = workflowActAs(SALE_WORKFLOW_PERMISSIONS);
 
     $this->vat = $this->createPercentageTax('18', ['code' => 'VAT', 'kind' => 'vat']);
     $this->levy = $this->createPercentageTax('5', ['code' => 'LEVY']);
@@ -51,7 +52,11 @@ beforeEach(function (): void {
     $this->ricePrice = workflowPrice($this->rice, 1180, [$this->vat->id]);
 });
 
-/** @param list<string> $permissions */
+/**
+ * Acts as a new member holding these permissions; returns its member role.
+ *
+ * @param  list<string>  $permissions
+ */
 function workflowActAs(array $permissions): string
 {
     $organizationId = currentOrganizationId();
@@ -59,10 +64,12 @@ function workflowActAs(array $permissions): string
     (fn (): mixed => $this->authenticateTaxMember($permissions))->call(test());
     app('auth')->forgetGuards();
 
-    return (string) OrganizationMember::query()
+    $memberId = OrganizationMember::query()
         ->where('organization_id', $organizationId)
         ->whereNotIn('id', $known)
         ->value('id');
+
+    return (string) MemberRole::query()->where('organization_id', $organizationId)->where('member_id', $memberId)->value('id');
 }
 
 /** @return list<string> */
@@ -161,7 +168,7 @@ function workflowSaleIn(SaleStatus $status): string
     if ($lowered) {
         workflowActAs(workflowPermissionsWithout('sale_sale.approve'));
         saleGesture($saleId, 'validate', ['version' => 1])->assertOk()->assertJsonPath('data.status', 'waiting_approval');
-        test()->memberId = workflowActAs(SALE_WORKFLOW_PERMISSIONS);
+        test()->memberRoleId = workflowActAs(SALE_WORKFLOW_PERMISSIONS);
     } elseif ($status !== SaleStatus::Abandoned) {
         saleGesture($saleId, 'validate', ['version' => 1])->assertOk()->assertJsonPath('data.status', 'approved');
     }
@@ -218,7 +225,7 @@ describe('transitions', function (): void {
         expect($transition->event->value)->toBe($gesture)
             ->and($transition->from_status)->toBe($from)
             ->and($transition->to_status)->toBe($to)
-            ->and($transition->member_id)->toBe($this->memberId);
+            ->and($transition->created_by)->toBe($this->memberRoleId);
     })->with([
         'validate a draft'         => [SaleStatus::Draft, 'validate', ['version' => 1], SaleStatus::Approved],
         'abandon a draft'          => [SaleStatus::Draft, 'abandon', [], SaleStatus::Abandoned],
@@ -878,9 +885,9 @@ it('keeps one transition per gesture, rendered with the sale', function (): void
     $response = $this->getJson("/v1/sale/sales/{$saleId}?include=transitions")->assertOk()->assertJsonCount(5, 'data.transitions');
 
     expect(collect($response->json('data.transitions'))->map(fn (array $row): array => [
-        $row['event'], $row['from_status'], $row['to_status'], $row['member_id'], $row['reason'],
+        $row['event'], $row['from_status'], $row['to_status'], $row['created_by'], $row['reason'],
     ])->all())->toBe([
-        ['create', null, 'draft', $this->memberId, null],
+        ['create', null, 'draft', $this->memberRoleId, null],
         ['validate', 'draft', 'waiting_approval', $validatorId, null],
         ['reject', 'waiting_approval', 'rejected', $approverId, 'Too low'],
         ['reopen', 'rejected', 'draft', $approverId, null],

@@ -32,7 +32,7 @@ beforeEach(function (): void {
     $user = User::factory()->create();
     $this->member = OrganizationMember::create(['user_id' => $user->id, 'organization_id' => $this->organization->id]);
     $role = Role::query()->firstOrCreate(['name' => 'library-selection-reader', 'team_id' => $this->organization->id]);
-    $memberRole = MemberRole::create([
+    $this->memberRole = $memberRole = MemberRole::create([
         'organization_id' => $this->organization->id,
         'member_id'       => $this->member->id,
         'role_id'         => $role->id,
@@ -55,13 +55,13 @@ beforeEach(function (): void {
 });
 
 /**
- * A file uploaded by the member, at the root unless the attributes give a folder.
+ * A file uploaded under the member role, at the root unless the attributes give a folder.
  */
-function librarySelectionFile(string $memberId, array $attributes = []): File
+function librarySelectionFile(string $memberRoleId, array $attributes = []): File
 {
     return File::factory()->create([
         'organization_id' => currentOrganizationId(),
-        'uploaded_by'     => $memberId,
+        'created_by'      => $memberRoleId,
         'mime_type'       => 'image/png',
         'extension'       => 'png',
         ...$attributes,
@@ -71,9 +71,9 @@ function librarySelectionFile(string $memberId, array $attributes = []): File
 it('renders every field of the library routes alone as in the full selection', function (): void {
     $folder = Folder::factory()->create(['organization_id' => $this->organization->id]);
     Folder::factory()->create(['organization_id' => $this->organization->id, 'parent_id' => $folder->id]);
-    $file = librarySelectionFile($this->member->id);
-    $folderFile = librarySelectionFile($this->member->id, ['folder_id' => $folder->id]);
-    librarySelectionFile($this->member->id, ['folder_id' => $folder->id])->delete();
+    $file = librarySelectionFile($this->memberRole->id);
+    $folderFile = librarySelectionFile($this->memberRole->id, ['folder_id' => $folder->id]);
+    librarySelectionFile($this->memberRole->id, ['folder_id' => $folder->id])->delete();
 
     $this->assertFieldsRenderInIsolation('/v1/library/files', FileResource::class, 1);
     // a file in a folder, so folder_id is checked with a value
@@ -87,22 +87,22 @@ it('renders every field of the library routes alone as in the full selection', f
 
 it('runs as many queries for more library rows', function (string $uri, Closure $seed): void {
     $this->assertBoundedQueries(
-        fn (int $count) => collect(range(1, $count))->each(fn () => $seed($this->member->id)),
+        fn (int $count) => collect(range(1, $count))->each(fn () => $seed($this->memberRole->id)),
         fn () => $this->getJson($uri)->assertOk(),
     );
 })->with([
-    'files'       => ['/v1/library/files', fn (string $memberId): File => librarySelectionFile($memberId)],
-    'trash files' => ['/v1/library/trash/files', fn (string $memberId): bool => (bool) librarySelectionFile($memberId)->delete()],
+    'files'       => ['/v1/library/files', fn (string $memberRoleId): File => librarySelectionFile($memberRoleId)],
+    'trash files' => ['/v1/library/trash/files', fn (string $memberRoleId): bool => (bool) librarySelectionFile($memberRoleId)->delete()],
     'folders'     => ['/v1/library/folders', fn (): Folder => Folder::factory()->create(['organization_id' => currentOrganizationId()])],
 ]);
 
 it('renders the file and trash file keys in the legacy order', function (): void {
-    $file = librarySelectionFile($this->member->id);
+    $file = librarySelectionFile($this->memberRole->id);
 
     $rendered = $this->renderApiResource($file, FileResource::class);
 
     expect(array_keys($rendered))->toBe([
-        'id', 'folder_id', 'name', 'mime_type', 'kind', 'extension', 'size', 'uploaded_by', 'content_url', 'created_at', 'updated_at',
+        'id', 'folder_id', 'name', 'mime_type', 'kind', 'extension', 'size', 'created_by', 'content_url', 'created_at', 'updated_at',
     ])
         ->and($rendered['kind'])->toBe('image')
         ->and($rendered['content_url'])->toBe(route('lahatre.library.files.content', ['file' => $file->id]));
@@ -110,6 +110,6 @@ it('renders the file and trash file keys in the legacy order', function (): void
     $file->delete();
 
     expect(array_keys($this->getJson('/v1/library/trash/files')->assertOk()->json('data.0')))->toBe([
-        'id', 'folder_id', 'name', 'mime_type', 'kind', 'extension', 'size', 'uploaded_by', 'created_at', 'updated_at', 'deleted_at',
+        'id', 'folder_id', 'name', 'mime_type', 'kind', 'extension', 'size', 'created_by', 'created_at', 'updated_at', 'deleted_at',
     ]);
 });

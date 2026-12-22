@@ -325,11 +325,16 @@ calculated amounts, may not exceed 18 digits, nor may a total exceed what a
 ### `sale_transitions`
 
 One row per gesture: the event (`create` included, from no status), the
-status before and after, who acted (`member_id`, empty outside a request such
-as a seeder, and emptied if the member is deleted), when, and the reason given
-(required when rejecting, optional when abandoning or cancelling). A small
-history beside the sale, until a global audit trail exists; the sale itself
-keeps no "who" column. It has no limit per sale.
+status before and after, who acted (`created_by`, the member role, empty
+outside a request such as a seeder), when, and the reason given (required when
+rejecting, optional when abandoning or cancelling). A small history beside the
+sale, until a global audit trail exists. The sale keeps `created_by`, the
+member role that wrote the draft: only that member replaces it, under any of
+their roles. A fulfillment keeps `created_by`, `ready_by` (the last one to make
+it ready) and `completed_by`. Every inventory transaction of the sale names its
+gesture in its `metadata`: `sale_transition_id` for confirmation and
+`change_sources`, `sale_fulfillment_id` for a fulfillment. It has no limit per
+sale.
 
 ### On the customer
 

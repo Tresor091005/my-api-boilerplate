@@ -20,7 +20,15 @@ return new class extends Migration
             $table->uuid('inventory_transaction_id')->nullable();
             $table->uuid('reversal_transaction_id')->nullable();
             $table->timestamp('completed_at')->nullable();
+            $table->foreignUuid('completed_by')
+                ->nullable()
+                ->constrained('iam_member_roles')
+                ->nullOnDelete();
             $table->timestamp('cancelled_at')->nullable();
+            $table->foreignUuid('cancelled_by')
+                ->nullable()
+                ->constrained('iam_member_roles')
+                ->nullOnDelete();
             $table->timestamps();
             $table->softDeletes();
 
@@ -34,6 +42,9 @@ return new class extends Migration
             $table->foreign(['organization_id', 'reversal_transaction_id'], 'catalog_stock_transfers_reversal_transaction_foreign')
                 ->references(['organization_id', 'id'])->on('inventory_transactions')->restrictOnDelete();
         });
+
+        DB::statement('CREATE INDEX catalog_stock_transfers_completed_by_index ON catalog_stock_transfers (completed_by) WHERE deleted_at IS NULL');
+        DB::statement('CREATE INDEX catalog_stock_transfers_cancelled_by_index ON catalog_stock_transfers (cancelled_by) WHERE deleted_at IS NULL');
 
         DB::statement('CREATE INDEX catalog_stock_transfers_history_index ON catalog_stock_transfers (organization_id, status, created_at) WHERE deleted_at IS NULL');
         DB::statement('CREATE INDEX catalog_stock_transfers_source_location_id_index ON catalog_stock_transfers (source_location_id) WHERE deleted_at IS NULL');

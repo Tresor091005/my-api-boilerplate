@@ -18,7 +18,12 @@ it('keeps referenced translations available in the English locale', function ():
             continue;
         }
 
-        $contents = $file->getContents();
+        // a generator test running in parallel may remove its scratch file between listing and reading
+        try {
+            $contents = $file->getContents();
+        } catch (RuntimeException) {
+            continue;
+        }
         preg_match_all("~(?:__|trans|trans_choice)\\(\\s*['\"]([^'\"]+)['\"]~", $contents, $matches);
 
         foreach ($matches[1] as $translationKey) {

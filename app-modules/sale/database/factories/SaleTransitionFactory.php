@@ -29,7 +29,7 @@ class SaleTransitionFactory extends Factory
             'event'           => SaleEvent::Create,
             'from_status'     => null,
             'to_status'       => SaleStatus::Draft,
-            'member_id'       => null,
+            'created_by'      => null,
             'reason'          => null,
         ];
     }

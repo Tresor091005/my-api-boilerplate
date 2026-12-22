@@ -59,9 +59,9 @@ return new class extends Migration
             $table->text('storage_key');
             $table->char('checksum', 64);
             $table->string('storage_status', 20)->default('available');
-            $table->foreignUuid('uploaded_by')
+            $table->foreignUuid('created_by')
                 ->nullable()
-                ->constrained('iam_organization_members')
+                ->constrained('iam_member_roles')
                 ->nullOnDelete();
             $table->timestamps();
             $table->softDeletes();

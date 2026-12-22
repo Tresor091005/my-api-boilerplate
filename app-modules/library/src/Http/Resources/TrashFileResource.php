@@ -24,7 +24,7 @@ class TrashFileResource extends ApiResource
         self::defineFileValues($resource);
 
         $resource
-            ->field('uploaded_by')
+            ->field('created_by')
             ->field('created_at')
             ->field('updated_at')
             ->field('deleted_at');

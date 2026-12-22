@@ -22,7 +22,7 @@ class FileResource extends ApiResource
         self::defineFileValues($resource);
 
         $resource
-            ->field('uploaded_by')
+            ->field('created_by')
             ->field('content_url', columns: ['id'], computedBy: fn (Model $file): string => route('lahatre.library.files.content', ['file' => $file->getKey()]))
             ->field('created_at')
             ->field('updated_at');

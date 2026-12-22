@@ -41,7 +41,7 @@ class SaleResource extends ApiResource
             ->field('is_fully_delivered')
             ->field('confirmed_at')
             ->field('cancelled_at')
-            ->field('created_by_member_id')
+            ->field('created_by')
             ->field('created_at')
             ->field('updated_at')
             // a sale holds at most 250 lines, all rendered

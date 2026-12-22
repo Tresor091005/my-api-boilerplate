@@ -32,7 +32,7 @@ class FileFactory extends Factory
             'storage_disk'    => config('library.disk', 'local'),
             'storage_key'     => sprintf('organizations/%s/%s/%s.txt', $organizationId, now()->format('Y/m'), $id),
             'checksum'        => hash('sha256', 'factory-file'),
-            'uploaded_by'     => null,
+            'created_by'      => null,
         ];
     }
 }

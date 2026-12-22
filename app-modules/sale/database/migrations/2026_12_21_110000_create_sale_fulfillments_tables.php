@@ -35,17 +35,27 @@ return new class extends Migration
             $table->uuid('block_transaction_id')->nullable();
             $table->uuid('out_transaction_id')->nullable();
             $table->timestamp('ready_at')->nullable();
-            $table->timestamp('completed_at')->nullable();
-            $table->foreignUuid('created_by_member_id')
+            $table->foreignUuid('ready_by')
                 ->nullable()
-                ->constrained('iam_organization_members')
+                ->constrained('iam_member_roles')
+                ->nullOnDelete();
+            $table->timestamp('completed_at')->nullable();
+            $table->foreignUuid('completed_by')
+                ->nullable()
+                ->constrained('iam_member_roles')
+                ->nullOnDelete();
+            $table->foreignUuid('created_by')
+                ->nullable()
+                ->constrained('iam_member_roles')
                 ->nullOnDelete();
             $table->timestamps();
 
             $table->unique(['organization_id', 'id'], 'sale_fulfillments_organization_id_id_unique');
             $table->unique(['organization_id', 'number'], 'sale_fulfillments_organization_number_unique');
             $table->index(['organization_id', 'sale_id', 'created_at'], 'sale_fulfillments_sale_created_at_index');
-            $table->index('created_by_member_id', 'sale_fulfillments_created_by_member_id_index');
+            $table->index('ready_by', 'sale_fulfillments_ready_by_index');
+            $table->index('completed_by', 'sale_fulfillments_completed_by_index');
+            $table->index('created_by', 'sale_fulfillments_created_by_index');
             $table->foreign(['organization_id', 'sale_id'], 'sale_fulfillments_sale_foreign')
                 ->references(['organization_id', 'id'])
                 ->on('sale_sales')

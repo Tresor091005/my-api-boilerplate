@@ -68,19 +68,19 @@ final readonly class SaleService
     public function create(SaleData $data): Sale
     {
         $organizationId = currentOrganizationId();
-        $memberId = $this->currentMemberId();
+        $memberRoleId = $this->currentMemberRoleId();
 
-        return DB::transaction(function () use ($data, $organizationId, $memberId): Sale {
+        return DB::transaction(function () use ($data, $organizationId, $memberRoleId): Sale {
             $draft = $this->saleCalculationService->draft($data, $organizationId);
             $this->saleSourceService->assertDraftSources($draft['header']['mode'], $data->lines, $draft['lines'], $organizationId);
 
             $sale = Sale::query()->create([
                 ...$draft['header'],
-                'organization_id'      => $organizationId,
-                'number'               => BusinessNumberService::next('sale'),
-                'status'               => SaleStatus::Draft,
-                'version'              => 1,
-                'created_by_member_id' => $memberId,
+                'organization_id' => $organizationId,
+                'number'          => BusinessNumberService::next('sale'),
+                'status'          => SaleStatus::Draft,
+                'version'         => 1,
+                'created_by'      => $memberRoleId,
             ]);
             $lineIds = $this->saleCalculationService->insertLines($sale, $draft['lines']);
             $this->saleSourceService->insertDraftSources($sale, $lineIds, $data->lines);
@@ -90,7 +90,7 @@ final readonly class SaleService
                 'event'           => SaleEvent::Create,
                 'from_status'     => null,
                 'to_status'       => SaleStatus::Draft,
-                'member_id'       => $memberId,
+                'created_by'      => $memberRoleId,
             ]);
 
             return $sale;
@@ -106,16 +106,15 @@ final readonly class SaleService
     public function replace(Sale $sale, SaleData $data): Sale
     {
         $organizationId = currentOrganizationId();
-        $memberId = $this->currentMemberId();
 
-        return DB::transaction(function () use ($sale, $data, $organizationId, $memberId): Sale {
+        return DB::transaction(function () use ($sale, $data, $organizationId): Sale {
             /** @var Sale $lockedSale */
             $lockedSale = Sale::query()
                 ->where('organization_id', $organizationId)
                 ->whereKey($sale->id)
                 ->lockForUpdate()
                 ->firstOrFail();
-            $this->saleAssertion->assertDraftReplaceable($lockedSale, (int) $data->version, $memberId);
+            $this->saleAssertion->assertDraftReplaceable($lockedSale, (int) $data->version, authContext()->isMemberOf($lockedSale->created_by));
 
             $draft = $this->saleCalculationService->draft($data, $organizationId);
             $this->saleSourceService->assertDraftSources($draft['header']['mode'], $data->lines, $draft['lines'], $organizationId);
@@ -133,10 +132,10 @@ final readonly class SaleService
         });
     }
 
-    private function currentMemberId(): ?string
+    private function currentMemberRoleId(): ?string
     {
-        $memberId = authContext()->member()?->getKey();
+        $memberRoleId = authContext()->memberRole()?->getKey();
 
-        return $memberId === null ? null : (string) $memberId;
+        return $memberRoleId === null ? null : (string) $memberRoleId;
     }
 }

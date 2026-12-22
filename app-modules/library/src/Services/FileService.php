@@ -92,13 +92,13 @@ final readonly class FileService
     public function upload(FileUploadData $data): EloquentCollection
     {
         $organizationId = currentOrganizationId();
-        $memberId = $this->currentMemberId();
+        $memberRoleId = $this->currentMemberRoleId();
         $this->fileAssertion->assertUploadAllowed($data->files);
         /** @var list<array{disk: string, key: string}> $storedObjects */
         $storedObjects = [];
 
         try {
-            $files = DB::transaction(function () use ($data, $organizationId, $memberId, &$storedObjects) {
+            $files = DB::transaction(function () use ($data, $organizationId, $memberRoleId, &$storedObjects) {
                 $this->lockOrganization($organizationId);
                 $this->resolveFolder($data->folderId, lockForUpdate: true);
 
@@ -158,7 +158,7 @@ final readonly class FileService
                         'storage_disk'    => $disk,
                         'storage_key'     => $storageKey,
                         'checksum'        => (string) hash_file('sha256', $uploadedFile->getPathname()),
-                        'uploaded_by'     => $memberId,
+                        'created_by'      => $memberRoleId,
                         'created_at'      => $now,
                         'updated_at'      => $now,
                     ];
@@ -381,15 +381,15 @@ final readonly class FileService
     }
 
     /** @throws LibraryException */
-    private function currentMemberId(): string
+    private function currentMemberRoleId(): string
     {
-        $member = authContext()->member();
+        $memberRole = authContext()->memberRole();
 
-        if ($member === null) {
+        if ($memberRole === null) {
             throw LibraryException::memberContextRequired();
         }
 
-        return (string) $member->getKey();
+        return (string) $memberRole->getKey();
     }
 
     /** @throws LibraryException */

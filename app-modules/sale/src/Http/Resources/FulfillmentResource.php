@@ -17,8 +17,10 @@ class FulfillmentResource extends ApiResource
             ->field('number')
             ->field('status')
             ->field('ready_at')
+            ->field('ready_by')
             ->field('completed_at')
-            ->field('created_by_member_id')
+            ->field('completed_by')
+            ->field('created_by')
             ->field('created_at')
             ->field('updated_at')
             // a fulfillment holds at most 250 lines, all rendered

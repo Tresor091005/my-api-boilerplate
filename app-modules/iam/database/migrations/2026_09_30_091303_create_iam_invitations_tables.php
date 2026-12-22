@@ -18,11 +18,17 @@ return new class extends Migration
             $table->string('token_hash', 64)->nullable()->unique();
             $table->timestamp('expires_at')->nullable();
             $table->timestamp('accepted_at')->nullable();
+            $table->foreignUuid('created_by')
+                ->nullable()
+                ->constrained('iam_member_roles')
+                ->nullOnDelete();
             $table->timestamps();
             $table->softDeletes();
             $table->unique(['organization_id', 'email']);
             $table->unique(['organization_id', 'id']);
         });
+
+        DB::statement('CREATE INDEX iam_invitations_created_by_index ON iam_invitations (created_by) WHERE deleted_at IS NULL');
         DB::statement('CREATE INDEX iam_invitations_organization_id_index ON iam_invitations (organization_id) WHERE deleted_at IS NULL');
         DB::statement('CREATE INDEX iam_invitations_organization_created_index ON iam_invitations (organization_id, created_at, id) WHERE deleted_at IS NULL');
         Schema::create('iam_invitation_roles', function (Blueprint $table): void {

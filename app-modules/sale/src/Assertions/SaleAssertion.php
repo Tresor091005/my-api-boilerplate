@@ -134,13 +134,13 @@ final readonly class SaleAssertion
      *
      * @throws SaleException If the sale is not a draft, another member created it, or it changed since it was read.
      */
-    public function assertDraftReplaceable(Sale $sale, int $version, ?string $memberId): void
+    public function assertDraftReplaceable(Sale $sale, int $version, bool $isItsCreator): void
     {
         if ($sale->status !== SaleStatus::Draft) {
             throw SaleException::notDraft($sale->number, $sale->status->value);
         }
 
-        if ($sale->created_by_member_id !== $memberId) {
+        if (!$isItsCreator) {
             throw SaleException::draftOfAnotherMember($sale->number);
         }
 

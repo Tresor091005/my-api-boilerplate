@@ -26,6 +26,37 @@ it('forbids ambiguous unit_code columns', function (): void {
     expect(true)->toBeTrue();
 });
 
+it('points every gesture author column at the member role, beside its date', function (): void {
+    $failures = [];
+
+    foreach (Schema::getTables() as $table) {
+        $tableName = $table['name'];
+        $columns = Schema::getColumnListing($tableName);
+
+        foreach (array_filter($columns, fn (string $column): bool => str_ends_with($column, '_by')) as $column) {
+            $target = DB::selectOne("
+                SELECT ccu.table_name
+                FROM information_schema.table_constraints AS tc
+                JOIN information_schema.key_column_usage AS kcu
+                  ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
+                JOIN information_schema.constraint_column_usage AS ccu
+                  ON tc.constraint_name = ccu.constraint_name AND tc.table_schema = ccu.table_schema
+                WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_name = ? AND kcu.column_name = ?
+            ", [$tableName, $column]);
+
+            if ($target?->table_name !== 'iam_member_roles') {
+                $failures[] = "{$tableName}.{$column} must reference iam_member_roles";
+            }
+
+            if (!in_array(Str::beforeLast($column, '_by').'_at', $columns, true)) {
+                $failures[] = "{$tableName}.{$column} has no ".Str::beforeLast($column, '_by').'_at';
+            }
+        }
+    }
+
+    expect($failures)->toBe([]);
+});
+
 it('ensures all foreign keys are indexed', function (): void {
     $tables = Schema::getTables();
     $ignoredTables = config('model-integrity.ignored_tables', []);

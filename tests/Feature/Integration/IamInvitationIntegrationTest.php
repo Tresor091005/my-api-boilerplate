@@ -38,7 +38,7 @@ afterEach(function (): void {
     Sentinel::setTeam(null);
 });
 
-/** @return array{organization: Organization, user: User, role: Role} */
+/** @return array{organization: Organization, user: User, role: Role, memberRole: MemberRole} */
 function authenticatedInvitationContext(array $abilities = ['view', 'create', 'update', 'delete']): array
 {
     $organization = Organization::factory()->create();
@@ -59,7 +59,7 @@ function authenticatedInvitationContext(array $abilities = ['view', 'create', 'u
     ]]);
     currentTestCase()->withToken($token->plainTextToken);
 
-    return ['organization' => $organization, 'user' => $user, 'role' => $role];
+    return ['organization' => $organization, 'user' => $user, 'role' => $role, 'memberRole' => $memberRole];
 }
 
 /** @return Collection<int, SendInvitationLink> */
@@ -97,6 +97,7 @@ it('creates one normalized invitation without creating an account or membership 
     expect($invitation->email)->toBe('invited@example.com')
         ->and(User::query()->where('email', $invitation->email)->exists())->toBeFalse()
         ->and(OrganizationMember::query()->count())->toBe(1)
+        ->and($invitation->created_by)->toBe($context['memberRole']->id)
         ->and($invitation->expires_at->diffInSeconds(now(), absolute: true))->toBeGreaterThan(604790);
     Queue::assertPushedOn(QueueName::Email->value, SendInvitationLink::class);
     $job = queuedInvitationLinks()->first();

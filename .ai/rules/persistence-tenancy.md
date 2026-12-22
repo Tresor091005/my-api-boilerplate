@@ -36,6 +36,33 @@ Models, Jobs, Support classes, and other application code.
 - Cap the number of children of a parent in `config/child-limits.php` only (child table, foreign key, maximum, maximum with a `where` condition, or `null`); the check uses an existing index, never one added for it; PostgreSQL triggers synced by `child-limits:sync` enforce it on every write path. A request `max:` rule only limits one payload and reads the same entry. Do not add service-side counts for these caps.
 - Sort inputs come from a Data whitelist, never directly from request values. For custom cursor ordering, write the explicit `orderBy()` chain and finish with `cursorPaginate()`.
 
+## Who and When
+
+A member acts under one member role at a time, so a gesture is recorded with
+the member role, which also gives the member. Decided 2026-12-22.
+
+- A change of state records its date as `<gesture>_at` (`ready_at`,
+  `completed_at`, `cancelled_at`) and its author as `<gesture>_by` beside it.
+  A row that is the gesture itself (a transition, an invitation, an uploaded
+  file) uses `created_by` with its `created_at`.
+- Every `*_by` column is a nullable foreign key to `iam_member_roles`, never to
+  members or users, with `nullOnDelete()` and an index (partial on a
+  soft-deletable table). `DatabaseIntegrityTest` guards the target and the
+  `_at` sibling.
+- A right that follows the person, such as only the creator of a sale draft
+  replacing it, compares members through `authContext()->isMemberOf($memberRoleId)`,
+  so it holds under any of their roles. Policies stay query-free: such a check
+  belongs to a service or an Assertion.
+- `member_id` names a person the row is about or addressed to (a mention), not
+  who acted. A module that cannot reach IAM, such as master's note visibility,
+  keeps the member it needs to filter on.
+- Inventory records no author: the module that orders a transaction owns the
+  gesture, names it in `reference_type`/`reference_id`, and adds the gesture's
+  own id to the transaction `metadata` when several gestures share one
+  reference (`sale_transition_id`, `sale_fulfillment_id`).
+- Ordinary create and update history belongs to the future activity log, not
+  to per-table columns.
+
 ## Models
 
 - Declare the table name explicitly and limit `$fillable` to writable fields.
@@ -57,6 +84,10 @@ Models, Jobs, Support classes, and other application code.
   `bigint`, with a positive check and an explicit application-level maximum.
   Any exception must be documented in `config/model-integrity.php` and covered
   by the database integrity test.
+- Give a change of state its `<gesture>_at` and `<gesture>_by` pair, the
+  author a nullable `foreignUuid` to `iam_member_roles` with `nullOnDelete()`
+  and an index; see "Who and When" above and
+  `docs/architecture/database/migrations.md`.
 - Apply production corrections through new migrations.
 - Mandatory production reference data may be introduced by a migration; development and demo data belongs in seeders.
 

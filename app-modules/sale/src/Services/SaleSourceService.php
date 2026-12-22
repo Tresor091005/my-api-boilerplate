@@ -193,12 +193,12 @@ final readonly class SaleSourceService
      *
      * @throws SaleException If a warehouse is unavailable or the stock is short.
      */
-    public function recordConfirmation(Sale $sale, TransactionType $type, string $organizationId): void
+    public function recordConfirmation(Sale $sale, TransactionType $type, string $transitionId, string $organizationId): void
     {
         $lines = $this->linesWithSources($sale, $organizationId);
         $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $lines->pluck('catalog_item_id'));
 
-        $this->record($sale, $this->transaction($sale, $lines, $tracked, $type, "sale:{$sale->id}:confirm", $organizationId));
+        $this->record($sale, $this->transaction($sale, $lines, $tracked, $type, "sale:{$sale->id}:confirm", $organizationId, metadata: ['sale_transition_id' => $transitionId]));
     }
 
     /**
@@ -211,7 +211,7 @@ final readonly class SaleSourceService
      *
      * @throws SaleException If a delivered or ready part would be dropped, the new sources are refused, or the stock is short.
      */
-    public function replaceHeldSources(Sale $sale, Collection $lines, Collection $newSources, string $organizationId): void
+    public function replaceHeldSources(Sale $sale, Collection $lines, Collection $newSources, string $transitionId, string $organizationId): void
     {
         $held = $this->heldByReadyFulfillments($sale, $organizationId);
         $committed = fn (SaleLine $line, SaleLineSource $source): int => $source->delivered_quantity + ($held["{$line->id}:{$source->stock_location_id}"] ?? 0);
@@ -226,8 +226,7 @@ final readonly class SaleSourceService
 
         // what ready fulfillments hold stays blocked as it is: only the free part moves
         $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $lines->pluck('catalog_item_id'));
-        $gesture = (string) Str::uuid7();
-        $release = $this->transaction($sale, $lines, $tracked, TransactionType::Release, "sale:{$sale->id}:sources:{$gesture}:release", $organizationId, $held);
+        $release = $this->transaction($sale, $lines, $tracked, TransactionType::Release, "sale:{$sale->id}:sources:{$transitionId}:release", $organizationId, $held, ['sale_transition_id' => $transitionId]);
         if ($release !== null) {
             $this->record($sale, $release);
         }
@@ -238,7 +237,7 @@ final readonly class SaleSourceService
         $this->replaceSources($sale, $lines, $newSources, $organizationId, $delivered);
 
         $lines = $this->linesWithSources($sale, $organizationId);
-        $block = $this->transaction($sale, $lines, $tracked, TransactionType::Block, "sale:{$sale->id}:sources:{$gesture}:block", $organizationId, $held);
+        $block = $this->transaction($sale, $lines, $tracked, TransactionType::Block, "sale:{$sale->id}:sources:{$transitionId}:block", $organizationId, $held, ['sale_transition_id' => $transitionId]);
         if ($block !== null) {
             $this->record($sale, $block);
         }
@@ -305,12 +304,13 @@ final readonly class SaleSourceService
      * @param  Collection<int, SaleLine>  $lines  with their sources
      * @param  Collection<string, string>  $tracked  inventory item ids keyed by catalog item id
      * @param  array<string, int>  $kept  what stays out of the movement, keyed by "{line id}:{stock location id}"
+     * @param  array<string, string>  $metadata  the gesture the transaction comes from
      *
      * @throws SaleException If a warehouse is unavailable.
      *
      * @return StockTransaction|null null when nothing is left to move
      */
-    public function transaction(Sale $sale, Collection $lines, Collection $tracked, TransactionType $type, string $idempotencyKey, string $organizationId, array $kept = []): ?array
+    public function transaction(Sale $sale, Collection $lines, Collection $tracked, TransactionType $type, string $idempotencyKey, string $organizationId, array $kept = [], array $metadata = []): ?array
     {
         $locations = $this->inventoryLocations($lines->flatMap(fn (SaleLine $line): Collection => $line->sources->pluck('stock_location_id')), $organizationId);
         $movements = [];
@@ -349,7 +349,8 @@ final readonly class SaleSourceService
 
         return [
             'payload' => [
-                'idempotency_key'  => $idempotencyKey,
+                'idempotency_key' => $idempotencyKey,
+                ...($metadata === [] ? [] : ['metadata' => $metadata]),
                 'reference_type'   => $sale->getMorphClass(),
                 'reference_id'     => $sale->id,
                 'transaction_type' => $type,

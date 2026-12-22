@@ -26,6 +26,10 @@ return new class extends Migration
             $table->uuid('out_transaction_id')->nullable();
             $table->uuid('in_transaction_id')->nullable();
             $table->timestamp('completed_at')->nullable();
+            $table->foreignUuid('completed_by')
+                ->nullable()
+                ->constrained('iam_member_roles')
+                ->nullOnDelete();
             $table->timestamps();
             $table->softDeletes();
 
@@ -38,6 +42,8 @@ return new class extends Migration
                 ->on('catalog_stock_locations')
                 ->restrictOnDelete();
         });
+
+        DB::statement('CREATE INDEX catalog_bundle_stock_operations_completed_by_index ON catalog_bundle_stock_operations (completed_by) WHERE deleted_at IS NULL');
 
         DB::statement('CREATE INDEX catalog_bundle_stock_operations_history_index ON catalog_bundle_stock_operations (organization_id, bundle_id, status, created_at) WHERE deleted_at IS NULL');
         DB::statement('CREATE INDEX catalog_bundle_stock_operations_out_transaction_index ON catalog_bundle_stock_operations (organization_id, out_transaction_id) WHERE deleted_at IS NULL');

@@ -107,6 +107,7 @@ final readonly class StockTransferService
                 'status'                   => StockTransferStatus::Completed,
                 'inventory_transaction_id' => $transaction->id,
                 'completed_at'             => now(),
+                'completed_by'             => authContext()->memberRole()?->getKey(),
             ])->save();
 
             return $this->forgetLoadedLines($locked);
@@ -134,6 +135,7 @@ final readonly class StockTransferService
                 'status'                  => StockTransferStatus::Cancelled,
                 'reversal_transaction_id' => $reversal->id,
                 'cancelled_at'            => now(),
+                'cancelled_by'            => authContext()->memberRole()?->getKey(),
             ])->save();
 
             return $this->forgetLoadedLines($locked);

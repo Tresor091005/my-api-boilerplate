@@ -16,6 +16,7 @@ class InvitationResource extends ApiResource
             ->field('email')
             ->field('expires_at')
             ->field('accepted_at')
+            ->field('created_by')
             ->field('created_at')
             ->field('updated_at')
             ->include('roles', RoleSummaryResource::class, relation: 'organizationRoles');

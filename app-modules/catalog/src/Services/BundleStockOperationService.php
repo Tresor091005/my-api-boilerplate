@@ -113,6 +113,7 @@ final readonly class BundleStockOperationService
                 'out_transaction_id' => $outTransaction->id,
                 'in_transaction_id'  => $inTransaction->id,
                 'completed_at'       => now(),
+                'completed_by'       => authContext()->memberRole()?->getKey(),
             ])->save();
 
             return $operation->fresh();

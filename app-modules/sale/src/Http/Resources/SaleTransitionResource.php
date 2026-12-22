@@ -19,7 +19,7 @@ class SaleTransitionResource extends ApiResource
             ->field('event')
             ->field('from_status')
             ->field('to_status')
-            ->field('member_id')
+            ->field('created_by')
             ->field('reason')
             ->field('created_at');
     }

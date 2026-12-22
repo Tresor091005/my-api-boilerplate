@@ -105,7 +105,7 @@ it('uploads multiple private files and exposes only safe library metadata', func
     $files = File::query()->whereIn('id', $fileIds)->get();
 
     expect($files)->toHaveCount(2)
-        ->and($files->pluck('uploaded_by')->unique()->all())->toBe([$this->member->id]);
+        ->and($files->pluck('created_by')->unique()->all())->toBe([$this->memberRole->id]);
 
     foreach ($files as $file) {
         expect($file->storage_key)->toStartWith("organizations/{$this->organization->id}/")
@@ -284,7 +284,7 @@ it('streams safe content privately and returns a conditional 304 response', func
 it('forces potentially executable image formats to download', function (): void {
     $file = File::factory()->create([
         'organization_id' => $this->organization->id,
-        'uploaded_by'     => $this->member->id,
+        'created_by'      => $this->memberRole->id,
         'original_name'   => 'diagram.svg',
         'mime_type'       => 'image/svg+xml',
         'extension'       => 'svg',
@@ -302,7 +302,7 @@ it('forces potentially executable image formats to download', function (): void 
 it('returns not found when file metadata exists but private content is missing', function (): void {
     $file = File::factory()->create([
         'organization_id' => $this->organization->id,
-        'uploaded_by'     => $this->member->id,
+        'created_by'      => $this->memberRole->id,
         'storage_disk'    => 'library-test',
     ]);
 
@@ -492,7 +492,7 @@ it('does not restore a folder when its parent has reached the maximum width', fu
 it('does not restore a file whose stored content is missing', function (): void {
     $missingFile = File::factory()->create([
         'organization_id' => $this->organization->id,
-        'uploaded_by'     => $this->member->id,
+        'created_by'      => $this->memberRole->id,
         'storage_disk'    => 'library-test',
     ]);
     $missingFile->delete();
@@ -508,12 +508,12 @@ it('keeps library reads and mutations inside the active organization', function 
     $otherFolder = Folder::factory()->create(['organization_id' => $otherOrganization->id]);
     $otherFile = File::factory()->create([
         'organization_id' => $otherOrganization->id,
-        'uploaded_by'     => $this->member->id,
+        'created_by'      => $this->memberRole->id,
         'storage_disk'    => 'library-test',
     ]);
     $ownFile = File::factory()->create([
         'organization_id' => $this->organization->id,
-        'uploaded_by'     => $this->member->id,
+        'created_by'      => $this->memberRole->id,
         'storage_disk'    => 'library-test',
     ]);
 
@@ -532,12 +532,12 @@ it('keeps library reads and mutations inside the active organization', function 
 it('reconciles deleted and orphan storage objects without scanning active files', function (): void {
     $missingFile = File::factory()->create([
         'organization_id' => $this->organization->id,
-        'uploaded_by'     => $this->member->id,
+        'created_by'      => $this->memberRole->id,
         'storage_disk'    => 'library-test',
     ]);
     $deletedFile = File::factory()->create([
         'organization_id' => $this->organization->id,
-        'uploaded_by'     => $this->member->id,
+        'created_by'      => $this->memberRole->id,
         'storage_disk'    => 'library-test',
     ]);
     Storage::disk('library-test')->put($deletedFile->storage_key, 'deleted');

@@ -7,6 +7,7 @@ namespace Lahatre\Sale\Services;
 use Closure;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Lahatre\Customer\Models\Customer;
 use Lahatre\Organization\Contracts\OrganizationInterface;
 use Lahatre\Sale\Assertions\SaleAssertion;
@@ -126,15 +127,16 @@ final readonly class SaleWorkflowService
             }
             $this->assertStillSellable($sale, $organizationId, $keepApprovedPrices);
 
+            $transitionId = (string) Str::uuid7();
             try {
-                $this->moveStockAtConfirmation($sale, $organizationId);
+                $this->moveStockAtConfirmation($sale, $transitionId, $organizationId);
             } catch (SaleException $obstacle) {
                 throw SaleException::confirmationBlocked($sale->number, $obstacle);
             }
 
             $sale->confirmed_at = now();
 
-            $this->move($sale, SaleEvent::Confirm, $this->context($sale, false));
+            $this->move($sale, SaleEvent::Confirm, $this->context($sale, false), transitionId: $transitionId);
         });
     }
 
@@ -156,15 +158,16 @@ final readonly class SaleWorkflowService
             }
 
             $lines = $this->saleSourceService->linesWithSources($sale, $organizationId);
+            $transitionId = (string) Str::uuid7();
 
             if ($sale->status === SaleStatus::Active) {
-                $this->saleSourceService->replaceHeldSources($sale, $lines, $data->sources, $organizationId);
+                $this->saleSourceService->replaceHeldSources($sale, $lines, $data->sources, $transitionId, $organizationId);
             } else {
                 $this->saleSourceService->replaceSources($sale, $lines, $data->sources, $organizationId);
                 $this->saleSourceService->assertSourcesCoverSale($sale, $organizationId);
             }
 
-            $this->move($sale, SaleEvent::ChangeSources, $this->context($sale, false));
+            $this->move($sale, SaleEvent::ChangeSources, $this->context($sale, false), transitionId: $transitionId);
         });
     }
 
@@ -235,7 +238,7 @@ final readonly class SaleWorkflowService
     /**
      * @throws SaleException If a warehouse is unavailable or the stock is short.
      */
-    private function moveStockAtConfirmation(Sale $sale, string $organizationId): void
+    private function moveStockAtConfirmation(Sale $sale, string $transitionId, string $organizationId): void
     {
         $flow = $sale->mode->flow();
         $type = $flow->confirmationTransactionType();
@@ -243,7 +246,7 @@ final readonly class SaleWorkflowService
         if ($flow->deliversAtConfirmation()) {
             $this->fulfillmentService->deliverSale($sale, $organizationId);
         } elseif ($type !== null) {
-            $this->saleSourceService->recordConfirmation($sale, $type, $organizationId);
+            $this->saleSourceService->recordConfirmation($sale, $type, $transitionId, $organizationId);
         }
     }
 
@@ -374,11 +377,12 @@ final readonly class SaleWorkflowService
     }
 
     /**
-     * Saves the sale at its new status and records the transition.
+     * Saves the sale at its new status and records the transition, under the id given when an
+     * inventory transaction of the gesture already names it.
      *
      * @throws SaleException If the status does not allow the event.
      */
-    private function move(Sale $sale, SaleEvent $event, SaleTransitionContext $context, ?string $reason = null): void
+    private function move(Sale $sale, SaleEvent $event, SaleTransitionContext $context, ?string $reason = null, ?string $transitionId = null): void
     {
         $result = $this->saleStateMachine
             ->actor($sale->status, $context)
@@ -386,13 +390,14 @@ final readonly class SaleWorkflowService
 
         $sale->status = SaleStatus::from(StateMachineValue::normalize($result->to));
         $sale->save();
-        SaleTransition::query()->create([
+        SaleTransition::query()->forceCreate([
+            'id'              => $transitionId ?? (string) Str::uuid7(),
             'organization_id' => $sale->organization_id,
             'sale_id'         => $sale->id,
             'event'           => $result->event,
             'from_status'     => $result->from,
             'to_status'       => $result->to,
-            'member_id'       => $this->currentMemberId(),
+            'created_by'      => $this->currentMemberRoleId(),
             'reason'          => $reason,
         ]);
     }
@@ -408,10 +413,10 @@ final readonly class SaleWorkflowService
         );
     }
 
-    private function currentMemberId(): ?string
+    private function currentMemberRoleId(): ?string
     {
-        $memberId = authContext()->member()?->getKey();
+        $memberRoleId = authContext()->memberRole()?->getKey();
 
-        return $memberId === null ? null : (string) $memberId;
+        return $memberRoleId === null ? null : (string) $memberRoleId;
     }
 }

@@ -114,15 +114,16 @@ return new class extends Migration
             $table->string('event', 30);
             $table->string('from_status', 30)->nullable();
             $table->string('to_status', 30);
-            $table->foreignUuid('member_id')
+            // the member role that made the gesture
+            $table->foreignUuid('created_by')
                 ->nullable()
-                ->constrained('iam_organization_members')
+                ->constrained('iam_member_roles')
                 ->nullOnDelete();
             $table->text('reason')->nullable();
             $table->timestamp('created_at')->nullable();
 
             $table->index(['organization_id', 'sale_id', 'created_at'], 'sale_transitions_sale_created_at_index');
-            $table->index('member_id', 'sale_transitions_member_id_index');
+            $table->index('created_by', 'sale_transitions_created_by_index');
             $table->foreign(['organization_id', 'sale_id'], 'sale_transitions_sale_foreign')
                 ->references(['organization_id', 'id'])
                 ->on('sale_sales')
