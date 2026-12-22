@@ -211,8 +211,13 @@ Settled:
   directly; the catalog, which owns the link between its items and
   warehouses and their inventory records, now answers
   `CatalogInterface::trackedInventoryItems` (the inventory item of each
-  catalog item whose stock is tracked) and `activeInventoryLocations` (the
-  inventory location of each active warehouse).
+  catalog item whose stock is tracked), `inventoryLocations` (the inventory
+  location of each warehouse) and `activeInventoryLocations` (only the active
+  ones).
+- A draft, its sources and a draft or ready fulfillment refuse an inactive
+  warehouse themselves, since no inventory transaction runs yet. Where one
+  runs, the sale only translates the warehouses and lets inventory refuse an
+  inactive one on the sale's field.
 - Inventory transactions use the inventory location ids those interfaces
   return; their `errorKeyMap` points inventory's field errors at the sale's
   request fields.

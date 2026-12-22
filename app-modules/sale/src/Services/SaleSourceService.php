@@ -385,23 +385,50 @@ final readonly class SaleSourceService
     }
 
     /**
+     * Translates warehouses for an inventory transaction; inventory refuses an inactive one itself,
+     * on the field the error key map names.
+     *
      * @param  Collection<int, string>  $stockLocationIds
      *
-     * @throws SaleException If a warehouse is deleted, unknown or inactive.
+     * @throws SaleException If a warehouse is deleted or unknown.
      *
      * @return Collection<string, string> inventory location ids keyed by stock location id
      */
     public function inventoryLocations(Collection $stockLocationIds, string $organizationId): Collection
     {
         $stockLocationIds = $stockLocationIds->unique()->values();
-        $locations = $this->catalogInterface->activeInventoryLocations($organizationId, $stockLocationIds);
+        $locations = $this->catalogInterface->inventoryLocations($organizationId, $stockLocationIds);
+        $this->assertWarehousesFound($stockLocationIds, $locations);
+
+        return $locations;
+    }
+
+    /**
+     * For a draft, where no inventory transaction runs yet to refuse them.
+     *
+     * @param  Collection<int, string>  $stockLocationIds
+     *
+     * @throws SaleException If a warehouse is deleted, unknown or inactive.
+     */
+    public function assertWarehousesActive(Collection $stockLocationIds, string $organizationId): void
+    {
+        $stockLocationIds = $stockLocationIds->unique()->values();
+        $this->assertWarehousesFound($stockLocationIds, $this->catalogInterface->activeInventoryLocations($organizationId, $stockLocationIds));
+    }
+
+    /**
+     * @param  Collection<int, string>  $stockLocationIds
+     * @param  Collection<string, string>  $locations
+     *
+     * @throws SaleException
+     */
+    private function assertWarehousesFound(Collection $stockLocationIds, Collection $locations): void
+    {
         $unavailable = $stockLocationIds->reject(fn (string $id): bool => $locations->has($id))->values()->all();
 
         if ($unavailable !== []) {
             throw SaleException::warehousesUnavailable($unavailable);
         }
-
-        return $locations;
     }
 
     /**
@@ -422,7 +449,7 @@ final readonly class SaleSourceService
             throw SaleException::sourcesOnUntrackedItems($untracked->pluck('label')->values()->all());
         }
 
-        $this->inventoryLocations($sourcedLines->flatMap(fn (array $line): Collection => $line['sources']->merge($line['preferred_sources'])->pluck('stockLocationId')), $organizationId);
+        $this->assertWarehousesActive($sourcedLines->flatMap(fn (array $line): Collection => $line['sources']->merge($line['preferred_sources'])->pluck('stockLocationId')), $organizationId);
     }
 
     /** @return array<string, mixed> */

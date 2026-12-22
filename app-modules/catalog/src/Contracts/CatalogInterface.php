@@ -31,6 +31,15 @@ interface CatalogInterface
     public function trackedInventoryItems(string $organizationId, Collection $catalogItemIds): Collection;
 
     /**
+     * The inventory location of each warehouse, active or not; a deleted or
+     * unknown warehouse is absent. Inventory refuses an inactive one itself.
+     *
+     * @param  Collection<int, string>  $stockLocationIds
+     * @return Collection<string, string> inventory location ids keyed by stock location id
+     */
+    public function inventoryLocations(string $organizationId, Collection $stockLocationIds): Collection;
+
+    /**
      * The inventory location of each warehouse that can move stock now; a
      * deleted, unknown or inactive warehouse is absent.
      *

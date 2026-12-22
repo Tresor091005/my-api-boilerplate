@@ -227,7 +227,7 @@ final readonly class FulfillmentService
         ]);
         $this->insertLines($fulfillment, $rows);
 
-        $this->takeOut($sale, $flow, $fulfillment, $lines, $sale, isFromBlocked: false, idempotencyKey: "sale:{$sale->id}:confirm", organizationId: $organizationId);
+        $this->takeOut($sale, $flow, $fulfillment, $lines, $sale, isFromBlocked: false, idempotencyKey: "sale:{$sale->id}:confirm", organizationId: $organizationId, errorsOnSaleSources: true);
     }
 
     /**
@@ -265,11 +265,11 @@ final readonly class FulfillmentService
      *
      * @throws SaleException If the stock is short.
      */
-    private function takeOut(Sale $sale, FulfillmentFlow $flow, Fulfillment $fulfillment, Collection $lines, Model $reference, bool $isFromBlocked, string $idempotencyKey, string $organizationId): void
+    private function takeOut(Sale $sale, FulfillmentFlow $flow, Fulfillment $fulfillment, Collection $lines, Model $reference, bool $isFromBlocked, string $idempotencyKey, string $organizationId, bool $errorsOnSaleSources = false): void
     {
         $fulfillmentLines = $this->fulfillmentLines($fulfillment, $organizationId);
         $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $lines->pluck('catalog_item_id'));
-        $transaction = $this->transaction($sale, $fulfillment, $lines, $fulfillmentLines, $tracked, TransactionType::Out, $reference, $idempotencyKey, $organizationId, $isFromBlocked);
+        $transaction = $this->transaction($sale, $fulfillment, $lines, $fulfillmentLines, $tracked, TransactionType::Out, $reference, $idempotencyKey, $organizationId, $isFromBlocked, $errorsOnSaleSources);
         $recorded = $this->record($sale, $transaction, ['movements']);
 
         if ($recorded !== null) {
@@ -292,7 +292,7 @@ final readonly class FulfillmentService
 
     /**
      * One movement per line with a warehouse; inventory's field errors point at the fulfillment's
-     * `lines.*`. The transaction names its fulfillment, whatever reference it is under, and each
+     * `lines.*`, or at the sale's `lines.*.sources.*` when the sale's own request hands it over. The transaction names its fulfillment, whatever reference it is under, and each
      * movement its line, so its cost can be kept.
      *
      * @param  Collection<string, SaleLine>  $lines
@@ -300,10 +300,11 @@ final readonly class FulfillmentService
      * @param  Collection<string, string>  $tracked
      * @return array{payload: array<string, mixed>, error_key_map: array<string, string>, movements: list<array{line: SaleLine, stock_location_id: string}>}|null
      */
-    private function transaction(Sale $sale, Fulfillment $fulfillment, Collection $lines, Collection $fulfillmentLines, Collection $tracked, TransactionType $type, Model $reference, string $idempotencyKey, string $organizationId, bool $isFromBlocked = false): ?array
+    private function transaction(Sale $sale, Fulfillment $fulfillment, Collection $lines, Collection $fulfillmentLines, Collection $tracked, TransactionType $type, Model $reference, string $idempotencyKey, string $organizationId, bool $isFromBlocked = false, bool $errorsOnSaleSources = false): ?array
     {
         $stocked = $fulfillmentLines->values()->filter(fn (FulfillmentLine $line): bool => $line->stock_location_id !== null);
         $locations = $this->saleSourceService->inventoryLocations($stocked->pluck('stock_location_id'), $organizationId);
+        $linePositions = $lines->keys()->flip();
         $movements = [];
         $sources = [];
         $errorKeyMap = [];
@@ -323,9 +324,13 @@ final readonly class FulfillmentService
             ];
             $sources[] = ['line' => $line, 'stock_location_id' => (string) $fulfillmentLine->stock_location_id];
 
-            foreach (['quantity' => 'quantity', 'location_id' => 'stock_location_id', 'stock_ids' => 'stock_ids', 'strategy' => 'stock_ids', 'item_id' => 'sale_line_id'] as $field => $target) {
-                $errorKeyMap["movements.{$movementIndex}.{$field}"] = "lines.{$index}.{$target}";
+            $path = $errorsOnSaleSources
+                ? "lines.{$linePositions->get($line->id)}.sources.".$line->sources->values()->search(fn (SaleLineSource $source): bool => $source->stock_location_id === $fulfillmentLine->stock_location_id)
+                : "lines.{$index}";
+            foreach (['quantity' => 'quantity', 'location_id' => 'stock_location_id', 'stock_ids' => 'stock_ids', 'strategy' => 'stock_ids'] as $field => $target) {
+                $errorKeyMap["movements.{$movementIndex}.{$field}"] = "{$path}.{$target}";
             }
+            $errorKeyMap["movements.{$movementIndex}.item_id"] = $errorsOnSaleSources ? "lines.{$linePositions->get($line->id)}.catalog_item_id" : "lines.{$index}.sale_line_id";
         }
 
         if ($movements === []) {
@@ -463,7 +468,7 @@ final readonly class FulfillmentService
             throw SaleException::sourcesOnUntrackedItems($labels($untracked));
         }
 
-        $this->saleSourceService->inventoryLocations($rows->pluck('stock_location_id')->filter()->values(), $organizationId);
+        $this->saleSourceService->assertWarehousesActive($rows->pluck('stock_location_id')->filter()->values(), $organizationId);
         $held = $this->heldByReadyFulfillments($sale, $fulfillmentId, $organizationId);
 
         if ($flow->fulfillmentsTakeFromSources()) {

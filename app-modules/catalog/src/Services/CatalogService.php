@@ -100,7 +100,22 @@ final readonly class CatalogService implements CatalogInterface
     }
 
     /** @param  Collection<int, string>  $stockLocationIds */
+    public function inventoryLocations(string $organizationId, Collection $stockLocationIds): Collection
+    {
+        return $this->inventoryLocationsOf($organizationId, $stockLocationIds, onlyActive: false);
+    }
+
+    /** @param  Collection<int, string>  $stockLocationIds */
     public function activeInventoryLocations(string $organizationId, Collection $stockLocationIds): Collection
+    {
+        return $this->inventoryLocationsOf($organizationId, $stockLocationIds, onlyActive: true);
+    }
+
+    /**
+     * @param  Collection<int, string>  $stockLocationIds
+     * @return Collection<string, string>
+     */
+    private function inventoryLocationsOf(string $organizationId, Collection $stockLocationIds, bool $onlyActive): Collection
     {
         $stockLocationIds = $stockLocationIds->filter(fn (string $id): bool => Str::isUuid($id))->unique()->values();
 
@@ -111,7 +126,7 @@ final readonly class CatalogService implements CatalogInterface
         return StockLocation::query()
             ->where('organization_id', $organizationId)
             ->whereIn('id', $stockLocationIds)
-            ->whereHas('inventoryLocation', fn (EloquentBuilder $query): EloquentBuilder => $query->where('is_active', true))
+            ->whereHas('inventoryLocation', fn (EloquentBuilder $query): EloquentBuilder => $onlyActive ? $query->where('is_active', true) : $query)
             ->with('inventoryLocation:id,external_type,external_id')
             ->get(['id'])
             ->mapWithKeys(fn (StockLocation $location): array => [$location->id => (string) $location->inventoryLocation?->getKey()]);

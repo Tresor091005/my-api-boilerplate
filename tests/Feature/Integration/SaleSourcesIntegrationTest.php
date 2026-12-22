@@ -7,6 +7,7 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Testing\TestResponse;
 use Lahatre\Catalog\Models\PriceLevel;
 use Lahatre\Customer\Models\Customer;
+use Lahatre\Inventory\Models\InventoryLocation;
 use Lahatre\Inventory\Models\InventoryStock;
 use Lahatre\Sale\Models\Sale;
 use Lahatre\Sale\Models\SaleLineSource;
@@ -126,6 +127,15 @@ it('refuses a source in an inactive warehouse', function (): void {
         ->assertUnprocessable()
         ->assertJsonPath('code', 'sale.warehouses_unavailable')
         ->assertJsonPath('context.stock_location_ids', [$closed->id]);
+});
+
+it('lets inventory refuse a warehouse closed after the draft, on the source that named it', function (): void {
+    $saleId = (string) sourcedDraft('counter', [[$this->rice, 1, [sourceAt($this->main, 1)]]])->assertCreated()->json('data.id');
+    InventoryLocation::query()->where('external_id', $this->main->id)->update(['is_active' => false]);
+
+    $this->postJson("/v1/sale/sales/{$saleId}/validate", ['version' => 1])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['lines.0.sources.0.stock_location_id']);
 });
 
 it('refuses sources or preferred sources adding up to more than the line', function (): void {
