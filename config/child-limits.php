@@ -41,6 +41,8 @@ return [
     'iam_model_has_roles'       => ['model_id' => 20],
     'iam_organization_members'  => ['user_id' => 50],
 
+    'import_export_rejections' => ['import_id' => null],
+
     'inventory_movements' => [
         'item_id'        => null,
         'location_id'    => null,

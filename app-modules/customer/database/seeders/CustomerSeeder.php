@@ -24,6 +24,7 @@ final class CustomerSeeder extends Seeder
 
         $customers = [
             [
+                'reference'             => 'CUS-0001',
                 'name'                  => 'Acme Industries',
                 'type'                  => CustomerType::Company,
                 'identification_number' => 'BJ-CIF-0001',
@@ -32,6 +33,7 @@ final class CustomerSeeder extends Seeder
                 'contact'               => ['type' => ContactType::Email, 'value' => 'procurement@acme.example'],
             ],
             [
+                'reference' => 'CUS-0002',
                 'name'      => 'Marie Kossi',
                 'type'      => CustomerType::Individual,
                 'is_active' => true,
@@ -52,6 +54,7 @@ final class CustomerSeeder extends Seeder
                 ->first();
 
             $payload = [
+                'reference'             => $customerData['reference'] ?? null,
                 'type'                  => $customerData['type']->value,
                 'name'                  => $customerData['name'],
                 'identification_number' => $customerData['identification_number'] ?? null,

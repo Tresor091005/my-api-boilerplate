@@ -6,32 +6,35 @@ namespace Lahatre\Customer\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Enum;
 use Illuminate\Validation\Validator;
 use Lahatre\Customer\Enums\CustomerType;
+use Lahatre\Customer\Validation\CustomerRules;
 use Lahatre\Organization\Contracts\OrganizationInterface;
-use Lahatre\Shared\Rules\YmdDate;
 
 class CustomerRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('reference'))) {
+            $this->merge(['reference' => Str::sanitize($this->input('reference'))]);
+        }
+    }
+
     /** @return array<string, ValidationRule|array<mixed>|string> */
-    public function rules(): array
+    public function rules(OrganizationInterface $organizations): array
     {
         // on update an omitted field is kept, so only create requires them
         $presence = $this->route('customer') !== null ? [] : ['required'];
 
+        $fields = CustomerRules::fields($organizations->today(currentOrganizationId()));
+
         return [
-            'type'                  => [...$presence, new Enum(CustomerType::class)],
-            'name'                  => [...$presence, 'string', 'max:100'],
-            'identification_number' => ['nullable', 'string', 'max:100'],
-            'is_active'             => [...$presence, 'boolean'],
-            'payment_due_date'      => [
-                'bail',
-                'nullable',
-                new YmdDate,
-                'after_or_equal:'.app(OrganizationInterface::class)->today(currentOrganizationId())->toDateString(),
-            ],
+            ...$fields,
+            'type'           => [...$presence, ...$fields['type']],
+            'name'           => [...$presence, ...$fields['name']],
+            'is_active'      => [...$presence, ...$fields['is_active']],
             'price_level_id' => [
                 'nullable',
                 'uuid',

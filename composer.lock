@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "9d3bc54eaed888ffbd7893eb24242a5a",
+    "content-hash": "3417b825e1925d8c004120a8a50a496a",
     "packages": [
         {
             "name": "brick/math",
@@ -2450,6 +2450,38 @@
             },
             "license": [
                 "MIT"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "lahatre/import-export",
+            "version": "1.0",
+            "dist": {
+                "type": "path",
+                "url": "app-modules/import-export",
+                "reference": "8439d9fb82189755dd0dc2d63a65dc9c57565387"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Lahatre\\ImportExport\\Providers\\ImportExportServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Lahatre\\ImportExport\\": "src/",
+                    "Lahatre\\ImportExport\\Tests\\": "tests/",
+                    "Lahatre\\ImportExport\\Database\\Factories\\": "database/factories/",
+                    "Lahatre\\ImportExport\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "proprietary"
             ],
             "transport-options": {
                 "symlink": true,

@@ -11,8 +11,8 @@ unless the client sends `?response=resource`; `DELETE` always returns `204`.
 The client chooses the fields and nested resources with `fields` and `include`.
 
 Routes that render no model build their JSON in the controller and always
-answer a body: the IAM sign-in payload and its messages, and the inventory lots
-and stock summary. File downloads stream the file itself.
+answer a body: the IAM sign-in payload and its messages, the import and export
+datasets, the mapping suggestion and column words of an import, and the inventory lots and stock summary. File downloads stream the file itself.
 
 ## 1. JSON response structure
 

@@ -18,6 +18,7 @@ class CustomerResource extends ApiResource
     {
         $resource
             ->field('id')
+            ->field('reference')
             ->field('type')
             ->field('name')
             ->field('identification_number')

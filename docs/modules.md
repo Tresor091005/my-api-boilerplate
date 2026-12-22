@@ -16,6 +16,7 @@ tests. The root `App` namespace contains framework-level wiring only.
 | `billing` | Code-declared features, platform plans and versions, organization subscriptions paid through checkouts | `/v1/billing/*`, `billing:features:check` and `billing:checkout:confirm` | [Billing module](modules/billing.md). |
 | `tax` | Organization taxes, brackets, dependencies, tax profiles, and the calculation engine (`TaxInterface`) | `/v1/tax/*` | [Tax module](modules/tax.md). |
 | `sale` | Sales with their priced and taxed lines, three fixed sale modes with the organization's default mode, credit with a payment due date, and the gestures from draft to confirmation on the shared state machine | `/v1/sale/*` | [Sale module](modules/sale.md). |
+| `import-export` | CSV and Excel files in and out for the datasets other modules register: upload, column mapping, check without writing, import by resumable chunks, rejected rows, exports | `/v1/import-export/*`, `import-export:purge` and `import-export:fail-stalled` | [Import/Export specification](../app-modules/import-export/docs/specs/import-export.md). |
 | `shared` | Cross-module exceptions, traits, generators, state machines, morph-map registry, pagination, handles, and model discovery | Artisan commands and internal contracts | Cross-cutting behavior documented in [Shared module](modules/shared.md) and [application runtime](architecture/application-runtime.md). |
 
 Detailed module notes:
@@ -51,6 +52,10 @@ Detailed module notes:
   catalog never imports customer code. It reads the organization's current day
   through `OrganizationInterface::today()` to refuse a past
   `payment_due_date`.
+- `import-export` depends on `shared`, `organization` and `iam` only and knows
+  no business data. A module depends on it to offer a dataset: it registers an
+  `ImporterInterface` and an `ExporterInterface` in the `DatasetRegistry`, and
+  its own services do the writing. `customer` does it today.
 - `tax` depends on `master` (units, currencies) and `organization` (functional
   currency). `catalog` depends on `tax`: it stores `catalog_items.tax_profile_id`,
   checks assignments through `TaxInterface`, and tags

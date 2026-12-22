@@ -26,7 +26,8 @@ root.
 ### Application services (shared image)
 
 All these services use `docker/app/Dockerfile`. Its `base` stage installs the
-shared PHP extensions. The `development` target uses a mounted checkout and
+shared PHP extensions and DuckDB with its Excel extension, pinned by version
+and checksum, for imports and exports. The `development` target uses a mounted checkout and
 installs development dependencies when needed. The `runtime` target copies the
 application and installs only production dependencies during the image build.
 The two mode scripts under `docker/app/` run through the Serversideup entrypoint;

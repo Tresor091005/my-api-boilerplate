@@ -18,6 +18,7 @@
         "lahatre/catalog": "*",
         "lahatre/customer": "*",
         "lahatre/iam": "*",
+        "lahatre/import-export": "*",
         "lahatre/inventory": "*",
         "lahatre/library": "*",
         "lahatre/master": "*",

@@ -26,6 +26,7 @@ use Lahatre\Shared\Traits\SharedTraits;
 /**
  * @property string $id
  * @property string $organization_id
+ * @property string|null $reference
  * @property CustomerType $type
  * @property string $name
  * @property string|null $identification_number
@@ -58,6 +59,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|Customer whereIsActive($value)
  * @method static Builder<static>|Customer whereName($value)
  * @method static Builder<static>|Customer whereOrganizationId($value)
+ * @method static Builder<static>|Customer whereReference($value)
  * @method static Builder<static>|Customer whereType($value)
  * @method static Builder<static>|Customer whereUpdatedAt($value)
  * @method static Builder<static>|Customer withTrashed(bool $withTrashed = true)
@@ -80,6 +82,7 @@ class Customer extends Model implements HasFileSlots
 
     protected $fillable = [
         'organization_id',
+        'reference',
         'type',
         'name',
         'identification_number',
@@ -91,6 +94,7 @@ class Customer extends Model implements HasFileSlots
     protected $casts = [
         'id'                    => 'string',
         'organization_id'       => 'string',
+        'reference'             => 'string',
         'type'                  => CustomerType::class,
         'name'                  => 'string',
         'identification_number' => 'string',

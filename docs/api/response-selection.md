@@ -90,10 +90,12 @@ controller builds the JSON (`response()->json()` or a `JsonResource`'s
 `response()`), always with a body, or streams a file.
 
 - the file content downloads (catalog products and services, customers,
-  library), which stream the file;
+  library, rejected rows of an import, exports), which stream the file;
 - the IAM sign-in payload (`access_token`, `token_type`, `user`) of the email
   and Google verifications and the invitation acceptances, and the IAM
   confirmation messages and challenges;
+- the import and export datasets, which describe code, not records, and the
+  mapping suggestion and column words of an import, which are computed;
 - the inventory lots per location and stock summary, which are computed rows.
 
 ## Tests

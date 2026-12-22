@@ -480,6 +480,11 @@ customer is sold at, so also the currency of its sales; with `null` the seller
 chooses the level on each sale. A level a customer uses cannot be deleted.
 `?include=price_level` renders it.
 
+A customer may have a `reference`, the code the organization gives it: 50
+characters at most, unique among its non-deleted customers whatever the case
+(422 `customer.reference_taken`), or `null`. Left out on update, it stays.
+[Imports](#imports-and-exports) recognize a customer by it.
+
 | Method | URI | Purpose |
 | --- | --- | --- |
 | PUT | `/v1/customer/customers/{customer}/files/profile-picture` | Replace with one UUID in `file_id`; `null` detaches. Requires customer `update`. |
@@ -496,6 +501,93 @@ of them is rendered. Each profile picture attachment shows `id`, `slot`,
 Address and contact create and update return `204` by default; with
 `?response=resource` they return the created addresses or contacts (`201`) or
 the updated one (`200`).
+
+## Imports and exports
+
+A `dataset` is a kind of data a module lets in or out; `customers` is the only
+one today. Every route requires `auth.api` and two permissions: the one below
+and the one on the data itself (for customers, `customer_customer.view` to read
+or export, `create` and/or `update` to import, by mode). The
+[specification](../../app-modules/import-export/docs/specs/import-export.md)
+describes the statuses and what becomes of each row.
+
+| Method | URI | Permission | Purpose |
+| --- | --- | --- | --- |
+| GET | `/v1/import-export/datasets` | — | Datasets the member may import (`modes`, `match_on`, `fields`) or export (`columns`), both permissions considered. |
+| GET | `/v1/import-export/imports` | `import_export_import.view` | List imports; filter by `dataset` and `status`. |
+| POST | `/v1/import-export/imports` | `import_export_import.create` | Upload a CSV or `.xlsx` `file` (25 MB) for a `dataset`. Ask for `fields=id,layout,sheets,columns,preview`: the last one only renders when listed. A file that cannot be read answers 422 `import.file_refused` with its `reason`. |
+| GET | `/v1/import-export/imports/{import}` | `import_export_import.view` | Status, `total_rows`, `settled_rows` and counters: poll it while `checking` or `importing`. Once `checked`, ask for `fields=result_preview` to show what the import would write. |
+| PUT | `/v1/import-export/imports/{import}/layout` | `import_export_import.create` | Read the file again with another `sheet`, `header_row` or `delimiter`; back to `draft`. |
+| GET | `/v1/import-export/imports/{import}/suggestion` | `import_export_import.create` | A body for `check`: what was chosen for the last confirmed import with the same columns (its id in `based_on`), otherwise what the headers tell (`based_on` is `null`). |
+| GET | `/v1/import-export/imports/{import}/words` | `import_export_import.create` | The different texts of a `column` for a yes/no `field`: `words` (`text`, `rows`, `means`: `true`, `false`, or `null` when not understood), 50 at most; `is_complete` tells whether there are others. |
+| POST | `/v1/import-export/imports/{import}/check` | `import_export_import.create` | Check every row without writing. Body: `mapping`, `match_on`, `mode` (`create`, `update`, `create_or_update`), `date_order` (`dmy` by default, `mdy`). |
+| POST | `/v1/import-export/imports/{import}/confirm` | `import_export_import.create` | Import what was checked. Refused (422 `import.gesture_not_allowed`) unless `checked` with something to create or update. |
+| POST | `/v1/import-export/imports/{import}/resume` | `import_export_import.create` | Go on after a failure, from the last row written. |
+| POST | `/v1/import-export/imports/{import}/cancel` | `import_export_import.create` | Stop; what is already written stays. |
+| GET | `/v1/import-export/imports/{import}/rejections` | `import_export_import.view` | Rejected rows: `row_number` in the file and `errors` by field. |
+| GET | `/v1/import-export/imports/{import}/rejections/file` | `import_export_import.view` | The rejected rows as uploaded, with their reasons in a last column. |
+| GET | `/v1/import-export/exports` | `import_export_export.view` | List exports; filter by `dataset` and `status`. |
+| POST | `/v1/import-export/exports` | `import_export_export.create` | Ask for a file. Body: `dataset`, `format` (`xlsx`, `csv`), `columns` (all by default), `filters`, `delimiter` for a CSV (`semicolon` by default). For customers: `filters.type`, `filters.is_active`. |
+| GET | `/v1/import-export/exports/{export}` | `import_export_export.view` | Status, `row_count`, `size`, `has_file`. |
+| GET | `/v1/import-export/exports/{export}/file` | `import_export_export.view` | Download; 422 `export.file_unavailable` until `completed`, or 7 days later. |
+
+The body of `check`:
+
+```json
+{
+  "mapping": {
+    "name": { "columns": [2, 3] },
+    "is_company": { "columns": [5], "value": "no", "words": { "yes": ["PRO"], "no": ["PART"] } },
+    "phone": { "columns": [4] }
+  },
+  "match_on": "phone",
+  "mode": "create_or_update"
+}
+```
+
+- `columns` are positions in the file. A text or a phone may join up to five,
+  separated by a space.
+- `value` serves the rows whose columns are empty, or every row when there is no
+  `columns`. It completes the records the import creates; it only changes
+  existing ones with the mode `update`. A unique field and the field of
+  `match_on` take none.
+- `words` says what the texts of a yes/no field mean, besides the usual words.
+- `match_on` must be sent. It is one of the fields the dataset lists, mapped to
+  `columns`, or `null` to create one record per row; `null` is only accepted with
+  the mode `create`. Importing the same file again with `null` creates every
+  record a second time.
+
+For customers, `match_on` is `reference`, `phone` or `identification_number`. A
+customer created without a `reference` receives one (`CLI-000001`). Phones are
+compared by their digits: a number with its country code and the same without it
+are two numbers.
+
+`result_preview` holds the first 50 rows to create and the first 50 to update.
+It only renders when listed in `fields`, and is `null` before a check and once
+the import is confirmed:
+
+```json
+[
+  {
+    "row_number": 2,
+    "outcome": "updated",
+    "record": { "id": "019b…", "name": "Awa" },
+    "changes": [
+      { "field": "name", "from": "Awa", "to": "Awa Bio" },
+      { "field": "is_active", "from": true, "to": false }
+    ]
+  },
+  {
+    "row_number": 3,
+    "outcome": "created",
+    "record": null,
+    "changes": [{ "field": "name", "from": null, "to": "Sossa" }]
+  }
+]
+```
+
+A `reference` given automatically is not in it: the number is only taken when
+the customer is created. Texts are cut at 200 characters.
 
 ## Master data
 

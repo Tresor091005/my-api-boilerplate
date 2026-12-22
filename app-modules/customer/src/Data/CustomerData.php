@@ -11,6 +11,7 @@ use Lahatre\Shared\Data\MissingValueReader;
 final readonly class CustomerData
 {
     private function __construct(
+        public MissingValue|string|null $reference,
         public MissingValue|string $type,
         public MissingValue|string $name,
         public MissingValue|string|null $identificationNumber,
@@ -26,6 +27,7 @@ final readonly class CustomerData
         $paymentDueDate = $read->get('payment_due_date', default: null);
 
         return new self(
+            reference: $read->get('reference', default: null),
             type: $read->get('type'),
             name: $read->get('name'),
             identificationNumber: $read->get('identification_number', default: null),

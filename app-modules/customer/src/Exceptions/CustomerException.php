@@ -23,6 +23,11 @@ final class CustomerException extends AssertionException
         return new self(__('customer::exceptions.due_date_is_followed'), ['customer_id' => $customerId]);
     }
 
+    public static function referenceTaken(string $reference): self
+    {
+        return new self(__('customer::exceptions.reference_taken'), ['reference' => $reference]);
+    }
+
     private function __construct(string $message, array $context = [])
     {
         parent::__construct($message, $context);

@@ -53,7 +53,7 @@ paths:
 - Every route rendering a model answers through the response selection
   package (`packages/response-selection`, see its README). A route that
   renders no model (a file download, the IAM sign-in payload and messages, the
-  inventory lots and stock summary) builds its JSON in the controller, always
+  import and export datasets, the mapping suggestion and column words of an import, the inventory lots and stock summary) builds its JSON in the controller, always
   with a body, or streams a file.
 - Response mode is derived from the HTTP method: `GET` returns a resource and rejects `response=none`; mutation
   methods (`POST`, `PUT`, and `PATCH`) return `204 No Content` by default and

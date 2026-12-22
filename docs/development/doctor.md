@@ -50,6 +50,7 @@ database, migrations, cache, Redis, queue, session, default disk, debug mode,
 | iam | `GeoipDatabaseIsAvailable` | The GeoIP city database is present and readable. |
 | billing | `BillingFeatureGrantsMatchCode` | Plans grant only features the code declares. |
 | billing | `BillingIsUsable` | A published trial plan exists and a plan is on sale; entitlements are enforced in production. |
+| import-export | `DuckDbIsUsable` | DuckDB and its Excel extension write and read a file, with the limits imports use. |
 | library | `LibraryDiskAnswers` | The library disk answers when it is not the default disk. |
 
 ## Fixing what it reports

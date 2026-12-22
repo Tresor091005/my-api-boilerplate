@@ -36,7 +36,7 @@ class ModelFinder
                 Str::startsWith($namespace, 'App\\')                => base_path(str_replace(['App\\', '\\'], ['app/', '/'], $namespace)),
                 Str::startsWith($namespace, $modulesNamespace.'\\') => (function () use ($namespace): string {
                     $parts = explode('\\', $namespace);
-                    $module = strtolower($parts[1]);
+                    $module = Str::kebab($parts[1]);
                     $subPath = implode('/', array_slice($parts, 2));
 
                     return base_path(config('app-modules.modules_directory', 'app-modules')."/{$module}/src/{$subPath}");

@@ -8,4 +8,5 @@ enum QueueName: string
 {
     case Default = 'default';
     case Email = 'email';
+    case Bulk = 'bulk';
 }

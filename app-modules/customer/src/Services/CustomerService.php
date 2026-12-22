@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Lahatre\Customer\Services;
 
+use Closure;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Lahatre\Customer\Contracts\CustomerInterface;
 use Lahatre\Customer\Contracts\CustomerUsageInterface;
@@ -16,6 +18,7 @@ use Lahatre\Customer\Enums\CustomerType;
 use Lahatre\Customer\Exceptions\CustomerException;
 use Lahatre\Customer\Models\Customer;
 use Lahatre\Library\Contracts\LibraryInterface;
+use Lahatre\Shared\Data\MissingValue;
 
 use function Lahatre\Shared\Data\required;
 use function Lahatre\Shared\Data\withoutMissing;
@@ -43,11 +46,13 @@ class CustomerService implements CustomerInterface
         return $customer;
     }
 
+    /** @throws CustomerException If another customer has the reference. */
     public function create(CustomerData $data): Customer
     {
         $customer = new Customer;
         $customer->fill([
             'organization_id'       => currentOrganizationId(),
+            'reference'             => required($data->reference),
             'type'                  => $data->type,
             'name'                  => $data->name,
             'identification_number' => $data->identificationNumber,
@@ -56,23 +61,23 @@ class CustomerService implements CustomerInterface
             'is_active'             => required($data->isActive),
         ]);
 
-        return DB::transaction(function () use ($customer): Customer {
+        return $this->refusingTakenReference($data->reference, fn (): Customer => DB::transaction(function () use ($customer): Customer {
             $customer->save();
 
             return $customer;
-        });
+        }));
     }
 
     /**
      * Updates the customer under its row lock.
      *
-     * @throws CustomerException If the due date is emptied while credit sales follow it.
+     * @throws CustomerException If the due date is emptied while credit sales follow it, or another customer has the reference.
      */
     public function update(Customer $customer, CustomerData $data): Customer
     {
         $organizationId = currentOrganizationId();
 
-        return DB::transaction(function () use ($customer, $data, $organizationId): Customer {
+        return $this->refusingTakenReference($data->reference, fn (): Customer => DB::transaction(function () use ($customer, $data, $organizationId): Customer {
             $lockedCustomer = $this->lockCustomer($customer, $organizationId);
 
             if ($data->paymentDueDate === null
@@ -82,6 +87,7 @@ class CustomerService implements CustomerInterface
             }
 
             $lockedCustomer->fill(withoutMissing([
+                'reference'             => $data->reference,
                 'type'                  => $data->type,
                 'name'                  => $data->name,
                 'identification_number' => $data->identificationNumber,
@@ -92,7 +98,7 @@ class CustomerService implements CustomerInterface
             $lockedCustomer->save();
 
             return $lockedCustomer->fresh();
-        });
+        }));
     }
 
     public function delete(Customer $customer): void
@@ -128,6 +134,24 @@ class CustomerService implements CustomerInterface
         TransactionLock::acquire("customer.walk-in:{$organizationId}");
 
         return $this->findWalkIn($organizationId) ?? $this->createWalkIn($organizationId);
+    }
+
+    /**
+     * The unique index decides, ignoring case: two requests may bring the same reference at once.
+     *
+     * @param  Closure(): Customer  $write
+     *
+     * @throws CustomerException
+     */
+    private function refusingTakenReference(MissingValue|string|null $reference, Closure $write): Customer
+    {
+        try {
+            return $write();
+        } catch (UniqueConstraintViolationException $exception) {
+            throw is_string($reference) && str_contains($exception->getMessage(), 'customer_customers_reference_unique')
+                ? CustomerException::referenceTaken($reference)
+                : $exception;
+        }
     }
 
     private function lockCustomer(Customer $customer, string $organizationId): Customer

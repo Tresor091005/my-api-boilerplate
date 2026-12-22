@@ -11,6 +11,11 @@ automatic balancing, one process by default, up to three local processes, one
 attempt locally, a 60-second worker timeout, and a 90-second retry window.
 Queue names are defined in `Lahatre\Shared\Enums\QueueName`.
 
+The `bulk` queue has its own supervisor (`supervisor-bulk`), so a large file
+never delays an email: imports and exports run there. An import job works about
+40 seconds, then queues its continuation; its workers have a 75-second timeout
+and 256 MB, and three attempts.
+
 Failed jobs use the `failed_jobs` database table. Job batches use the
 `job_batches` table. Queue connections currently have `after_commit: false`;
 code dispatching a job from a transaction must therefore explicitly defer the
@@ -71,3 +76,8 @@ atomic replacement. See [GeoIP setup](../modules/iam.md#email-otp-and-sessions)
 for credentials, initialization, and failure behavior. These times use the
 application timezone. Session enrichment skips expired tokens regardless of
 the later pruning schedule.
+
+`import-export:fail-stalled` runs every hour: it fails the imports and exports
+that have not moved for two hours, so an import whose job was lost can be
+resumed. `import-export:purge` runs daily: it deletes the files and rejected rows of
+imports untouched for 30 days and the files of exports after 7 days.

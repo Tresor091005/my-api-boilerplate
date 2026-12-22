@@ -91,17 +91,18 @@ it('enforces modular architecture and prohibits cross-dependencies', function ()
      * Each module can ONLY depend on the modules listed in its array.
      */
     $dependencyMap = [
-        'shared'       => [],
-        'master'       => ['shared'],
-        'billing'      => ['shared', 'master'],
-        'organization' => ['shared', 'master'],
-        'inventory'    => ['shared', 'master', 'organization'],
-        'library'      => ['shared', 'organization', 'billing'],
-        'iam'          => ['shared', 'master', 'organization', 'billing'],
-        'catalog'      => ['shared', 'master', 'organization', 'inventory', 'library', 'billing', 'tax'],
-        'customer'     => ['shared', 'master', 'organization', 'library', 'catalog'],
-        'tax'          => ['shared', 'master', 'organization'],
-        'sale'         => ['shared', 'master', 'organization', 'inventory', 'catalog', 'customer', 'tax'],
+        'shared'        => [],
+        'master'        => ['shared'],
+        'billing'       => ['shared', 'master'],
+        'organization'  => ['shared', 'master'],
+        'import-export' => ['shared', 'organization', 'iam'],
+        'inventory'     => ['shared', 'master', 'organization'],
+        'library'       => ['shared', 'organization', 'billing'],
+        'iam'           => ['shared', 'master', 'organization', 'billing'],
+        'catalog'       => ['shared', 'master', 'organization', 'inventory', 'library', 'billing', 'tax'],
+        'customer'      => ['shared', 'master', 'organization', 'library', 'catalog', 'import-export'],
+        'tax'           => ['shared', 'master', 'organization'],
+        'sale'          => ['shared', 'master', 'organization', 'inventory', 'catalog', 'customer', 'tax'],
     ];
 
     $failures = [];
