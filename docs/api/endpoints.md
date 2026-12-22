@@ -653,6 +653,7 @@ with its amounts as decimals too. At most 250 lines per sale.
 | POST | `/v1/sale/sales/{sale}/fulfillments/{fulfillment}/ready` | `sale_sale.prepare_fulfillment` | Check a draft again and make it `ready`; a `progress_billing` fulfillment blocks its goods. |
 | POST | `/v1/sale/sales/{sale}/fulfillments/{fulfillment}/unready` | `sale_sale.prepare_fulfillment` | Take a ready fulfillment back to `draft`, releasing what it blocked. |
 | POST | `/v1/sale/sales/{sale}/fulfillments/{fulfillment}/complete` | `sale_sale.complete_fulfillment` | Hand a ready fulfillment over: its blocked goods leave the stock, once. |
+| POST | `/v1/sale/sales/{sale}/fulfillments/{fulfillment}/cancel` | `sale_sale.cancel_fulfillment` | Erase a completed fulfillment recorded by mistake, with a required `reason`: its goods come back to their warehouses at their cost, blocked again for a `bill_and_hold` sale, and stop counting as delivered. Refused when one of its warehouses is inactive. |
 
 Lines, their sources and transitions have no permission of their own. A sale is never deleted. Drafts take `lines.*.sources` (`counter`, `bill_and_hold`) or `lines.*.preferred_sources` (`progress_billing`), rendered with `include=lines.sources,lines.preferred_sources`; a line renders `delivered_quantity` and `left_to_deliver`.
 

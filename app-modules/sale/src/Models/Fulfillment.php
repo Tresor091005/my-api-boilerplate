@@ -28,6 +28,9 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property string|null $ready_by the member role that last made it ready
  * @property CarbonImmutable|null $completed_at
  * @property string|null $completed_by
+ * @property CarbonImmutable|null $cancelled_at
+ * @property string|null $cancelled_by
+ * @property string|null $cancellation_reason
  * @property string|null $created_by
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -58,6 +61,9 @@ class Fulfillment extends Model
         'ready_by',
         'completed_at',
         'completed_by',
+        'cancelled_at',
+        'cancelled_by',
+        'cancellation_reason',
         'created_by',
     ];
 
@@ -73,6 +79,9 @@ class Fulfillment extends Model
         'ready_by'             => 'string',
         'completed_at'         => 'immutable_datetime',
         'completed_by'         => 'string',
+        'cancelled_at'         => 'immutable_datetime',
+        'cancelled_by'         => 'string',
+        'cancellation_reason'  => 'string',
         'created_by'           => 'string',
         'created_at'           => 'immutable_datetime',
         'updated_at'           => 'immutable_datetime',

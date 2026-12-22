@@ -31,5 +31,6 @@ Route::group([
         Route::post('sales/{sale}/fulfillments/{fulfillment}/ready', [FulfillmentController::class, 'ready'])->scopeBindings()->name('sales.fulfillments.ready');
         Route::post('sales/{sale}/fulfillments/{fulfillment}/unready', [FulfillmentController::class, 'unready'])->scopeBindings()->name('sales.fulfillments.unready');
         Route::post('sales/{sale}/fulfillments/{fulfillment}/complete', [FulfillmentController::class, 'complete'])->scopeBindings()->name('sales.fulfillments.complete');
+        Route::post('sales/{sale}/fulfillments/{fulfillment}/cancel', [FulfillmentController::class, 'cancel'])->scopeBindings()->name('sales.fulfillments.cancel');
     });
 });

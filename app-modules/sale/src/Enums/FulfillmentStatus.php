@@ -9,4 +9,5 @@ enum FulfillmentStatus: string
     case Draft = 'draft';
     case Ready = 'ready';
     case Completed = 'completed';
+    case Cancelled = 'cancelled';
 }

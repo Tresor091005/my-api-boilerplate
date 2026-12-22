@@ -204,8 +204,8 @@ where the goods of a validated sale leave from) and the fulfillment gestures, an
 `sale_sale.update`. A sale is never deleted, so there is no
 `sale_sale.delete`. Fulfillments are gestures on the sale:
 `create_fulfillment`, `update_fulfillment`, `delete_fulfillment`,
-`prepare_fulfillment` (ready and back to draft) and `complete_fulfillment`;
-reading them is `sale_sale.view`, implied by any of these. Lines, their
+`prepare_fulfillment` (ready and back to draft), `complete_fulfillment` and
+`cancel_fulfillment` (erasing a completed one recorded by mistake); reading them is `sale_sale.view`, implied by any of these. Lines, their
 sources, fulfillments and transitions have no permission of their own.
 See the [sale module](../modules/sale.md#permissions).
 

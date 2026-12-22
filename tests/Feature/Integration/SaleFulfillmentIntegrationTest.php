@@ -26,7 +26,7 @@ const SALE_FULFILLMENT_PERMISSIONS = [
     'sale_sale.create', 'sale_sale.update', 'sale_sale.approve',
     'sale_sale.confirm', 'sale_sale.cancel', 'sale_sale.change_sources',
     'sale_sale.create_fulfillment', 'sale_sale.update_fulfillment', 'sale_sale.delete_fulfillment',
-    'sale_sale.prepare_fulfillment', 'sale_sale.complete_fulfillment',
+    'sale_sale.prepare_fulfillment', 'sale_sale.complete_fulfillment', 'sale_sale.cancel_fulfillment',
 ];
 
 beforeEach(function (): void {
@@ -90,9 +90,18 @@ function draftFulfillment(Sale $sale, array $lines): TestResponse
     ]);
 }
 
-function fulfillmentGesture(Sale $sale, string $fulfillmentId, string $gesture): TestResponse
+function fulfillmentGesture(Sale $sale, string $fulfillmentId, string $gesture, array $body = []): TestResponse
 {
-    return test()->postJson("/v1/sale/sales/{$sale->id}/fulfillments/{$fulfillmentId}/{$gesture}?response=resource");
+    return test()->postJson("/v1/sale/sales/{$sale->id}/fulfillments/{$fulfillmentId}/{$gesture}?response=resource", $body);
+}
+
+function completedFulfillment(Sale $sale, array $lines): string
+{
+    $fulfillmentId = (string) draftFulfillment($sale, $lines)->assertCreated()->json('data.id');
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertOk();
+    fulfillmentGesture($sale, $fulfillmentId, 'complete')->assertOk();
+
+    return $fulfillmentId;
 }
 
 /** @return array{on_hand: float, blocked: float} */
@@ -409,6 +418,81 @@ it('cancels a progress billing sale until a fulfillment is ready', function (): 
     $this->postJson("/v1/sale/sales/{$sale->id}/cancel")->assertNoContent();
 });
 
+it('cancels a bill and hold fulfillment recorded by mistake: its goods are held for the sale again', function (): void {
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 7, [[$this->main, 4], [$this->spare, 3]]]]);
+    $line = lineOf($sale, $this->rice);
+    $fulfillmentId = completedFulfillment($sale, [[$line, $this->main, 4], [$line, $this->spare, 3]]);
+    expect($sale->refresh()->is_fully_delivered)->toBeTrue();
+
+    fulfillmentGesture($sale, $fulfillmentId, 'cancel')->assertUnprocessable()->assertJsonValidationErrors(['reason']);
+    fulfillmentGesture($sale, $fulfillmentId, 'cancel', ['reason' => 'Handed over to the wrong customer'])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'cancelled')
+        ->assertJsonPath('data.cancellation_reason', 'Handed over to the wrong customer')
+        ->assertJsonPath('data.cancelled_by', SaleTransition::query()->where('sale_id', $sale->id)->where('event', 'confirm')->value('created_by'));
+
+    expect(riceAt($this->main))->toBe(['remaining' => 6.0, 'blocked' => 4.0])
+        ->and(riceAt($this->spare))->toBe(['remaining' => 7.0, 'blocked' => 3.0])
+        ->and($line->refresh()->delivered_quantity)->toBe(0)
+        ->and(sourceOf($line, $this->main)->delivered_quantity)->toBe(0)
+        ->and(sourceOf($line, $this->main)->quantity)->toBeGreaterThan(0)
+        ->and($sale->refresh()->is_fully_delivered)->toBeFalse()
+        ->and(InventoryTransaction::query()->where('reversal_of_transaction_id', Fulfillment::query()->findOrFail($fulfillmentId)->out_transaction_id)->value('metadata'))
+        ->toBe(['sale_fulfillment_id' => $fulfillmentId]);
+
+    completedFulfillment($sale, [[$line, $this->main, 1]]);
+    $closed = completedFulfillment($sale, [[$line, $this->main, 1], [$line, $this->spare, 1]]);
+    InventoryLocation::query()->where('external_id', $this->spare->id)->update(['is_active' => false]);
+    fulfillmentGesture($sale, $closed, 'cancel', ['reason' => 'Mistake'])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.warehouses_unavailable')
+        ->assertJsonPath('context.stock_location_ids', [$this->spare->id]);
+    InventoryLocation::query()->where('external_id', $this->spare->id)->update(['is_active' => true]);
+    fulfillmentGesture($sale, $closed, 'cancel', ['reason' => 'Mistake'])->assertOk();
+    fulfillmentGesture($sale, (string) Fulfillment::query()->where('sale_id', $sale->id)->where('status', 'completed')->value('id'), 'cancel', ['reason' => 'Mistake'])->assertOk();
+
+    fulfillmentGesture($sale, $fulfillmentId, 'cancel', ['reason' => 'Again'])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.fulfillment_not_in_status');
+
+    completedFulfillment($sale, [[$line, $this->main, 4], [$line, $this->spare, 3]]);
+    expect(riceAt($this->main))->toBe(['remaining' => 6.0, 'blocked' => 0.0])
+        ->and($sale->refresh()->is_fully_delivered)->toBeTrue();
+});
+
+it('cancels a progress billing fulfillment: its goods are free again and the sources it wrote go', function (): void {
+    $sale = confirmedSaleWithSources('progress_billing', [[$this->rice, 9]]);
+    $line = lineOf($sale, $this->rice);
+    completedFulfillment($sale, [[$line, $this->main, 2]]);
+    $fulfillmentId = completedFulfillment($sale, [[$line, $this->main, 1], [$line, $this->spare, 3]]);
+
+    fulfillmentGesture($sale, $fulfillmentId, 'cancel', ['reason' => 'Never left the warehouse'])->assertOk();
+
+    expect(riceAt($this->main))->toBe(['remaining' => 8.0, 'blocked' => 0.0])
+        ->and(riceAt($this->spare))->toBe(['remaining' => 10.0, 'blocked' => 0.0])
+        ->and(sourceOf($line, $this->spare))->toBeNull()
+        ->and(sourceOf($line, $this->main)->delivered_quantity)->toBe($line->refresh()->delivered_quantity)
+        ->and(sourceOf($line, $this->main)->quantity)->toBe($line->delivered_quantity);
+    $this->getJson("/v1/sale/sales/{$sale->id}?include=lines")
+        ->assertJsonPath('data.lines.0.delivered_quantity', 2)
+        ->assertJsonPath('data.lines.0.left_to_deliver', 7);
+});
+
+it('cancels only a completed fulfillment, and none on a counter sale', function (): void {
+    $sale = confirmedSaleWithSources('progress_billing', [[$this->rice, 4]]);
+    $fulfillmentId = (string) draftFulfillment($sale, [[lineOf($sale, $this->rice), $this->main, 1]])->json('data.id');
+    fulfillmentGesture($sale, $fulfillmentId, 'cancel', ['reason' => 'Mistake'])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.fulfillment_not_in_status');
+
+    $counter = confirmedSaleWithSources('counter', [[$this->rice, 2, [[$this->main, 2]]]]);
+    $handedOver = (string) Fulfillment::query()->where('sale_id', $counter->id)->value('id');
+    fulfillmentGesture($counter, $handedOver, 'cancel', ['reason' => 'Mistake'])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.fulfillments_not_taken');
+    expect(riceAt($this->main))->toBe(['remaining' => 8.0, 'blocked' => 0.0]);
+});
+
 it('needs the fulfillment permission of each gesture', function (): void {
     $sale = confirmedSaleWithSources('progress_billing', [[$this->rice, 4]]);
     $fulfillmentId = (string) draftFulfillment($sale, [[lineOf($sale, $this->rice), $this->main, 1]])->json('data.id');
@@ -419,6 +503,14 @@ it('needs the fulfillment permission of each gesture', function (): void {
 
     fulfillmentGesture($sale, $fulfillmentId, 'complete')->assertForbidden();
     fulfillmentGesture($sale, $fulfillmentId, 'unready')->assertOk();
+
+    $this->authenticateTaxMember(SALE_FULFILLMENT_PERMISSIONS);
+    app('auth')->forgetGuards();
+    $completedId = completedFulfillment($sale, [[lineOf($sale, $this->rice), $this->main, 1]]);
+    $this->authenticateTaxMember(array_values(array_diff(SALE_FULFILLMENT_PERMISSIONS, ['sale_sale.cancel_fulfillment'])));
+    app('auth')->forgetGuards();
+
+    fulfillmentGesture($sale, $completedId, 'cancel', ['reason' => 'Mistake'])->assertForbidden();
 });
 
 it('never reaches a fulfillment through another sale', function (): void {

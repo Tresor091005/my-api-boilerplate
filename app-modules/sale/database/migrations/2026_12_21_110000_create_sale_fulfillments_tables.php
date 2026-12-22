@@ -44,6 +44,13 @@ return new class extends Migration
                 ->nullable()
                 ->constrained('iam_member_roles')
                 ->nullOnDelete();
+            // a completed fulfillment recorded by mistake, erased: its goods come back to the stock
+            $table->timestamp('cancelled_at')->nullable();
+            $table->foreignUuid('cancelled_by')
+                ->nullable()
+                ->constrained('iam_member_roles')
+                ->nullOnDelete();
+            $table->string('cancellation_reason', 500)->nullable();
             $table->foreignUuid('created_by')
                 ->nullable()
                 ->constrained('iam_member_roles')
@@ -55,6 +62,7 @@ return new class extends Migration
             $table->index(['organization_id', 'sale_id', 'created_at'], 'sale_fulfillments_sale_created_at_index');
             $table->index('ready_by', 'sale_fulfillments_ready_by_index');
             $table->index('completed_by', 'sale_fulfillments_completed_by_index');
+            $table->index('cancelled_by', 'sale_fulfillments_cancelled_by_index');
             $table->index('created_by', 'sale_fulfillments_created_by_index');
             $table->foreign(['organization_id', 'sale_id'], 'sale_fulfillments_sale_foreign')
                 ->references(['organization_id', 'id'])
@@ -62,7 +70,7 @@ return new class extends Migration
                 ->restrictOnDelete();
         });
 
-        DB::statement("ALTER TABLE sale_fulfillments ADD CONSTRAINT sale_fulfillments_status_check CHECK (status IN ('draft', 'ready', 'completed'))");
+        DB::statement("ALTER TABLE sale_fulfillments ADD CONSTRAINT sale_fulfillments_status_check CHECK (status IN ('draft', 'ready', 'completed', 'cancelled'))");
 
         // quantities in the base unit of the sale line; no warehouse for an item that tracks no stock
         Schema::create('sale_fulfillment_lines', function (Blueprint $table): void {

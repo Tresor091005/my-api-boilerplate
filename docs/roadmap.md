@@ -188,6 +188,22 @@ purchasing requirements are clear.
 - [x] Allow one optional primary address per stock location.
 - [x] Add bundle stock operations against stock locations.
 - [x] Add draft, complete, and cancel stock transfers between stock locations.
+- [ ] Write a spec for storage within a stock location, decided on 2026-12-22,
+  before the spec below: it may change every current interaction with
+  inventory. Goods leave from where they are stored (a shelf, a bay), not from
+  an entry lot picked by hand, which is unrealistic for most users:
+  - an outgoing operation names a storage spot; the application orders the
+    lots within it (FIFO or FEFO). Lots stay in the background, for costs and
+    expirations; whether lots and storage spots coexist everywhere is to be
+    settled in the spec;
+  - putting goods away or moving them between spots of the same location is
+    not a transfer: no new lot, no cost change;
+  - storage is a dimension of the stock, so inventory holds it, blocked goods
+    included; catalog names the spots, as it names stock locations. The exact
+    split is to be settled in the spec;
+  - optional per stock location: without storage, everything works as today;
+  - open question: flat spots with a free code (`A-03-2`) or a hierarchy
+    (zone, aisle, shelf).
 - [ ] Write a catalog spec for stock outside sales, decided on 2026-12-22: a
   free block of stock with a reason and justification (quality check, damage,
   recall, a return to inspect), ending in a release, a loss or another outcome;

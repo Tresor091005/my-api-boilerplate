@@ -25,9 +25,9 @@ Date: 2026-12-18, revised 2026-12-21
   dropped.
 - Stock checks go through `InventoryInterface::previewTransaction` and its
   list of shortages; `stockAvailability` is dropped.
-- Cancellation is out of scope: no cancelling of a sale that moved stock, no
-  cancelling of a completed fulfillment, until returns, replacements and
-  invoicing are designed.
+- Cancelling a sale that moved stock is out of scope until returns,
+  replacements and invoicing are designed. Cancelling a completed fulfillment
+  recorded by mistake is in (section 6, decided on 2026-12-22).
 - Permissions are the only actor boundary, as everywhere in the sale module.
 
 ## 2. Sources of a sale line
@@ -147,10 +147,12 @@ Statuses:
   completion) and `left_to_deliver`, in the unit sold in. The sale keeps
   `is_fully_delivered`, set at each completion, a filter of the sale list.
 - Routes under `sales/{sale}/fulfillments`: list, read, create and replace a
-  draft, delete a draft, `ready`, `unready` (back to draft), `complete`.
+  draft, delete a draft, `ready`, `unready` (back to draft), `complete`,
+  `cancel`.
   Authorized on the sale: `sale_sale.create_fulfillment`, `update_fulfillment`,
-  `delete_fulfillment`, `prepare_fulfillment` (ready and unready) and
-  `complete_fulfillment`; reading is `sale_sale.view`.
+  `delete_fulfillment`, `prepare_fulfillment` (ready and unready),
+  `complete_fulfillment` and `cancel_fulfillment`; reading is
+  `sale_sale.view`.
 
 ## 5. By mode
 
@@ -201,6 +203,23 @@ Settled:
 
 - `cancel` is refused as soon as the sale moved stock: anything blocked
   (`bill_and_hold` confirmed), or any `ready` or `completed` fulfillment.
+- `completed → cancelled` erases a fulfillment recorded by mistake: the
+  customer never received the goods. A return is the other case, a delivery
+  done right whose goods came back; once returns exist, a fulfillment that had
+  one can no longer be cancelled.
+  - It needs `cancel_fulfillment` and a `reason`, kept with `cancelled_at` and
+    `cancelled_by`. The fulfillment keeps its number and lines; it is final.
+  - Its `out` is reversed: the goods come back at their cost in a new lot of
+    the same warehouse. Taken from goods the sale blocked (`bill_and_hold`),
+    they are blocked again for the sale; taken from goods the fulfillment
+    blocked (`progress_billing`), they are released right after.
+  - Lines and sources stop counting them; a `progress_billing` source left
+    with nothing goes. `is_fully_delivered` is set again.
+  - A `counter` sale has no fulfillment to cancel: its sale is cancelled
+    instead.
+  - A warehouse closed since refuses the goods back, and the sale says so
+    before inventory, since the request names no line: reactivate it to
+    cancel.
 - Roadmap: cancelling and correcting a sale that moved stock, with returns and
   replacements, once invoicing exists.
 
@@ -230,7 +249,7 @@ Settled:
   waits for collections.
 - Invoices: `progress_billing` invoices a delivery when it is prepared; the
   `ready` status is where that invoice will be born.
-- Returns, replacements, cancelling a completed fulfillment.
+- Returns and replacements.
 
 ## 9. Implementation shape
 

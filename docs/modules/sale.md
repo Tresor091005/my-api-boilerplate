@@ -256,7 +256,12 @@ what moves instead of testing the mode.
   moves), `ready` (picked: a `progress_billing` fulfillment blocks its goods
   under its own reference; a `bill_and_hold` one moves nothing, the sale
   already blocks them), `completed` (an `out` taking the blocked goods; each
-  line keeps its `total_cost`). A fulfillment never takes more than is left to
+  line keeps its `total_cost`), `cancelled` (a completed fulfillment recorded
+  by mistake, erased with a reason: its `out` is reversed, so the goods come
+  back at their cost, in a new lot of the same warehouse, blocked again for a
+  `bill_and_hold` sale and free for a `progress_billing` one; lines and
+  sources stop counting them, a `progress_billing` source left with nothing
+  goes; it is final, a new fulfillment redoes it). A fulfillment never takes more than is left to
   deliver once the other ready fulfillments are counted, per line and, in
   `bill_and_hold`, per source. A line renders `delivered_quantity` and
   `left_to_deliver`; the sale keeps `is_fully_delivered`, set when a
@@ -331,7 +336,7 @@ rejecting, optional when abandoning or cancelling). A small history beside the
 sale, until a global audit trail exists. The sale keeps `created_by`, the
 member role that wrote the draft: only that member replaces it, under any of
 their roles. A fulfillment keeps `created_by`, `ready_by` (the last one to make
-it ready) and `completed_by`. Every inventory transaction of the sale names its
+it ready), `completed_by`, and `cancelled_by` with its `cancellation_reason`. Every inventory transaction of the sale names its
 gesture in its `metadata`: `sale_transition_id` for confirmation and
 `change_sources`, `sale_fulfillment_id` for a fulfillment. It has no limit per
 sale.
@@ -493,7 +498,7 @@ organization, so there is no list, create or delete. `sale_sale` has `view`,
 rejecting. A sale is never deleted, so there is no `sale_sale.delete`.
 `sale_sale` also carries the fulfillment gestures: `create_fulfillment`,
 `update_fulfillment`, `delete_fulfillment`, `prepare_fulfillment` (ready and
-back to draft) and `complete_fulfillment`; reading fulfillments is
+back to draft), `complete_fulfillment` and `cancel_fulfillment`; reading fulfillments is
 `sale_sale.view`. `sale_line`, its sources, `sale_fulfillment` and
 `sale_transition` have no policy and no permission. See
 [IAM permissions](../iam/permissions.md).
@@ -564,8 +569,10 @@ cannot be calculated; see the [tax module](tax.md).
   balance of their own. Allocations exceed neither what the payment has
   available nor what the invoice still owes.
 - Completing a fulfillment will check the paid share once payments exist.
-  Goods coming back go through a return, never through an edit of a
-  completed fulfillment.
+  Goods coming back after a delivery done right go through a return, never
+  through an edit of a completed fulfillment; cancelling one only erases a
+  delivery that never happened, and a fulfillment with a return will no longer
+  be cancelled.
 - Corrections stay distinct: a credit note corrects an invoice, a return
   takes back delivered quantities, a refund is money actually given back,
   and reversing a payment voids a mistaken one without claiming a refund.

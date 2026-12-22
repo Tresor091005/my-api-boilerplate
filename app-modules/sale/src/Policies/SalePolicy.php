@@ -10,7 +10,7 @@ use Lahatre\Shared\Policies\BasePolicy;
 use Lahatre\Shared\Policies\Permissions;
 
 /** A sale is never deleted, so there is no delete ability. */
-#[Permissions(['view', 'create', 'update', 'approve', 'confirm', 'cancel', 'keep_approved_prices', 'change_sources', 'create_fulfillment', 'update_fulfillment', 'delete_fulfillment', 'prepare_fulfillment', 'complete_fulfillment'], withoutView: ['keep_approved_prices'])]
+#[Permissions(['view', 'create', 'update', 'approve', 'confirm', 'cancel', 'keep_approved_prices', 'change_sources', 'create_fulfillment', 'update_fulfillment', 'delete_fulfillment', 'prepare_fulfillment', 'complete_fulfillment', 'cancel_fulfillment'], withoutView: ['keep_approved_prices'])]
 class SalePolicy extends BasePolicy
 {
     public function list(Authorizable $user): bool
@@ -85,6 +85,12 @@ class SalePolicy extends BasePolicy
     public function completeFulfillment(Authorizable $user, Sale $model): bool
     {
         return $this->canOnModel('complete_fulfillment', $model);
+    }
+
+    /** Erasing a completed fulfillment recorded by mistake. */
+    public function cancelFulfillment(Authorizable $user, Sale $model): bool
+    {
+        return $this->canOnModel('cancel_fulfillment', $model);
     }
 
     public function delete(Authorizable $user, Sale $model): bool

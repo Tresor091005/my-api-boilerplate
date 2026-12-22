@@ -195,6 +195,47 @@ final readonly class FulfillmentService
     }
 
     /**
+     * Erases a completed fulfillment recorded by mistake: its goods come back to the stock at their
+     * cost, blocked again for the sale when the sale held them, and the lines and sources of the sale
+     * no longer count them. A mode that hands everything over at confirmation has no fulfillment to
+     * cancel; the sale is cancelled instead.
+     *
+     * @throws SaleException If the sale is not active or takes no fulfillment, the fulfillment is not completed, or one of its warehouses is closed.
+     */
+    public function cancel(Sale $sale, Fulfillment $fulfillment, string $reason): Fulfillment
+    {
+        return $this->withLockedSale($sale, function (Sale $sale, string $organizationId) use ($fulfillment, $reason): Fulfillment {
+            $flow = $this->flowTakingFulfillments($sale);
+            $fulfillment = $this->lockedFulfillment($sale, $fulfillment, FulfillmentStatus::Completed, $organizationId);
+            $fulfillmentLines = $this->fulfillmentLines($fulfillment, $organizationId);
+
+            if ($fulfillment->out_transaction_id !== null) {
+                // the request names no line inventory's field errors could point at
+                $this->saleSourceService->assertWarehousesActive($fulfillmentLines->pluck('stock_location_id')->filter()->values(), $organizationId);
+                $this->inventoryInterface->reverseTransaction($fulfillment->out_transaction_id, ['sale_fulfillment_id' => $fulfillment->id], []);
+            }
+
+            $reference = $flow->blockReference($sale, $fulfillment);
+            if ($reference !== null) {
+                $lines = $this->saleSourceService->linesWithSources($sale, $organizationId)->keyBy('id');
+                $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $lines->pluck('catalog_item_id'));
+                $this->record($sale, $this->transaction($sale, $fulfillment, $lines, $fulfillmentLines, $tracked, TransactionType::Release, $reference, "sale_fulfillment:{$fulfillment->id}:cancel:release", $organizationId, keepsLots: false));
+            }
+
+            $this->uncountDeliveries($sale, $fulfillmentLines, recordsWhatLeft: !$flow->sellerWritesSources(), organizationId: $organizationId);
+            $this->refreshFullyDelivered($sale, $organizationId);
+
+            $fulfillment->status = FulfillmentStatus::Cancelled;
+            $fulfillment->cancelled_at = now();
+            $fulfillment->cancelled_by = $this->currentMemberRoleId();
+            $fulfillment->cancellation_reason = $reason;
+            $fulfillment->save();
+
+            return $fulfillment;
+        });
+    }
+
+    /**
      * At confirmation of a mode that hands everything over at once: one completed fulfillment from
      * the sale's sources, every untracked line whole with no warehouse. Assumes the caller's
      * transaction and lock.
@@ -276,12 +317,7 @@ final readonly class FulfillmentService
             $this->keepCosts($recorded, $organizationId);
         }
         $this->countDeliveries($sale, $fulfillmentLines, recordsWhatLeft: !$flow->sellerWritesSources(), organizationId: $organizationId);
-        $sale->is_fully_delivered = !SaleLine::query()
-            ->where('organization_id', $organizationId)
-            ->where('sale_id', $sale->id)
-            ->whereColumn('delivered_quantity', '<', 'quantity')
-            ->exists();
-        $sale->save();
+        $this->refreshFullyDelivered($sale, $organizationId);
 
         $fulfillment->status = FulfillmentStatus::Completed;
         $fulfillment->out_transaction_id = $recorded?->id;
@@ -300,7 +336,7 @@ final readonly class FulfillmentService
      * @param  Collection<string, string>  $tracked
      * @return array{payload: array<string, mixed>, error_key_map: array<string, string>, movements: list<array{line: SaleLine, stock_location_id: string}>}|null
      */
-    private function transaction(Sale $sale, Fulfillment $fulfillment, Collection $lines, Collection $fulfillmentLines, Collection $tracked, TransactionType $type, Model $reference, string $idempotencyKey, string $organizationId, bool $isFromBlocked = false, bool $errorsOnSaleSources = false): ?array
+    private function transaction(Sale $sale, Fulfillment $fulfillment, Collection $lines, Collection $fulfillmentLines, Collection $tracked, TransactionType $type, Model $reference, string $idempotencyKey, string $organizationId, bool $isFromBlocked = false, bool $errorsOnSaleSources = false, bool $keepsLots = true): ?array
     {
         $stocked = $fulfillmentLines->values()->filter(fn (FulfillmentLine $line): bool => $line->stock_location_id !== null);
         $locations = $this->saleSourceService->inventoryLocations($stocked->pluck('stock_location_id'), $organizationId);
@@ -320,7 +356,7 @@ final readonly class FulfillmentService
                 'unit_code'   => $line->display_unit_code,
                 'metadata'    => ['sale_fulfillment_line_id' => $fulfillmentLine->id],
                 ...($type === TransactionType::Out ? ['type' => MovementType::Out->value, 'is_from_blocked' => $isFromBlocked] : []),
-                ...($fulfillmentLine->stock_ids === null ? [] : ['strategy' => DeductionStrategy::Manual->value, 'stock_ids' => $fulfillmentLine->stock_ids]),
+                ...($fulfillmentLine->stock_ids === null || !$keepsLots ? [] : ['strategy' => DeductionStrategy::Manual->value, 'stock_ids' => $fulfillmentLine->stock_ids]),
             ];
             $sources[] = ['line' => $line, 'stock_location_id' => (string) $fulfillmentLine->stock_location_id];
 
@@ -388,6 +424,59 @@ final readonly class FulfillmentService
         DB::update(
             "UPDATE sale_fulfillment_lines SET total_cost = costs.total_cost FROM (VALUES {$values}) AS costs(id, total_cost) WHERE sale_fulfillment_lines.organization_id = ? AND sale_fulfillment_lines.id = costs.id",
             [...$bindings, $organizationId],
+        );
+    }
+
+    private function refreshFullyDelivered(Sale $sale, string $organizationId): void
+    {
+        $sale->is_fully_delivered = !SaleLine::query()
+            ->where('organization_id', $organizationId)
+            ->where('sale_id', $sale->id)
+            ->whereColumn('delivered_quantity', '<', 'quantity')
+            ->exists();
+        $sale->save();
+    }
+
+    /**
+     * Lowers what each sale line and each of its sources delivered. A mode whose sources record only
+     * what left lowers their quantity too, and drops a source left with nothing.
+     *
+     * @param  Collection<int, FulfillmentLine>  $fulfillmentLines
+     */
+    private function uncountDeliveries(Sale $sale, Collection $fulfillmentLines, bool $recordsWhatLeft, string $organizationId): void
+    {
+        $byLine = $fulfillmentLines->groupBy('sale_line_id')->map(fn (Collection $lines): int => (int) $lines->sum('quantity'));
+        if ($byLine->isEmpty()) {
+            return;
+        }
+
+        $values = $byLine->map(fn (): string => '(?::uuid, ?::bigint)')->implode(', ');
+        DB::update(
+            "UPDATE sale_lines SET delivered_quantity = sale_lines.delivered_quantity - delivered.quantity, updated_at = ? FROM (VALUES {$values}) AS delivered(id, quantity) WHERE sale_lines.organization_id = ? AND sale_lines.sale_id = ? AND sale_lines.id = delivered.id",
+            [now(), ...$byLine->flatMap(fn (int $quantity, string $id): array => [$id, $quantity])->values()->all(), $organizationId, $sale->id],
+        );
+
+        $bySource = $fulfillmentLines
+            ->filter(fn (FulfillmentLine $line): bool => $line->stock_location_id !== null)
+            ->groupBy(fn (FulfillmentLine $line): string => "{$line->sale_line_id}:{$line->stock_location_id}")
+            ->map(fn (Collection $lines): array => [(string) $lines->first()?->sale_line_id, (string) $lines->first()?->stock_location_id, (int) $lines->sum('quantity')]);
+        if ($bySource->isEmpty()) {
+            return;
+        }
+
+        $values = $bySource->map(fn (): string => '(?::uuid, ?::uuid, ?::bigint)')->implode(', ');
+        $bindings = $bySource->flatten()->all();
+
+        if ($recordsWhatLeft) {
+            DB::delete(
+                "DELETE FROM sale_line_sources USING (VALUES {$values}) AS delivered(sale_line_id, stock_location_id, quantity) WHERE sale_line_sources.organization_id = ? AND sale_line_sources.sale_line_id = delivered.sale_line_id AND sale_line_sources.stock_location_id = delivered.stock_location_id AND sale_line_sources.quantity = delivered.quantity",
+                [...$bindings, $organizationId],
+            );
+        }
+
+        DB::update(
+            "UPDATE sale_line_sources SET delivered_quantity = sale_line_sources.delivered_quantity - delivered.quantity, quantity = sale_line_sources.quantity - CASE WHEN CAST(? AS boolean) THEN delivered.quantity ELSE 0 END, updated_at = ? FROM (VALUES {$values}) AS delivered(sale_line_id, stock_location_id, quantity) WHERE sale_line_sources.organization_id = ? AND sale_line_sources.sale_line_id = delivered.sale_line_id AND sale_line_sources.stock_location_id = delivered.stock_location_id",
+            [$recordsWhatLeft, now(), ...$bindings, $organizationId],
         );
     }
 
