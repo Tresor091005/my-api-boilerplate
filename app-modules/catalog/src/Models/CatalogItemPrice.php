@@ -42,6 +42,15 @@ use Lahatre\Tax\Models\Tax;
  * @method static Builder<static>|CatalogItemPrice onlyTrashed()
  * @method static Builder<static>|CatalogItemPrice withoutTrashed()
  * @method static CatalogItemPriceFactory factory($count = null, $state = [])
+ * @method static Builder<static>|CatalogItemPrice whereAmount($value)
+ * @method static Builder<static>|CatalogItemPrice whereCatalogItemId($value)
+ * @method static Builder<static>|CatalogItemPrice whereCreatedAt($value)
+ * @method static Builder<static>|CatalogItemPrice whereDeletedAt($value)
+ * @method static Builder<static>|CatalogItemPrice whereId($value)
+ * @method static Builder<static>|CatalogItemPrice whereOrganizationId($value)
+ * @method static Builder<static>|CatalogItemPrice wherePriceLevelId($value)
+ * @method static Builder<static>|CatalogItemPrice whereUnitId($value)
+ * @method static Builder<static>|CatalogItemPrice whereUpdatedAt($value)
  *
  * @mixin \Eloquent
  */

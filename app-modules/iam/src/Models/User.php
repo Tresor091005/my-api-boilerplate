@@ -40,6 +40,7 @@ use Lahatre\Shared\Models\Authenticatable;
  * @property-read int|null $notifications_count
  * @property-read Collection<int, PersonalAccessToken> $tokens
  * @property-read int|null $tokens_count
+ * @property-read int|null $external_identities_count
  *
  * @method static Builder<static>|User newModelQuery()
  * @method static Builder<static>|User newQuery()
@@ -64,6 +65,7 @@ use Lahatre\Shared\Models\Authenticatable;
  * @method static Builder<static>|User withoutTrashed()
  * @method static Builder<static>|User team($teams, bool $without = false)
  * @method static Builder<static>|User withoutTeam($teams)
+ * @method static Builder<static>|User whereDefaultMemberRoleId($value)
  *
  * @mixin \Eloquent
  */

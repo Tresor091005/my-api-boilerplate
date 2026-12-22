@@ -28,6 +28,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|Permission whereName($value)
  * @method static Builder<static>|Permission whereUpdatedAt($value)
  * @method static PermissionFactory factory($count = null, $state = [])
+ * @method static Builder<static>|Permission whereScope($value)
  *
  * @mixin \Eloquent
  */

@@ -201,7 +201,7 @@ it('keeps the units of another organization out of a shared group', function ():
     // Ratios are unique per organization, so another organization may add its own unit of ratio 1.
     Unit::factory()->create(['group_id' => $systemGroup->id, 'organization_id' => Str::uuid7()->toString(), 'ratio' => 1]);
 
-    expect($systemGroup->baseUnit()->sole()->id)->toBe($systemBase->id)
+    expect($systemGroup->baseUnit()->sole()->getKey())->toBe($systemBase->id)
         ->and($systemGroup->units()->pluck('id')->sort()->values()->all())
         ->toBe(collect([$systemBase->id, $ownUnit->id])->sort()->values()->all());
 });

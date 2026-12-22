@@ -13,6 +13,7 @@ use Lahatre\Shared\Traits\SharedTraits;
 
 /**
  * A named list of prices ("retail", "wholesale") in one currency, fixed at creation.
+ *
  * One level per organization is built in: it can be renamed, never deleted.
  *
  * @property string $id
@@ -31,6 +32,14 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|PriceLevel onlyTrashed()
  * @method static Builder<static>|PriceLevel withoutTrashed()
  * @method static PriceLevelFactory factory($count = null, $state = [])
+ * @method static Builder<static>|PriceLevel whereCreatedAt($value)
+ * @method static Builder<static>|PriceLevel whereCurrencyCode($value)
+ * @method static Builder<static>|PriceLevel whereDeletedAt($value)
+ * @method static Builder<static>|PriceLevel whereId($value)
+ * @method static Builder<static>|PriceLevel whereIsBuiltin($value)
+ * @method static Builder<static>|PriceLevel whereName($value)
+ * @method static Builder<static>|PriceLevel whereOrganizationId($value)
+ * @method static Builder<static>|PriceLevel whereUpdatedAt($value)
  *
  * @mixin \Eloquent
  */

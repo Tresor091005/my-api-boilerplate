@@ -12,13 +12,13 @@ use Lahatre\Tax\Services\CombinedTaxProfileUsage;
  */
 function profileUsageSource(array $usage, array $includedTaxIdSets = []): TaxProfileUsageInterface
 {
-    return new class($usage, $includedTaxIdSets) implements TaxProfileUsageInterface
+    return new readonly class($usage, $includedTaxIdSets) implements TaxProfileUsageInterface
     {
         /**
          * @param  array<string, list<string>>  $usage
          * @param  array<string, list<list<string>>>  $includedTaxIdSets
          */
-        public function __construct(private readonly array $usage, private readonly array $includedTaxIdSets) {}
+        public function __construct(private array $usage, private array $includedTaxIdSets) {}
 
         public function unitGroupIdsByProfile(string $organizationId, Collection $taxProfileIds): Collection
         {

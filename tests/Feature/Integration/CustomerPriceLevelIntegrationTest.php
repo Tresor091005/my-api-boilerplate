@@ -50,7 +50,6 @@ it('refuses a price level of another organization or a deleted one', function ()
             'type'           => 'individual',
             'name'           => 'Client',
             'is_active'      => true,
-            'is_active'      => true,
             'price_level_id' => $level->id,
         ])->assertUnprocessable()
             ->assertJsonValidationErrors('price_level_id');

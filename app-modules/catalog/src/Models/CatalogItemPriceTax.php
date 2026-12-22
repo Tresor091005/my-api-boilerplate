@@ -21,6 +21,10 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|CatalogItemPriceTax newQuery()
  * @method static Builder<static>|CatalogItemPriceTax query()
  * @method static CatalogItemPriceTaxFactory factory($count = null, $state = [])
+ * @method static Builder<static>|CatalogItemPriceTax whereCatalogItemPriceId($value)
+ * @method static Builder<static>|CatalogItemPriceTax whereId($value)
+ * @method static Builder<static>|CatalogItemPriceTax whereOrganizationId($value)
+ * @method static Builder<static>|CatalogItemPriceTax whereTaxId($value)
  *
  * @mixin \Eloquent
  */

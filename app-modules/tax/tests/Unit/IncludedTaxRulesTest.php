@@ -82,7 +82,7 @@ it('accepts the taxes that grow smoothly with their base', function (array $over
 ]);
 
 it('refuses a tax whose amount jumps', function (array $overrides, string $messageKey): void {
-    expect(fn () => includedCodes([ruleTax('TAX', $overrides)], ['TAX']))
+    expect(fn (): array => includedCodes([ruleTax('TAX', $overrides)], ['TAX']))
         ->toThrow(TaxException::class, __($messageKey, ['code' => 'TAX']));
 })->with([
     'a rate applied to the whole amount past a threshold' => [
@@ -131,7 +131,7 @@ it('requires a contained tax to be calculated only on contained taxes', function
     expect(includedCodes($taxes, ['ECO', 'VAT']))->toBe(['ECO', 'VAT'])
         // the tax added on top may be calculated on the contained one
         ->and(includedCodes($taxes, ['ECO']))->toBe(['ECO'])
-        ->and(fn () => includedCodes($taxes, ['VAT']))
+        ->and(fn (): array => includedCodes($taxes, ['VAT']))
         ->toThrow(TaxException::class, __('tax::exceptions.included_tax_depends_on_added_tax', ['code' => 'VAT', 'dependency' => 'ECO']));
 });
 
@@ -141,7 +141,7 @@ it('refuses a contained tax that subtracts another tax', function (): void {
         ruleTax('VAT', ['dependencies' => [new CompiledDependency('ECO', TaxDependencyOperator::Subtract)]]),
     ];
 
-    expect(fn () => includedCodes($taxes, ['ECO', 'VAT']))
+    expect(fn (): array => includedCodes($taxes, ['ECO', 'VAT']))
         ->toThrow(TaxException::class, __('tax::exceptions.included_tax_subtracts_dependency', ['code' => 'VAT', 'dependency' => 'ECO']));
 });
 

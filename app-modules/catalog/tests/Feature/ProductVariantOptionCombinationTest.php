@@ -6,10 +6,12 @@ namespace Lahatre\Catalog\Tests\Feature;
 
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Lahatre\Catalog\Data\ProductVariantBatchData;
 use Lahatre\Catalog\Data\ProductVariantUpdateData;
 use Lahatre\Catalog\Exceptions\ProductVariantException;
+use Lahatre\Catalog\Models\OptionValue;
 use Lahatre\Catalog\Models\Product;
 use Lahatre\Catalog\Models\ProductVariant;
 use Lahatre\Catalog\Models\VariantOptionValue;
@@ -153,7 +155,7 @@ it('lets the database refuse two live variants of a product with one combination
     createCombinationVariants($this->product, $this->unitGroup->id, [['color' => 'red']]);
     $variant = ProductVariant::query()->where('product_id', $this->product->id)->sole();
 
-    expect(fn () => DB::transaction(fn () => createCatalogProductVariant([
+    expect(fn () => DB::transaction(fn (): ProductVariant => createCatalogProductVariant([
         'organization_id'  => $this->organizationId,
         'product_id'       => $this->product->id,
         'option_signature' => $variant->option_signature,
@@ -165,6 +167,9 @@ it('gives each option its own value even when names and values would read the sa
     createCombinationVariants($this->product, $this->unitGroup->id, [['size' => 'M-L', 'size-M' => 'L']]);
     $variant = ProductVariant::query()->where('product_id', $this->product->id)->sole();
 
-    expect($variant->optionValues()->with('option')->get()->map(fn ($value): string => "{$value->option->name}={$value->value}")->all())
+    /** @var Collection<int, OptionValue> $values */
+    $values = $variant->optionValues()->with('option')->get();
+
+    expect($values->map(fn (OptionValue $value): string => "{$value->option->name}={$value->value}")->all())
         ->toBe(['size=M-L', 'size-M=L']);
 });

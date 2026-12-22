@@ -42,7 +42,7 @@ class PermissionCatalog
                 'class'   => $class,
                 'alias'   => $alias,
                 'policy'  => $policy === null ? null : $policy::class,
-                'actions' => $policy === null ? [] : array_values(array_unique(Permissions::of($policy)?->actions ?? [])),
+                'actions' => $policy === null ? [] : array_values(array_unique(Permissions::of($policy)->actions ?? [])),
             ];
         }
 

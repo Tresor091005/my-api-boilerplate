@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lahatre\Tax\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Lahatre\Shared\Traits\SharedTraits;
@@ -23,6 +24,18 @@ use Lahatre\Tax\Enums\TaxDependencyOperator;
  * @property-read Tax $dependsOnTax
  *
  * @method static TaxDependencyFactory factory($count = null, $state = [])
+ * @method static Builder<static>|TaxDependency newModelQuery()
+ * @method static Builder<static>|TaxDependency newQuery()
+ * @method static Builder<static>|TaxDependency query()
+ * @method static Builder<static>|TaxDependency whereCreatedAt($value)
+ * @method static Builder<static>|TaxDependency whereDependsOnTaxId($value)
+ * @method static Builder<static>|TaxDependency whereId($value)
+ * @method static Builder<static>|TaxDependency whereOperator($value)
+ * @method static Builder<static>|TaxDependency whereOrganizationId($value)
+ * @method static Builder<static>|TaxDependency whereTaxId($value)
+ * @method static Builder<static>|TaxDependency whereUpdatedAt($value)
+ *
+ * @mixin \Eloquent
  */
 class TaxDependency extends Model
 {

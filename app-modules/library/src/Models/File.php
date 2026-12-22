@@ -57,6 +57,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|File whereStorageKey($value)
  * @method static Builder<static>|File whereUpdatedAt($value)
  * @method static Builder<static>|File whereUploadedBy($value)
+ * @method static Builder<static>|File whereCreatedBy($value)
  *
  * @mixin \Eloquent
  */

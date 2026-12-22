@@ -31,6 +31,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property CarbonImmutable|null $cancelled_at
  * @property string|null $cancelled_by
  * @property string|null $cancellation_reason
+ * @property string|null $loss_reason
  * @property string|null $created_by
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -41,6 +42,24 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|Fulfillment newQuery()
  * @method static Builder<static>|Fulfillment query()
  * @method static FulfillmentFactory factory($count = null, $state = [])
+ * @method static Builder<static>|Fulfillment whereBlockTransactionId($value)
+ * @method static Builder<static>|Fulfillment whereCancellationReason($value)
+ * @method static Builder<static>|Fulfillment whereCancelledAt($value)
+ * @method static Builder<static>|Fulfillment whereCancelledBy($value)
+ * @method static Builder<static>|Fulfillment whereCompletedAt($value)
+ * @method static Builder<static>|Fulfillment whereCompletedBy($value)
+ * @method static Builder<static>|Fulfillment whereCreatedAt($value)
+ * @method static Builder<static>|Fulfillment whereCreatedBy($value)
+ * @method static Builder<static>|Fulfillment whereId($value)
+ * @method static Builder<static>|Fulfillment whereLossReason($value)
+ * @method static Builder<static>|Fulfillment whereNumber($value)
+ * @method static Builder<static>|Fulfillment whereOrganizationId($value)
+ * @method static Builder<static>|Fulfillment whereOutTransactionId($value)
+ * @method static Builder<static>|Fulfillment whereReadyAt($value)
+ * @method static Builder<static>|Fulfillment whereReadyBy($value)
+ * @method static Builder<static>|Fulfillment whereSaleId($value)
+ * @method static Builder<static>|Fulfillment whereStatus($value)
+ * @method static Builder<static>|Fulfillment whereUpdatedAt($value)
  *
  * @mixin \Eloquent
  */
@@ -64,6 +83,7 @@ class Fulfillment extends Model
         'cancelled_at',
         'cancelled_by',
         'cancellation_reason',
+        'loss_reason',
         'created_by',
     ];
 
@@ -82,6 +102,7 @@ class Fulfillment extends Model
         'cancelled_at'         => 'immutable_datetime',
         'cancelled_by'         => 'string',
         'cancellation_reason'  => 'string',
+        'loss_reason'          => 'string',
         'created_by'           => 'string',
         'created_at'           => 'immutable_datetime',
         'updated_at'           => 'immutable_datetime',

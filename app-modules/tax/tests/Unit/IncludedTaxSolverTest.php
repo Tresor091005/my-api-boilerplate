@@ -66,7 +66,7 @@ function solveIncluded(CompiledTaxProfile $profile, string $amount, array $inclu
 {
     $calculator = new TaxCalculator;
     $includedTaxes = array_values(array_filter($profile->taxes, fn (CompiledTax $tax): bool => in_array($tax->id, $includedCodes, true)));
-    $solution = (new IncludedTaxSolver($calculator))->solve($profile, $amount, $includedTaxes, []);
+    $solution = new IncludedTaxSolver($calculator)->solve($profile, $amount, $includedTaxes, []);
 
     return [
         'base'        => $solution->baseAmount,
@@ -255,7 +255,7 @@ it('refuses an amount lower than the fixed taxes it contains', function (): void
     ]);
 
     expect(solveIncluded($profile, '250', ['ECO'])['base'])->toBe('0')
-        ->and(fn () => solveIncluded($profile, '249', ['ECO']))->toThrow(TaxException::class, __('tax::exceptions.amount_below_included_taxes'));
+        ->and(fn (): array => solveIncluded($profile, '249', ['ECO']))->toThrow(TaxException::class, __('tax::exceptions.amount_below_included_taxes'));
 });
 
 it('finds the base of the largest amounts in a handful of calculations', function (): void {

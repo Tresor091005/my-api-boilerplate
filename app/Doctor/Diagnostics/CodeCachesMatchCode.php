@@ -123,13 +123,7 @@ class CodeCachesMatchCode extends Diagnostic
             return false;
         }
 
-        foreach ($registry->build() as $alias => $class) {
-            if (($cached[$alias] ?? null) !== $class) {
-                return false;
-            }
-        }
-
-        return true;
+        return array_all($registry->build(), fn (string $class, $alias): bool => !(($cached[$alias] ?? null) !== $class));
     }
 
     private function bootstrapPath(string $file): string

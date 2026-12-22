@@ -33,7 +33,7 @@ final readonly class SaleFilterData
             sortBy: $data['sort_by'] ?? 'created_at',
             sortOrder: $data['sort_order'] ?? 'desc',
             statuses: array_values(array_map(
-                fn (string $status): SaleStatus => SaleStatus::from($status),
+                SaleStatus::from(...),
                 array_unique(is_array($statuses) ? $statuses : [$statuses]),
             )),
             customerId: $data['customer_id'] ?? null,

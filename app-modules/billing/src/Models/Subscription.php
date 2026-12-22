@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Lahatre\Billing\Database\Factories\SubscriptionFactory;
 use Lahatre\Billing\Enums\SubscriptionStatus;
 use Lahatre\Shared\Traits\SharedTraits;
 
@@ -20,8 +21,30 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property string $plan_version_id
  * @property CarbonImmutable $starts_at
  * @property CarbonImmutable $ends_at
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
+ * @property CarbonImmutable|null $deleted_at
  * @property-read PlanVersion $planVersion
  * @property-read Subscription|null $next
+ *
+ * @method static SubscriptionFactory factory($count = null, $state = [])
+ * @method static Builder<static>|Subscription givingAccessAt(CarbonImmutable $at)
+ * @method static Builder<static>|Subscription newModelQuery()
+ * @method static Builder<static>|Subscription newQuery()
+ * @method static Builder<static>|Subscription onlyTrashed()
+ * @method static Builder<static>|Subscription query()
+ * @method static Builder<static>|Subscription whereCreatedAt($value)
+ * @method static Builder<static>|Subscription whereDeletedAt($value)
+ * @method static Builder<static>|Subscription whereEndsAt($value)
+ * @method static Builder<static>|Subscription whereId($value)
+ * @method static Builder<static>|Subscription whereOrganizationId($value)
+ * @method static Builder<static>|Subscription wherePlanVersionId($value)
+ * @method static Builder<static>|Subscription whereStartsAt($value)
+ * @method static Builder<static>|Subscription whereUpdatedAt($value)
+ * @method static Builder<static>|Subscription withTrashed(bool $withTrashed = true)
+ * @method static Builder<static>|Subscription withoutTrashed()
+ *
+ * @mixin \Eloquent
  */
 class Subscription extends Model
 {

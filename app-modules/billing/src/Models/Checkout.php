@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Lahatre\Billing\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Lahatre\Billing\Database\Factories\CheckoutFactory;
 use Lahatre\Billing\Enums\CheckoutAction;
 use Lahatre\Billing\Enums\CheckoutStatus;
 use Lahatre\Shared\Traits\SharedTraits;
@@ -26,8 +28,33 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property CarbonImmutable $started_at
  * @property CarbonImmutable $expires_at
  * @property CarbonImmutable|null $confirmed_at
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
  * @property-read PlanVersion $planVersion
  * @property-read Subscription|null $subscription
+ *
+ * @method static CheckoutFactory factory($count = null, $state = [])
+ * @method static Builder<static>|Checkout newModelQuery()
+ * @method static Builder<static>|Checkout newQuery()
+ * @method static Builder<static>|Checkout query()
+ * @method static Builder<static>|Checkout whereAction($value)
+ * @method static Builder<static>|Checkout whereConfirmedAt($value)
+ * @method static Builder<static>|Checkout whereCoversFrom($value)
+ * @method static Builder<static>|Checkout whereCoversUntil($value)
+ * @method static Builder<static>|Checkout whereCreatedAt($value)
+ * @method static Builder<static>|Checkout whereCurrencyCode($value)
+ * @method static Builder<static>|Checkout whereExpiresAt($value)
+ * @method static Builder<static>|Checkout whereId($value)
+ * @method static Builder<static>|Checkout whereOrganizationId($value)
+ * @method static Builder<static>|Checkout wherePeriods($value)
+ * @method static Builder<static>|Checkout wherePlanVersionId($value)
+ * @method static Builder<static>|Checkout whereStartedAt($value)
+ * @method static Builder<static>|Checkout whereStatus($value)
+ * @method static Builder<static>|Checkout whereSubscriptionId($value)
+ * @method static Builder<static>|Checkout whereTotalAmount($value)
+ * @method static Builder<static>|Checkout whereUpdatedAt($value)
+ *
+ * @mixin \Eloquent
  */
 class Checkout extends Model
 {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lahatre\Library\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -20,6 +21,8 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property string $attachable_id
  * @property string $slot
  * @property int $position
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
  * @property-read File|null $file
  * @property-read Model|\Eloquent $attachable
  *
@@ -27,6 +30,15 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|FileAttachment newModelQuery()
  * @method static Builder<static>|FileAttachment newQuery()
  * @method static Builder<static>|FileAttachment query()
+ * @method static Builder<static>|FileAttachment whereAttachableId($value)
+ * @method static Builder<static>|FileAttachment whereAttachableType($value)
+ * @method static Builder<static>|FileAttachment whereCreatedAt($value)
+ * @method static Builder<static>|FileAttachment whereFileId($value)
+ * @method static Builder<static>|FileAttachment whereId($value)
+ * @method static Builder<static>|FileAttachment whereOrganizationId($value)
+ * @method static Builder<static>|FileAttachment wherePosition($value)
+ * @method static Builder<static>|FileAttachment whereSlot($value)
+ * @method static Builder<static>|FileAttachment whereUpdatedAt($value)
  *
  * @mixin \Eloquent
  */

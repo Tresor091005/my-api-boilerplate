@@ -49,13 +49,7 @@ abstract class BasePolicy
      */
     private function canViewThroughAction(string|Model $model): bool
     {
-        foreach (Permissions::actionsGrantingViewOf($model) as $action) {
-            if ($this->can((string) $this->permissionName($action, $model))) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any(Permissions::actionsGrantingViewOf($model), fn (string $action): bool => $this->can((string) $this->permissionName($action, $model)));
     }
 
     protected function canOnModel(string $action, Model $model): bool

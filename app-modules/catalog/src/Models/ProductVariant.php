@@ -53,6 +53,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|ProductVariant withAllLabelsOfGroup(string $group, array $labels)
  * @method static Builder<static>|ProductVariant withAnyLabelsOfGroup(string $group, array $labels)
  * @method static Builder<static>|ProductVariant withoutLabelsOfGroup(string $group, array $labels)
+ * @method static Builder<static>|ProductVariant whereOptionSignature($value)
  *
  * @mixin \Eloquent
  */

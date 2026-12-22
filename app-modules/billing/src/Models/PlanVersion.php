@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Lahatre\Billing\Models;
 
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Lahatre\Billing\Database\Factories\PlanVersionFactory;
 use Lahatre\Billing\Enums\PlanVersionStatus;
 use Lahatre\Shared\Traits\SharedTraits;
 
@@ -20,8 +23,36 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property int $price
  * @property string $currency_code
  * @property int $billing_interval_months
+ * @property CarbonImmutable|null $published_at
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
+ * @property CarbonImmutable|null $deleted_at
  * @property-read Plan $plan
  * @property-read Collection<int, PlanVersionFeature> $features
+ * @property-read int|null $features_count
+ * @property-read Collection<int, Subscription> $subscriptions
+ * @property-read int|null $subscriptions_count
+ *
+ * @method static PlanVersionFactory factory($count = null, $state = [])
+ * @method static Builder<static>|PlanVersion newModelQuery()
+ * @method static Builder<static>|PlanVersion newQuery()
+ * @method static Builder<static>|PlanVersion onlyTrashed()
+ * @method static Builder<static>|PlanVersion query()
+ * @method static Builder<static>|PlanVersion whereBillingIntervalMonths($value)
+ * @method static Builder<static>|PlanVersion whereCreatedAt($value)
+ * @method static Builder<static>|PlanVersion whereCurrencyCode($value)
+ * @method static Builder<static>|PlanVersion whereDeletedAt($value)
+ * @method static Builder<static>|PlanVersion whereId($value)
+ * @method static Builder<static>|PlanVersion wherePlanId($value)
+ * @method static Builder<static>|PlanVersion wherePrice($value)
+ * @method static Builder<static>|PlanVersion wherePublishedAt($value)
+ * @method static Builder<static>|PlanVersion whereStatus($value)
+ * @method static Builder<static>|PlanVersion whereUpdatedAt($value)
+ * @method static Builder<static>|PlanVersion whereVersion($value)
+ * @method static Builder<static>|PlanVersion withTrashed(bool $withTrashed = true)
+ * @method static Builder<static>|PlanVersion withoutTrashed()
+ *
+ * @mixin \Eloquent
  */
 class PlanVersion extends Model
 {

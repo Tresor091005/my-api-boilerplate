@@ -52,13 +52,13 @@ it('answers a unique and recorded code for every business refusal', function ():
     foreach ($finder as $file) {
         $className = resolveFullyQualifiedClassName($file);
 
-        if ($className === null || !is_subclass_of($className, AssertionException::class) || (new ReflectionClass($className))->isAbstract()) {
+        if ($className === null || !is_subclass_of($className, AssertionException::class) || new ReflectionClass($className)->isAbstract()) {
             continue;
         }
 
         // A factory returns the exception; a nullable one only converts another error and delegates.
         $factories = array_filter(
-            (new ReflectionClass($className))->getMethods(ReflectionMethod::IS_PUBLIC | ReflectionMethod::IS_STATIC),
+            new ReflectionClass($className)->getMethods(ReflectionMethod::IS_PUBLIC | ReflectionMethod::IS_STATIC),
             fn (ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() !== AssertionException::class
                 && $method->getReturnType() instanceof ReflectionNamedType
                 && !$method->getReturnType()->allowsNull()

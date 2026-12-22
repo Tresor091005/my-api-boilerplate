@@ -35,6 +35,13 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|Role whereTeamId($value)
  * @method static Builder<static>|Role whereUpdatedAt($value)
  * @method static RoleFactory factory($count = null, $state = [])
+ * @method static Builder<static>|Role onlyTrashed()
+ * @method static Builder<static>|Role usableIn(string $organizationId)
+ * @method static Builder<static>|Role whereDeletedAt($value)
+ * @method static Builder<static>|Role whereIsActive($value)
+ * @method static Builder<static>|Role whereScope($value)
+ * @method static Builder<static>|Role withTrashed(bool $withTrashed = true)
+ * @method static Builder<static>|Role withoutTrashed()
  *
  * @mixin \Eloquent
  */

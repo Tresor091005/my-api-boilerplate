@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Lahatre\Billing\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Lahatre\Billing\Database\Factories\TrialFactory;
 use Lahatre\Shared\Traits\SharedTraits;
 
 /**
@@ -15,7 +17,23 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property string $plan_version_id
  * @property CarbonImmutable $starts_at
  * @property CarbonImmutable $ends_at
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
  * @property-read PlanVersion $planVersion
+ *
+ * @method static TrialFactory factory($count = null, $state = [])
+ * @method static Builder<static>|Trial newModelQuery()
+ * @method static Builder<static>|Trial newQuery()
+ * @method static Builder<static>|Trial query()
+ * @method static Builder<static>|Trial whereCreatedAt($value)
+ * @method static Builder<static>|Trial whereEndsAt($value)
+ * @method static Builder<static>|Trial whereId($value)
+ * @method static Builder<static>|Trial whereOrganizationId($value)
+ * @method static Builder<static>|Trial wherePlanVersionId($value)
+ * @method static Builder<static>|Trial whereStartsAt($value)
+ * @method static Builder<static>|Trial whereUpdatedAt($value)
+ *
+ * @mixin \Eloquent
  */
 class Trial extends Model
 {

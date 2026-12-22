@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lahatre\Inventory\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Lahatre\Inventory\Database\Factories\InventoryStockBlockFactory;
@@ -25,6 +26,19 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property-read InventoryStock $stock
  *
  * @method static InventoryStockBlockFactory factory($count = null, $state = [])
+ * @method static Builder<static>|InventoryStockBlock newModelQuery()
+ * @method static Builder<static>|InventoryStockBlock newQuery()
+ * @method static Builder<static>|InventoryStockBlock query()
+ * @method static Builder<static>|InventoryStockBlock whereCreatedAt($value)
+ * @method static Builder<static>|InventoryStockBlock whereId($value)
+ * @method static Builder<static>|InventoryStockBlock whereOrganizationId($value)
+ * @method static Builder<static>|InventoryStockBlock whereQuantity($value)
+ * @method static Builder<static>|InventoryStockBlock whereReferenceId($value)
+ * @method static Builder<static>|InventoryStockBlock whereReferenceType($value)
+ * @method static Builder<static>|InventoryStockBlock whereStockId($value)
+ * @method static Builder<static>|InventoryStockBlock whereUpdatedAt($value)
+ *
+ * @mixin \Eloquent
  */
 class InventoryStockBlock extends Model
 {

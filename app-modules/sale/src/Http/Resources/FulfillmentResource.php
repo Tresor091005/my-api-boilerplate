@@ -23,6 +23,7 @@ class FulfillmentResource extends ApiResource
             ->field('cancelled_at')
             ->field('cancelled_by')
             ->field('cancellation_reason')
+            ->field('loss_reason')
             ->field('created_by')
             ->field('created_at')
             ->field('updated_at')

@@ -6,11 +6,13 @@ namespace Lahatre\Billing\Models;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Lahatre\Billing\Database\Factories\PlanFactory;
 use Lahatre\Billing\Enums\PlanStatus;
 use Lahatre\Billing\Enums\PlanVersionStatus;
 use Lahatre\Shared\Traits\SharedTraits;
@@ -23,6 +25,27 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property CarbonImmutable|null $deleted_at
+ * @property-read PlanVersion|null $currentVersion
+ * @property-read PlanVersion|null $draftVersion
+ * @property-read Collection<int, PlanVersion> $versions
+ * @property-read int|null $versions_count
+ *
+ * @method static PlanFactory factory($count = null, $state = [])
+ * @method static Builder<static>|Plan newModelQuery()
+ * @method static Builder<static>|Plan newQuery()
+ * @method static Builder<static>|Plan onlyTrashed()
+ * @method static Builder<static>|Plan query()
+ * @method static Builder<static>|Plan whereCode($value)
+ * @method static Builder<static>|Plan whereCreatedAt($value)
+ * @method static Builder<static>|Plan whereDeletedAt($value)
+ * @method static Builder<static>|Plan whereId($value)
+ * @method static Builder<static>|Plan whereIsTrial($value)
+ * @method static Builder<static>|Plan whereName($value)
+ * @method static Builder<static>|Plan whereStatus(PlanStatus $status)
+ * @method static Builder<static>|Plan whereUpdatedAt($value)
+ * @method static Builder<static>|Plan withStatus()
+ * @method static Builder<static>|Plan withTrashed(bool $withTrashed = true)
+ * @method static Builder<static>|Plan withoutTrashed()
  *
  * @mixin \Eloquent
  */

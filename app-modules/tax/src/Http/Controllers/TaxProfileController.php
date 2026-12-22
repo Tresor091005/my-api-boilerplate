@@ -54,7 +54,7 @@ final readonly class TaxProfileController
         return ApiResponse::item($profile, TaxProfileResource::class);
     }
 
-    public function destroy(TaxProfile $profile): Response
+    public function destroy(TaxProfile $profile): \Illuminate\Http\Response
     {
         Gate::authorize('delete', $profile);
         $this->profileService->delete($profile);

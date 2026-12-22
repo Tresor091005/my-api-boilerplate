@@ -267,6 +267,18 @@ what moves instead of testing the mode.
   `left_to_deliver`; the sale keeps `is_fully_delivered`, set when a
   fulfillment completes the last of its lines, and lists filter on it. A `counter` sale takes no fulfillment: confirmation
   records one, completed.
+- **Losses on the way** are declared when completing: goods that left the
+  stock and never reached the customer (`lost_quantity`, `lost_cost` on the
+  fulfillment line, `loss_reason` on the fulfillment). No more stock moves;
+  the sale owes them again (`delivered_quantity` and the source's delivered
+  part count only what arrived). A `bill_and_hold` sale holds again in the
+  same warehouse what is there (`held_again_quantity`); what is not leaves the
+  source, for `change_sources` to cover. A `progress_billing` source keeps its
+  quantity, since the goods did leave from there. What the customer finds
+  wrong after the handover is a return, not a loss. Cancelling such a
+  fulfillment undoes it all: every good comes back, the sources get back only
+  what their line still lacks, and the sale releases what it holds beyond
+  what its sources still owe.
 - **Cancel** is refused once goods moved: blocked by the sale, or taken or
   blocked by a ready or completed fulfillment.
 
@@ -336,7 +348,8 @@ rejecting, optional when abandoning or cancelling). A small history beside the
 sale, until a global audit trail exists. The sale keeps `created_by`, the
 member role that wrote the draft: only that member replaces it, under any of
 their roles. A fulfillment keeps `created_by`, `ready_by` (the last one to make
-it ready), `completed_by`, and `cancelled_by` with its `cancellation_reason`. Every inventory transaction of the sale names its
+it ready), `completed_by`, `cancelled_by` with its `cancellation_reason`, and
+the `loss_reason` given at completion. Every inventory transaction of the sale names its
 gesture in its `metadata`: `sale_transition_id` for confirmation and
 `change_sources`, `sale_fulfillment_id` for a fulfillment. It has no limit per
 sale.

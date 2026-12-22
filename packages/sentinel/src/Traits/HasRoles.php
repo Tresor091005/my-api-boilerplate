@@ -69,24 +69,12 @@ trait HasRoles
 
     public function hasAnyPermission(string|BackedEnum|array ...$permissions): bool
     {
-        foreach (ValueResolver::flatten($permissions) as $permission) {
-            if ($this->sentinelGrants(ValueResolver::name($permission))) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any(ValueResolver::flatten($permissions), fn (int|string|\BackedEnum|Role|Permission $permission) => $this->sentinelGrants(ValueResolver::name($permission)));
     }
 
     public function hasAllPermissions(string|BackedEnum|array ...$permissions): bool
     {
-        foreach (ValueResolver::flatten($permissions) as $permission) {
-            if (!$this->sentinelGrants(ValueResolver::name($permission))) {
-                return false;
-            }
-        }
-
-        return true;
+        return array_all(ValueResolver::flatten($permissions), fn (int|string|\BackedEnum|Role|Permission $permission) => $this->sentinelGrants(ValueResolver::name($permission)));
     }
 
     /** @return list<string> */
@@ -122,24 +110,12 @@ trait HasRoles
 
     public function hasAnyRole(string|int|BackedEnum|Role|array ...$roles): bool
     {
-        foreach (ValueResolver::flatten($roles) as $role) {
-            if ($this->hasRole($role)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any(ValueResolver::flatten($roles), fn (int|string|\BackedEnum|Role|Permission $role) => $this->hasRole($role));
     }
 
     public function hasAllRoles(string|int|BackedEnum|Role|array ...$roles): bool
     {
-        foreach (ValueResolver::flatten($roles) as $role) {
-            if (!$this->hasRole($role)) {
-                return false;
-            }
-        }
-
-        return true;
+        return array_all(ValueResolver::flatten($roles), fn (int|string|\BackedEnum|Role|Permission $role) => $this->hasRole($role));
     }
 
     /** @return list<string> */

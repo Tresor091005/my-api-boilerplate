@@ -5,6 +5,10 @@ declare(strict_types=1);
 use Rector\CodeQuality\Rector\Identical\FlipTypeControlToUseExclusiveTypeRector;
 use Rector\Config\RectorConfig;
 use Rector\Set\ValueObject\SetList;
+use Rector\TypeDeclaration\Rector\Class_\ReturnTypeFromStrictTernaryRector;
+use Rector\TypeDeclaration\Rector\ClassMethod\BoolReturnTypeFromBooleanStrictReturnsRector;
+use Rector\TypeDeclaration\Rector\ClassMethod\ReturnTypeFromReturnDirectArrayRector;
+use Rector\TypeDeclaration\Rector\ClassMethod\StringReturnTypeFromStrictStringReturnsRector;
 use RectorLaravel\Rector\ClassMethod\ScopeNamedClassMethodToScopeAttributedClassMethodRector;
 use RectorLaravel\Set\LaravelSetList;
 
@@ -26,6 +30,11 @@ return RectorConfig::configure()
         FlipTypeControlToUseExclusiveTypeRector::class,
         // Local scopes stay scopeName() methods, the form the model stub uses.
         ScopeNamedClassMethodToScopeAttributedClassMethodRector::class,
+        // These override untyped Eloquent methods that HasUuids and HasUlids redeclare in subclasses.
+        BoolReturnTypeFromBooleanStrictReturnsRector::class  => [__DIR__.'/packages/sentinel/src/Traits/UsesConfiguredKey.php'],
+        ReturnTypeFromReturnDirectArrayRector::class         => [__DIR__.'/packages/sentinel/src/Traits/UsesConfiguredKey.php'],
+        ReturnTypeFromStrictTernaryRector::class             => [__DIR__.'/packages/sentinel/src/Traits/UsesConfiguredKey.php'],
+        StringReturnTypeFromStrictStringReturnsRector::class => [__DIR__.'/packages/sentinel/src/Traits/UsesConfiguredKey.php'],
     ])
     ->withPhpSets(
         php84: true,

@@ -22,6 +22,11 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|SaleSetting newQuery()
  * @method static Builder<static>|SaleSetting query()
  * @method static SaleSettingFactory factory($count = null, $state = [])
+ * @method static Builder<static>|SaleSetting whereCreatedAt($value)
+ * @method static Builder<static>|SaleSetting whereDefaultMode($value)
+ * @method static Builder<static>|SaleSetting whereId($value)
+ * @method static Builder<static>|SaleSetting whereOrganizationId($value)
+ * @method static Builder<static>|SaleSetting whereUpdatedAt($value)
  *
  * @mixin \Eloquent
  */

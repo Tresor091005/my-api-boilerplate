@@ -60,7 +60,7 @@ final class Permissions
     {
         $policy = Gate::getPolicyFor($model);
 
-        return $policy === null ? [] : (self::of($policy)?->actions ?? []);
+        return $policy === null ? [] : (self::of($policy)->actions ?? []);
     }
 
     /**

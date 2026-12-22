@@ -130,8 +130,8 @@ final readonly class SaleSourceService
             'label'             => self::label($line->item_sku, $line->display_unit_code),
             'catalog_item_id'   => $line->catalog_item_id,
             'quantity'          => $this->soldQuantity($line, $line->quantity),
-            'sources'           => $newSources->get($line->id) ?? self::noSources(),
-            'preferred_sources' => self::noSources(),
+            'sources'           => $newSources->get($line->id) ?? $this->noSources(),
+            'preferred_sources' => $this->noSources(),
         ]);
         $this->assertSourcesUsable($sourcedLines, $organizationId, checksWarehouses: false);
 
@@ -493,7 +493,7 @@ final readonly class SaleSourceService
     }
 
     /** @return Collection<int, SaleLineSourceData> */
-    private static function noSources(): Collection
+    private function noSources(): Collection
     {
         return new Collection;
     }

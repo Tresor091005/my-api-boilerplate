@@ -604,7 +604,7 @@ describe('confirmation', function (): void {
             ->and(SaleTransition::query()->where('sale_id', $saleId)->count())->toBe(2);
     })->with([
         'a tax rate changed' => [function (): void {
-            app(TaxService::class)->update($this->levy, TaxData::fromArray([
+            app(TaxService::class)->update(test()->levy, TaxData::fromArray([
                 'code'             => 'LEVY',
                 'name'             => 'Tax',
                 'calculation_type' => 'percentage',
@@ -653,7 +653,7 @@ describe('confirmation', function (): void {
             ->and(SaleTransition::query()->where('sale_id', $saleId)->count())->toBe(2);
     })->with([
         'at the level of the line' => [function (): void {
-            $this->ricePrice->update(['amount' => 1200]);
+            test()->ricePrice->update(['amount' => 1200]);
         }, 'sale::exceptions.price_change_approved'],
         'at a level the customer was since tied to' => [function (Sale $sale): void {
             workflowTieCustomerToWholesale($sale->customer_id, 900);
@@ -672,7 +672,7 @@ describe('confirmation', function (): void {
             ->assertJsonPath('data.total', '2460');
     })->with([
         'a price moved at the level of the line' => [function (): void {
-            $this->ricePrice->update(['amount' => 1200]);
+            test()->ricePrice->update(['amount' => 1200]);
         }],
         'the customer was since tied to another level' => [function (Sale $sale): void {
             workflowTieCustomerToWholesale($sale->customer_id, 900);
@@ -1011,6 +1011,7 @@ describe('due date following the customer', function (): void {
             'paid at once'  => [],
             'abandoned'     => workflowCredit(['payment_due_date' => null]),
             'still a draft' => workflowCredit(['payment_due_date' => null]),
+            default         => throw new InvalidArgumentException("Unknown case {$case}."),
         };
         $saleId = workflowDraft(['customer_id' => $customer->id, ...$payload]);
 

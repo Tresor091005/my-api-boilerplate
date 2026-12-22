@@ -27,7 +27,6 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property int $quantity
  * @property int $remaining
  * @property int $blocked
- * @property-read int $on_hand
  * @property string $base_unit_code
  * @property CarbonImmutable|null $expiration_date
  * @property array|null $metadata
@@ -35,6 +34,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property CarbonImmutable|null $deleted_at
+ * @property-read int $on_hand
  * @property-read InventoryItem $item
  * @property-read InventoryLocation $location
  * @property-read Unit $unit
@@ -66,6 +66,8 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static InventoryStockFactory factory($count = null, $state = [])
  * @method static Builder<static>|InventoryStock whereCostRemainder($value)
  * @method static Builder<static>|InventoryStock whereExchangeMetadata($value)
+ * @method static Builder<static>|InventoryStock whereBlocked($value)
+ * @method static Builder<static>|InventoryStock whereOnHand($value)
  *
  * @mixin \Eloquent
  */

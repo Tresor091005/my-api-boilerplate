@@ -365,6 +365,15 @@ final class SaleException extends AssertionException
         );
     }
 
+    /** @param list<string> $labels "SKU (unit)" of each line declared lost beyond what it hands over */
+    public static function lossExceedsLines(string $number, array $labels): self
+    {
+        return new self(
+            __('sale::exceptions.loss_exceeds_lines', ['number' => $number, 'items' => self::listed($labels)]),
+            ['number' => $number, 'items' => $labels],
+        );
+    }
+
     public static function stockMoved(string $number): self
     {
         return new self(

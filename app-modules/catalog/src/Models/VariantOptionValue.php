@@ -33,6 +33,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|VariantOptionValue whereVariantId($value)
  * @method static VariantOptionValueFactory factory($count = null, $state = [])
  * @method static Builder<static>|VariantOptionValue whereOrganizationId($value)
+ * @method static Builder<static>|VariantOptionValue wherePosition($value)
  *
  * @mixin \Eloquent
  */

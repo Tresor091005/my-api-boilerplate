@@ -43,10 +43,11 @@ it('stops granting during the request without a new query', function (): void {
 
     $this->travel(2)->minutes();
 
-    expect($this->countQueries(fn () => expect($user->hasPermission('sale.confirm'))->toBeFalse()
-        ->and($user->hasRole('seller'))->toBeFalse()
-        ->and($user->directPermissionNames())->toBe([]))
-    )->toBe(1);
+    expect($this->countQueries(function () use ($user): void {
+        expect($user->hasPermission('sale.confirm'))->toBeFalse()
+            ->and($user->hasRole('seller'))->toBeFalse()
+            ->and($user->directPermissionNames())->toBe([]);
+    }))->toBe(1);
 });
 
 it('keeps a name given by a permanent row after an expiring one ends', function (): void {

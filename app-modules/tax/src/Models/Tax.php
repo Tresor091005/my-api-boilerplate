@@ -43,6 +43,30 @@ use Lahatre\Tax\Enums\TaxRoundingMode;
  * @property-read Unit|null $taxUnit
  *
  * @method static TaxFactory factory($count = null, $state = [])
+ * @method static Builder<static>|Tax newModelQuery()
+ * @method static Builder<static>|Tax newQuery()
+ * @method static Builder<static>|Tax onlyTrashed()
+ * @method static Builder<static>|Tax query()
+ * @method static Builder<static>|Tax whereBaseType($value)
+ * @method static Builder<static>|Tax whereBracketMode($value)
+ * @method static Builder<static>|Tax whereCalculationType($value)
+ * @method static Builder<static>|Tax whereCode($value)
+ * @method static Builder<static>|Tax whereCreatedAt($value)
+ * @method static Builder<static>|Tax whereDeletedAt($value)
+ * @method static Builder<static>|Tax whereFixedMode($value)
+ * @method static Builder<static>|Tax whereId($value)
+ * @method static Builder<static>|Tax whereIsActive($value)
+ * @method static Builder<static>|Tax whereIsProgressive($value)
+ * @method static Builder<static>|Tax whereKind($value)
+ * @method static Builder<static>|Tax whereName($value)
+ * @method static Builder<static>|Tax whereOrganizationId($value)
+ * @method static Builder<static>|Tax whereRoundingMode($value)
+ * @method static Builder<static>|Tax whereTaxUnitId($value)
+ * @method static Builder<static>|Tax whereUpdatedAt($value)
+ * @method static Builder<static>|Tax withTrashed(bool $withTrashed = true)
+ * @method static Builder<static>|Tax withoutTrashed()
+ *
+ * @mixin \Eloquent
  */
 class Tax extends Model
 {

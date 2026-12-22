@@ -29,6 +29,14 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|SaleLinePreferredSource newQuery()
  * @method static Builder<static>|SaleLinePreferredSource query()
  * @method static SaleLinePreferredSourceFactory factory($count = null, $state = [])
+ * @method static Builder<static>|SaleLinePreferredSource whereCreatedAt($value)
+ * @method static Builder<static>|SaleLinePreferredSource whereId($value)
+ * @method static Builder<static>|SaleLinePreferredSource whereOrganizationId($value)
+ * @method static Builder<static>|SaleLinePreferredSource whereQuantity($value)
+ * @method static Builder<static>|SaleLinePreferredSource whereSaleLineId($value)
+ * @method static Builder<static>|SaleLinePreferredSource whereStockIds($value)
+ * @method static Builder<static>|SaleLinePreferredSource whereStockLocationId($value)
+ * @method static Builder<static>|SaleLinePreferredSource whereUpdatedAt($value)
  *
  * @mixin \Eloquent
  */

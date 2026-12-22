@@ -90,7 +90,9 @@ it('refuses an unknown name in production without reading the catalog', function
     $user = $this->user();
     $user->hasPermission('sale.approve');
 
-    expect($this->countQueries(fn () => expect($user->hasPermission('sale.aprove'))->toBeFalse()))->toBe(0);
+    expect($this->countQueries(function () use ($user): void {
+        expect($user->hasPermission('sale.aprove'))->toBeFalse();
+    }))->toBe(0);
 });
 
 it('accepts the string "0" as a name', function (): void {

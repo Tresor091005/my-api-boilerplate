@@ -39,7 +39,7 @@ class SaleLineResource extends ApiResource
             ->field('added_tax_amount', columns: ['added_tax_amount', 'tax_result'], computedBy: fn (Model $line): string => self::decimal($line, 'added_tax_amount'))
             ->field('total_amount', columns: ['total_amount', 'tax_result'], computedBy: fn (Model $line): string => self::decimal($line, 'total_amount'))
             // the calculation as it was kept, its amounts as decimals
-            ->field('tax_result', computedBy: fn (Model $line): array => app(TaxInterface::class)->presentResult((array) $line->getAttribute('tax_result')), columns: ['tax_result'])
+            ->field('tax_result', columns: ['tax_result'], computedBy: fn (Model $line): array => app(TaxInterface::class)->presentResult((array) $line->getAttribute('tax_result')))
             ->field('created_at')
             ->field('updated_at')
             ->include('price_level', PriceLevelResource::class)

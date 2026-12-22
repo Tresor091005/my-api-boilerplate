@@ -60,7 +60,7 @@ class SaleResource extends ApiResource
 
     private static function dueDate(Model $sale): ?string
     {
-        /** @var Sale $sale */
+        assert($sale instanceof Sale);
         /** @var Customer|null $customer */
         $customer = $sale->customer;
 

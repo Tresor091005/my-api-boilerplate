@@ -54,7 +54,7 @@ final readonly class TaxController
         return ApiResponse::item($tax, TaxResource::class);
     }
 
-    public function destroy(Tax $tax): Response
+    public function destroy(Tax $tax): \Illuminate\Http\Response
     {
         Gate::authorize('delete', $tax);
         $this->taxService->delete($tax);

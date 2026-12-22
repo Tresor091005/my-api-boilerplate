@@ -14,20 +14,20 @@ use RuntimeException;
 beforeEach(function (): void {
     $this->store = new Repository(new ArrayStore);
     $this->resolved = [];
-    $this->read = function (GenerationalCache $cache, string $group, array $ids): array {
-        return $cache->many(
-            $group,
-            collect($ids),
-            3600,
-            function (Collection $missingIds): Collection {
-                $this->resolved[] = $missingIds->all();
+    $this->read = (fn (GenerationalCache $cache, string $group, array $ids): array => $cache->many(
+        $group,
+        collect($ids),
+        3600,
+        function (Collection $missingIds): Collection {
+            $this->resolved[] = $missingIds->all();
+            /** @var Collection<string, string> $resolved */
+            $resolved = $missingIds->mapWithKeys(fn (string $id): array => [$id => strtoupper($id)]);
 
-                return $missingIds->mapWithKeys(fn (string $id): array => [$id => strtoupper($id)]);
-            },
-            fn (string $entry): array => ['value' => $entry],
-            fn (mixed $stored): string => $stored['value'],
-        )->all();
-    };
+            return $resolved;
+        },
+        fn (string $entry): array => ['value' => $entry],
+        fn (mixed $stored): string => $stored['value'],
+    )->all());
 });
 
 it('resolves only the entries missing from the cache', function (): void {

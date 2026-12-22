@@ -56,6 +56,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|BundleStockOperation whereOutTransactionId($value)
  * @method static Builder<static>|BundleStockOperation wherePayload($value)
  * @method static Builder<static>|BundleStockOperation whereQuantity($value)
+ * @method static Builder<static>|BundleStockOperation whereCompletedBy($value)
  *
  * @mixin \Eloquent
  */

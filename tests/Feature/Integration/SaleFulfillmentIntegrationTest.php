@@ -14,6 +14,7 @@ use Lahatre\Inventory\Models\InventoryStock;
 use Lahatre\Inventory\Models\InventoryTransaction;
 use Lahatre\Sale\Enums\FulfillmentStatus;
 use Lahatre\Sale\Models\Fulfillment;
+use Lahatre\Sale\Models\FulfillmentLine;
 use Lahatre\Sale\Models\Sale;
 use Lahatre\Sale\Models\SaleLine;
 use Lahatre\Sale\Models\SaleLineSource;
@@ -95,6 +96,25 @@ function fulfillmentGesture(Sale $sale, string $fulfillmentId, string $gesture, 
     return test()->postJson("/v1/sale/sales/{$sale->id}/fulfillments/{$fulfillmentId}/{$gesture}?response=resource", $body);
 }
 
+/**
+ * Readies a draft and hands it over, some goods lost on the way.
+ *
+ * @param  list<array{0: StockLocation|null, 1: int}>  $losses  kg lost per warehouse of the fulfillment
+ */
+function completedWithLosses(Sale $sale, array $lines, array $losses, string $reason = 'Broken on the way'): TestResponse
+{
+    $fulfillmentId = (string) draftFulfillment($sale, $lines)->assertCreated()->json('data.id');
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertOk();
+
+    return test()->postJson("/v1/sale/sales/{$sale->id}/fulfillments/{$fulfillmentId}/complete?response=resource&include=lines", [
+        'loss_reason' => $reason,
+        'losses'      => array_map(fn (array $loss): array => [
+            'fulfillment_line_id' => FulfillmentLine::query()->where('fulfillment_id', $fulfillmentId)->where('stock_location_id', $loss[0]?->id)->value('id'),
+            'quantity'            => $loss[1],
+        ], $losses),
+    ]);
+}
+
 function completedFulfillment(Sale $sale, array $lines): string
 {
     $fulfillmentId = (string) draftFulfillment($sale, $lines)->assertCreated()->json('data.id');
@@ -104,7 +124,7 @@ function completedFulfillment(Sale $sale, array $lines): string
     return $fulfillmentId;
 }
 
-/** @return array{on_hand: float, blocked: float} */
+/** @return array{remaining: float, blocked: float} */
 function riceAt(StockLocation $warehouse): array
 {
     return [
@@ -491,6 +511,109 @@ it('cancels only a completed fulfillment, and none on a counter sale', function 
         ->assertUnprocessable()
         ->assertJsonPath('code', 'sale.fulfillments_not_taken');
     expect(riceAt($this->main))->toBe(['remaining' => 8.0, 'blocked' => 0.0]);
+});
+
+it('hands a bill and hold fulfillment over with goods lost on the way, holding them again for the sale', function (): void {
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 7, [[$this->main, 4], [$this->spare, 3]]]]);
+    $line = lineOf($sale, $this->rice);
+
+    $response = completedWithLosses($sale, [[$line, $this->main, 4], [$line, $this->spare, 3]], [[$this->main, 1], [$this->spare, 2]])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'completed')
+        ->assertJsonPath('data.loss_reason', 'Broken on the way')
+        ->assertJsonPath('data.lines.0.lost_quantity', 1)
+        ->assertJsonPath('data.lines.0.held_again_quantity', 1)
+        ->assertJsonPath('data.lines.1.lost_quantity', 2)
+        ->assertJsonPath('data.lines.1.held_again_quantity', 2);
+    expect($response->json('data.lines.0.lost_cost'))->toBe(intdiv($response->json('data.lines.0.total_cost'), 4));
+
+    expect(riceAt($this->main))->toBe(['remaining' => 5.0, 'blocked' => 1.0])
+        ->and(riceAt($this->spare))->toBe(['remaining' => 5.0, 'blocked' => 2.0])
+        ->and($sale->refresh()->is_fully_delivered)->toBeFalse();
+    $this->getJson("/v1/sale/sales/{$sale->id}?include=lines.sources")
+        ->assertJsonPath('data.lines.0.left_to_deliver', 3)
+        ->assertJsonPath('data.lines.0.sources.0.quantity', 4)
+        ->assertJsonPath('data.lines.0.sources.0.delivered_quantity', 3);
+
+    completedFulfillment($sale, [[$line, $this->main, 1], [$line, $this->spare, 2]]);
+    expect(riceAt($this->main))->toBe(['remaining' => 5.0, 'blocked' => 0.0])
+        ->and($sale->refresh()->is_fully_delivered)->toBeTrue();
+});
+
+it('takes out of the sources what a lost bill and hold line cannot hold again, and holds nothing in a closed warehouse', function (): void {
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 10, [[$this->main, 10]]]]);
+    $line = lineOf($sale, $this->rice);
+    $fulfillmentId = (string) draftFulfillment($sale, [[$line, $this->main, 6]])->json('data.id');
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertOk();
+    fulfillmentGesture($sale, $fulfillmentId, 'complete', [
+        'loss_reason' => 'Stolen',
+        'losses'      => [['fulfillment_line_id' => FulfillmentLine::query()->where('fulfillment_id', $fulfillmentId)->value('id'), 'quantity' => 5]],
+    ])->assertOk()->assertJsonPath('data.status', 'completed');
+
+    expect(riceAt($this->main))->toBe(['remaining' => 0.0, 'blocked' => 4.0])
+        ->and(sourceOf($line, $this->main)->only(['quantity', 'delivered_quantity']))->toBe([
+            'quantity'           => (int) ($line->quantity / 2),
+            'delivered_quantity' => (int) ($line->quantity / 10),
+        ]);
+
+    changeHeldSources($sale, $line, [[$this->main, 5], [$this->spare, 5]])->assertNoContent();
+    $spareId = (string) draftFulfillment($sale, [[$line, $this->spare, 5]])->json('data.id');
+    fulfillmentGesture($sale, $spareId, 'ready')->assertOk();
+    InventoryLocation::query()->where('external_id', $this->spare->id)->update(['is_active' => false]);
+    fulfillmentGesture($sale, $spareId, 'complete', [
+        'loss_reason' => 'Stolen',
+        'losses'      => [['fulfillment_line_id' => FulfillmentLine::query()->where('fulfillment_id', $spareId)->value('id'), 'quantity' => 5]],
+    ])->assertOk()->assertJsonPath('data.status', 'completed');
+    expect(FulfillmentLine::query()->where('fulfillment_id', $spareId)->value('held_again_quantity'))->toBe(0);
+
+    expect(riceAt($this->spare))->toBe(['remaining' => 5.0, 'blocked' => 0.0])
+        ->and(sourceOf($line, $this->spare))->toBeNull();
+});
+
+it('hands a progress billing fulfillment over with goods lost on the way, moving nothing more', function (): void {
+    $sale = confirmedSaleWithSources('progress_billing', [[$this->rice, 4]]);
+    $line = lineOf($sale, $this->rice);
+
+    completedWithLosses($sale, [[$line, $this->main, 4]], [[$this->main, 5]])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.loss_exceeds_lines');
+    $fulfillmentId = (string) Fulfillment::query()->where('sale_id', $sale->id)->value('id');
+    fulfillmentGesture($sale, $fulfillmentId, 'complete', ['losses' => [['fulfillment_line_id' => FulfillmentLine::query()->where('fulfillment_id', $fulfillmentId)->value('id'), 'quantity' => 1]]])
+        ->assertJsonValidationErrors(['loss_reason']);
+    fulfillmentGesture($sale, $fulfillmentId, 'complete', ['loss_reason' => 'Fell off', 'losses' => [['fulfillment_line_id' => FulfillmentLine::query()->where('fulfillment_id', $fulfillmentId)->value('id'), 'quantity' => 4]]])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'completed');
+
+    expect(riceAt($this->main))->toBe(['remaining' => 6.0, 'blocked' => 0.0])
+        ->and(sourceOf($line, $this->main)->only(['quantity', 'delivered_quantity']))->toBe(['quantity' => $line->quantity, 'delivered_quantity' => 0])
+        ->and($line->refresh()->delivered_quantity)->toBe(0);
+});
+
+it('cancels a fulfillment with losses back to how the sale stood, sources changed since or not', function (): void {
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 10, [[$this->main, 10]]]]);
+    $line = lineOf($sale, $this->rice);
+    $fulfillmentId = (string) completedWithLosses($sale, [[$line, $this->main, 10]], [[$this->main, 5]])->json('data.id');
+    saleStockLot($this->rice, $this->main, 2);
+
+    expect(riceAt($this->main))->toBe(['remaining' => 2.0, 'blocked' => 0.0]);
+    changeHeldSources($sale, $line, [[$this->main, 5], [$this->spare, 5]])->assertNoContent();
+
+    fulfillmentGesture($sale, $fulfillmentId, 'cancel', ['reason' => 'The truck never left'])->assertOk();
+
+    expect(riceAt($this->main))->toBe(['remaining' => 7.0, 'blocked' => 5.0])
+        ->and(riceAt($this->spare))->toBe(['remaining' => 5.0, 'blocked' => 5.0])
+        ->and(sourceOf($line, $this->main)->only(['quantity', 'delivered_quantity']))->toBe(['quantity' => (int) ($line->quantity / 2), 'delivered_quantity' => 0])
+        ->and($line->refresh()->delivered_quantity)->toBe(0);
+
+    $held = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 4, [[$this->spare, 4]]]]);
+    $heldLine = lineOf($held, $this->rice);
+    $heldId = (string) completedWithLosses($held, [[$heldLine, $this->spare, 4]], [[$this->spare, 3]])->json('data.id');
+    expect(riceAt($this->spare))->toBe(['remaining' => 0.0, 'blocked' => 6.0]);
+
+    fulfillmentGesture($held, $heldId, 'cancel', ['reason' => 'The truck never left'])->assertOk();
+
+    expect(riceAt($this->spare))->toBe(['remaining' => 1.0, 'blocked' => 9.0])
+        ->and(sourceOf($heldLine, $this->spare)->only(['quantity', 'delivered_quantity']))->toBe(['quantity' => $heldLine->quantity, 'delivered_quantity' => 0]);
 });
 
 it('needs the fulfillment permission of each gesture', function (): void {

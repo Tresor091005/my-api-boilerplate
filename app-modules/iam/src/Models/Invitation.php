@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Lahatre\Iam\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Lahatre\Iam\Database\Factories\InvitationFactory;
 use Lahatre\Shared\Traits\SharedTraits;
 
 /**
@@ -24,6 +26,28 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property CarbonImmutable|null $deleted_at
  * @property-read Collection<int, Role> $roles
  * @property-read Collection<int, Role> $organizationRoles
+ * @property-read int|null $organization_roles_count
+ * @property-read int|null $roles_count
+ *
+ * @method static InvitationFactory factory($count = null, $state = [])
+ * @method static Builder<static>|Invitation newModelQuery()
+ * @method static Builder<static>|Invitation newQuery()
+ * @method static Builder<static>|Invitation onlyTrashed()
+ * @method static Builder<static>|Invitation query()
+ * @method static Builder<static>|Invitation whereAcceptedAt($value)
+ * @method static Builder<static>|Invitation whereCreatedAt($value)
+ * @method static Builder<static>|Invitation whereCreatedBy($value)
+ * @method static Builder<static>|Invitation whereDeletedAt($value)
+ * @method static Builder<static>|Invitation whereEmail($value)
+ * @method static Builder<static>|Invitation whereExpiresAt($value)
+ * @method static Builder<static>|Invitation whereId($value)
+ * @method static Builder<static>|Invitation whereOrganizationId($value)
+ * @method static Builder<static>|Invitation whereTokenHash($value)
+ * @method static Builder<static>|Invitation whereUpdatedAt($value)
+ * @method static Builder<static>|Invitation withTrashed(bool $withTrashed = true)
+ * @method static Builder<static>|Invitation withoutTrashed()
+ *
+ * @mixin \Eloquent
  */
 class Invitation extends Model
 {

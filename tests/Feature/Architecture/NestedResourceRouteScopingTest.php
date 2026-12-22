@@ -31,6 +31,7 @@ it('classifies every route with multiple implicit bindings', function (): void {
     ];
 
     /** Parameters resolved on their own, their relationship checked by a service instead of a child binding. */
+    /** @var list<string> $expectedIndependentRoutes */
     $expectedIndependentRoutes = [];
 
     $multiBindingRoutes = collect(Route::getRoutes()->getRoutes())

@@ -63,6 +63,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|InventoryMovement whereStockMetadataSnapshot($value)
  * @method static Builder<static>|InventoryMovement whereTotalCost($value)
  * @method static Builder<static>|InventoryMovement whereExchangeMetadata($value)
+ * @method static Builder<static>|InventoryMovement whereIsFromBlocked($value)
  *
  * @mixin \Eloquent
  */

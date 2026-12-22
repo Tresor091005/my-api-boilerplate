@@ -58,6 +58,8 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|StockTransfer whereUpdatedAt($value)
  * @method static Builder<static>|StockTransfer withTrashed(bool $withTrashed = true)
  * @method static Builder<static>|StockTransfer withoutTrashed()
+ * @method static Builder<static>|StockTransfer whereCancelledBy($value)
+ * @method static Builder<static>|StockTransfer whereCompletedBy($value)
  *
  * @mixin \Eloquent
  */

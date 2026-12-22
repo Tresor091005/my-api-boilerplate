@@ -51,6 +51,8 @@ return new class extends Migration
                 ->constrained('iam_member_roles')
                 ->nullOnDelete();
             $table->string('cancellation_reason', 500)->nullable();
+            // why goods were lost on the way, given at completion when some were
+            $table->string('loss_reason', 500)->nullable();
             $table->foreignUuid('created_by')
                 ->nullable()
                 ->constrained('iam_member_roles')
@@ -85,6 +87,11 @@ return new class extends Migration
             $table->jsonb('stock_ids')->nullable();
             // minor units of the functional currency, once completed
             $table->bigInteger('total_cost')->nullable();
+            // left the stock but never reached the customer, declared at completion
+            $table->bigInteger('lost_quantity')->default(0);
+            $table->bigInteger('lost_cost')->nullable();
+            // what a `bill_and_hold` sale set aside again in the same warehouse for the goods lost
+            $table->bigInteger('held_again_quantity')->nullable();
             $table->timestamps();
 
             $table->index(['organization_id', 'fulfillment_id'], 'sale_fulfillment_lines_fulfillment_index');
@@ -106,6 +113,7 @@ return new class extends Migration
 
         DB::statement('ALTER TABLE sale_fulfillment_lines ADD CONSTRAINT sale_fulfillment_lines_quantity_check CHECK (quantity > 0 AND quantity <= 999999999999999999)');
         DB::statement('ALTER TABLE sale_fulfillment_lines ADD CONSTRAINT sale_fulfillment_lines_total_cost_check CHECK (total_cost IS NULL OR total_cost >= 0)');
+        DB::statement('ALTER TABLE sale_fulfillment_lines ADD CONSTRAINT sale_fulfillment_lines_lost_check CHECK (lost_quantity >= 0 AND lost_quantity <= quantity AND (lost_cost IS NULL OR lost_cost >= 0) AND (held_again_quantity IS NULL OR (held_again_quantity >= 0 AND held_again_quantity <= lost_quantity)))');
         DB::statement('CREATE UNIQUE INDEX sale_fulfillment_lines_line_location_unique ON sale_fulfillment_lines (organization_id, fulfillment_id, sale_line_id, stock_location_id) NULLS NOT DISTINCT');
     }
 

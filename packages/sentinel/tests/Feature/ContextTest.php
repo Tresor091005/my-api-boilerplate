@@ -41,8 +41,8 @@ it('puts the previous context back after withTeam and withScope, also when the c
     Sentinel::setTeam($this->team(1));
     Sentinel::useScope('staff');
 
-    expect(Sentinel::withTeam($this->team(2), fn () => [Sentinel::team(), Sentinel::scope()]))->toBe([$this->team(2), 'staff'])
-        ->and(Sentinel::withScope('customer', fn () => [Sentinel::team(), Sentinel::scope()]))->toBe([$this->team(1), 'customer'])
+    expect(Sentinel::withTeam($this->team(2), fn (): array => [Sentinel::team(), Sentinel::scope()]))->toBe([$this->team(2), 'staff'])
+        ->and(Sentinel::withScope('customer', fn (): array => [Sentinel::team(), Sentinel::scope()]))->toBe([$this->team(1), 'customer'])
         ->and(Sentinel::withTeam(null, fn () => Sentinel::team()))->toBeNull()
         ->and(fn () => Sentinel::withTeam($this->team(3), fn () => Sentinel::withScope('x', fn () => throw new RuntimeException('boom'))))->toThrow(RuntimeException::class)
         ->and([Sentinel::team(), Sentinel::scope()])->toBe([$this->team(1), 'staff']);

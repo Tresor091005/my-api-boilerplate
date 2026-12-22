@@ -152,6 +152,7 @@ class AuthService
     public function currentPermissions(MemberRole $memberRole): Collection
     {
         $role = $memberRole->role;
+        /** @var Collection<int, Permission> $stored */
         $stored = $role->permissions()->orderBy('name')->get();
         $impliedViews = Permissions::impliedViews($stored->pluck('name')->all());
 
@@ -159,6 +160,7 @@ class AuthService
             return $stored;
         }
 
+        /** @var Collection<int, Permission> $implied */
         $implied = Permission::query()->where('scope', $role->scope)->whereIn('name', $impliedViews)->get();
 
         return $stored->concat($implied)->sortBy('name')->values();

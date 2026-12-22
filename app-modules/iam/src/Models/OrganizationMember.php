@@ -29,6 +29,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property-read Collection<int, MemberRole> $organizationMemberRoles
  * @property-read User $user
  * @property-read Organization|null $organization
+ * @property-read int|null $organization_member_roles_count
  *
  * @method static Builder<static>|OrganizationMember newModelQuery()
  * @method static Builder<static>|OrganizationMember newQuery()
@@ -43,6 +44,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|OrganizationMember withTrashed(bool $withTrashed = true)
  * @method static Builder<static>|OrganizationMember withoutTrashed()
  * @method static Builder<static>|OrganizationMember whereDeletedAt($value)
+ * @method static Builder<static>|OrganizationMember whereIsActive($value)
  *
  * @mixin \Eloquent
  */

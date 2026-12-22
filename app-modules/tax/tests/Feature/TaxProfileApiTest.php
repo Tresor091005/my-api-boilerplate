@@ -37,13 +37,13 @@ beforeEach(function (): void {
  */
 function profilesUsedByUnitGroups(array $unitGroupIds, array $includedTaxIdSets = []): void
 {
-    app()->instance(TaxProfileUsageInterface::class, new class($unitGroupIds, $includedTaxIdSets) implements TaxProfileUsageInterface
+    app()->instance(TaxProfileUsageInterface::class, new readonly class($unitGroupIds, $includedTaxIdSets) implements TaxProfileUsageInterface
     {
         /**
          * @param  list<string>  $unitGroupIds
          * @param  list<list<string>>  $includedTaxIdSets
          */
-        public function __construct(private readonly array $unitGroupIds, private readonly array $includedTaxIdSets) {}
+        public function __construct(private array $unitGroupIds, private array $includedTaxIdSets) {}
 
         public function unitGroupIdsByProfile(string $organizationId, Collection $taxProfileIds): Collection
         {

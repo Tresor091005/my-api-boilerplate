@@ -24,7 +24,6 @@ use Lahatre\Shared\StateMachine\StateMachine;
 use Lahatre\Shared\StateMachine\StateMachineValue;
 use Lahatre\Shared\StateMachine\TransitionFailure;
 use Lahatre\Tax\Exceptions\TaxException;
-use UnitEnum;
 
 final readonly class SaleWorkflowService
 {
@@ -409,7 +408,7 @@ final readonly class SaleWorkflowService
             $sale->number,
             StateMachineValue::normalize($failure->state),
             StateMachineValue::normalize($failure->event),
-            array_map(fn (UnitEnum $event): string => StateMachineValue::normalize($event), $failure->allowedEvents),
+            array_map(StateMachineValue::normalize(...), $failure->allowedEvents),
         );
     }
 

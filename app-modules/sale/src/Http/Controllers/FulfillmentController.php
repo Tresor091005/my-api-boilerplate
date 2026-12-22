@@ -7,8 +7,10 @@ namespace Lahatre\Sale\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
 use Lahatre\ResponseSelection\ApiResponse;
+use Lahatre\Sale\Data\FulfillmentCompletionData;
 use Lahatre\Sale\Data\FulfillmentData;
 use Lahatre\Sale\Http\Requests\FulfillmentCancelRequest;
+use Lahatre\Sale\Http\Requests\FulfillmentCompleteRequest;
 use Lahatre\Sale\Http\Requests\FulfillmentRequest;
 use Lahatre\Sale\Http\Resources\FulfillmentResource;
 use Lahatre\Sale\Models\Fulfillment;
@@ -75,10 +77,10 @@ final readonly class FulfillmentController
         return ApiResponse::item($fulfillment, FulfillmentResource::class);
     }
 
-    public function complete(Sale $sale, Fulfillment $fulfillment): JsonResponse|Response
+    public function complete(FulfillmentCompleteRequest $request, Sale $sale, Fulfillment $fulfillment): JsonResponse|Response
     {
         Gate::authorize('completeFulfillment', $sale);
-        $fulfillment = $this->fulfillmentService->complete($sale, $fulfillment);
+        $fulfillment = $this->fulfillmentService->complete($sale, $fulfillment, FulfillmentCompletionData::fromArray($request->validated()));
 
         return ApiResponse::item($fulfillment, FulfillmentResource::class);
     }

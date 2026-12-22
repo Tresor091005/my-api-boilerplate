@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lahatre\Tax\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,6 +27,18 @@ use Lahatre\Tax\Enums\TaxTreatment;
  * @property-read Collection<int, TaxBracket> $brackets
  *
  * @method static TaxProfileLineFactory factory($count = null, $state = [])
+ * @method static Builder<static>|TaxProfileLine newModelQuery()
+ * @method static Builder<static>|TaxProfileLine newQuery()
+ * @method static Builder<static>|TaxProfileLine query()
+ * @method static Builder<static>|TaxProfileLine whereCreatedAt($value)
+ * @method static Builder<static>|TaxProfileLine whereId($value)
+ * @method static Builder<static>|TaxProfileLine whereOrganizationId($value)
+ * @method static Builder<static>|TaxProfileLine whereTaxId($value)
+ * @method static Builder<static>|TaxProfileLine whereTaxProfileId($value)
+ * @method static Builder<static>|TaxProfileLine whereTreatment($value)
+ * @method static Builder<static>|TaxProfileLine whereUpdatedAt($value)
+ *
+ * @mixin \Eloquent
  */
 class TaxProfileLine extends Model
 {

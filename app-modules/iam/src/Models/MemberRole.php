@@ -39,6 +39,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|MemberRole withTrashed(bool $withTrashed = true)
  * @method static Builder<static>|MemberRole withoutTrashed()
  * @method static Builder<static>|MemberRole whereDeletedAt($value)
+ * @method static Builder<static>|MemberRole whereIsActive($value)
  *
  * @mixin \Eloquent
  */

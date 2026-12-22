@@ -82,24 +82,12 @@ class Role extends Model
 
     public function hasAnyPermission(string|BackedEnum|array ...$permissions): bool
     {
-        foreach (ValueResolver::flatten($permissions) as $permission) {
-            if ($this->hasPermission($permission)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any(ValueResolver::flatten($permissions), fn (int|string|\BackedEnum|Role|Permission $permission): bool => $this->hasPermission($permission));
     }
 
     public function hasAllPermissions(string|BackedEnum|array ...$permissions): bool
     {
-        foreach (ValueResolver::flatten($permissions) as $permission) {
-            if (!$this->hasPermission($permission)) {
-                return false;
-            }
-        }
-
-        return true;
+        return array_all(ValueResolver::flatten($permissions), fn (int|string|\BackedEnum|Role|Permission $permission): bool => $this->hasPermission($permission));
     }
 
     /** @return list<string> */

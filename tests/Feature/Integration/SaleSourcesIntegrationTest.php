@@ -38,7 +38,7 @@ beforeEach(function (): void {
 /**
  * A draft in the mode; each line is [variant, kg, sources, preferred sources].
  *
- * @param  list<array{0: mixed, 1: int, 2?: list<array<string, mixed>>, 3?: list<array<string, mixed>>}>  $lines
+ * @param  list<array{0: mixed, 1: int, 2?: list<array<string, mixed>>|null, 3?: list<array<string, mixed>>}>  $lines
  */
 function sourcedDraft(string $mode, array $lines): TestResponse
 {

@@ -27,6 +27,15 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|SaleTransition newQuery()
  * @method static Builder<static>|SaleTransition query()
  * @method static SaleTransitionFactory factory($count = null, $state = [])
+ * @method static Builder<static>|SaleTransition whereCreatedAt($value)
+ * @method static Builder<static>|SaleTransition whereCreatedBy($value)
+ * @method static Builder<static>|SaleTransition whereEvent($value)
+ * @method static Builder<static>|SaleTransition whereFromStatus($value)
+ * @method static Builder<static>|SaleTransition whereId($value)
+ * @method static Builder<static>|SaleTransition whereOrganizationId($value)
+ * @method static Builder<static>|SaleTransition whereReason($value)
+ * @method static Builder<static>|SaleTransition whereSaleId($value)
+ * @method static Builder<static>|SaleTransition whereToStatus($value)
  *
  * @mixin \Eloquent
  */

@@ -62,6 +62,9 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|Customer whereUpdatedAt($value)
  * @method static Builder<static>|Customer withTrashed(bool $withTrashed = true)
  * @method static Builder<static>|Customer withoutTrashed()
+ * @method static Builder<static>|Customer whereIsWalkIn($value)
+ * @method static Builder<static>|Customer wherePaymentDueDate($value)
+ * @method static Builder<static>|Customer wherePriceLevelId($value)
  *
  * @mixin \Eloquent
  */

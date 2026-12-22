@@ -220,6 +220,36 @@ Settled:
   - A warehouse closed since refuses the goods back, and the sale says so
     before inventory, since the request names no line: reactivate it to
     cancel.
+
+## 6b. Losses on the way
+
+Decided on 2026-12-22. Goods left the stock and never reached the customer,
+and they do not come back. They are known at the handover, so `complete`
+declares them; what the customer finds wrong afterwards is a return.
+
+- `complete` takes optional `losses` (`fulfillment_line_id`, `quantity` in the
+  unit sold in, never more than the line) and a `loss_reason`, required with
+  them. No other permission than `complete_fulfillment`.
+- The fulfillment line keeps `lost_quantity`, `lost_cost` (its share of
+  `total_cost`) and `held_again_quantity`; the fulfillment keeps
+  `loss_reason`.
+- The `out` still takes every good, since all left. The sale counts as
+  delivered only what arrived, and owes the rest again; `is_fully_delivered`
+  follows.
+- `bill_and_hold`: the sale held its goods, so it holds again for the sale, in
+  the same warehouse, what is there now (`held_again_quantity`); what is not,
+  or a closed warehouse, leaves the source, and the line is no longer wholly
+  sourced until `change_sources` covers it.
+- `progress_billing`: its sources record where goods left from, and these
+  did, so the source keeps its quantity.
+- `counter`: nothing travels, so nothing is lost on the way.
+- Cancelling a fulfillment with losses undoes the whole handover: every good
+  comes back (blocked again for a `bill_and_hold` sale); the sources get back
+  what the loss took from them, but only what their line still lacks, since
+  `change_sources` may have covered it since; the sale then releases, per
+  warehouse, what it holds beyond what its sources still owe.
+- Roadmap: returns, then the sale's correction (reducing, raising, exchanging
+  a line) and moving a `counter` sale to `bill_and_hold` to replace goods.
 - Roadmap: cancelling and correcting a sale that moved stock, with returns and
   replacements, once invoicing exists.
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lahatre\Tax\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Lahatre\Shared\Traits\SharedTraits;
@@ -13,6 +14,7 @@ use Lahatre\Tax\Database\Factories\TaxBracketFactory;
 /**
  * Monetary columns are major units of the organization functional currency;
  * `value` is a percentage or a fixed amount depending on the parent tax.
+ *
  * Without a profile line, the bracket belongs to the tax's own grid; with
  * one, to the custom grid of that line.
  *
@@ -31,6 +33,22 @@ use Lahatre\Tax\Database\Factories\TaxBracketFactory;
  * @property-read TaxProfileLine|null $line
  *
  * @method static TaxBracketFactory factory($count = null, $state = [])
+ * @method static Builder<static>|TaxBracket newModelQuery()
+ * @method static Builder<static>|TaxBracket newQuery()
+ * @method static Builder<static>|TaxBracket query()
+ * @method static Builder<static>|TaxBracket whereBaseMax($value)
+ * @method static Builder<static>|TaxBracket whereBaseMin($value)
+ * @method static Builder<static>|TaxBracket whereCreatedAt($value)
+ * @method static Builder<static>|TaxBracket whereId($value)
+ * @method static Builder<static>|TaxBracket whereOrganizationId($value)
+ * @method static Builder<static>|TaxBracket whereTaxAmountMax($value)
+ * @method static Builder<static>|TaxBracket whereTaxAmountMin($value)
+ * @method static Builder<static>|TaxBracket whereTaxId($value)
+ * @method static Builder<static>|TaxBracket whereTaxProfileLineId($value)
+ * @method static Builder<static>|TaxBracket whereUpdatedAt($value)
+ * @method static Builder<static>|TaxBracket whereValue($value)
+ *
+ * @mixin \Eloquent
  */
 class TaxBracket extends Model
 {

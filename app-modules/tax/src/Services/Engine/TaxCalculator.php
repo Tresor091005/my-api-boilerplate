@@ -231,7 +231,7 @@ final readonly class TaxCalculator
         }
 
         if ($bracket->taxAmountMax !== null && bccomp($rawAmount, $bracket->taxAmountMax, self::SCALE) > 0) {
-            $rawAmount = $bracket->taxAmountMax;
+            return $bracket->taxAmountMax;
         }
 
         return $rawAmount;
