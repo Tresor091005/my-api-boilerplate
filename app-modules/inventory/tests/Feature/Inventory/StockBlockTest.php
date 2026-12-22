@@ -280,6 +280,28 @@ it('refuses to reverse an entry whose lot has goods blocked', function (): void 
     expect(fn (): InventoryTransaction => $this->service->reverseTransaction($entry->id))->toThrow(InsufficientStockException::class);
 });
 
+it('lets a reference settle what it blocked in a location made inactive, and nothing else move there', function (): void {
+    $lot = ($this->lot)(10, 1);
+    ($this->record)(TransactionType::Block, [['quantity' => 6]]);
+    $this->location->update(['is_active' => false]);
+
+    foreach ([
+        'block'     => [TransactionType::Block, ['quantity' => 1]],
+        'free out'  => [TransactionType::Out, ['type' => 'out', 'quantity' => 1]],
+        'entry'     => [TransactionType::In, ['type' => 'in', 'quantity' => 1, 'total_cost' => 100, 'currency_code' => $this->currency->code]],
+        'adjusting' => [TransactionType::Adjustment, ['quantity' => 9]],
+    ] as $gesture => [$type, $movement]) {
+        expect(fn (): InventoryTransaction => ($this->record)($type, [$movement]))
+            ->toThrow(ValidationException::class, 'The selected location is invalid or inactive.', $gesture);
+    }
+
+    ($this->record)(TransactionType::Release, [['quantity' => 2]]);
+    ($this->record)(TransactionType::Out, [['type' => 'out', 'quantity' => 4, 'is_from_blocked' => true]]);
+
+    expect(($this->stockOf)($lot))->toBe(['remaining' => 6, 'blocked' => 0, 'on_hand' => 6])
+        ->and(($this->blocksOf)())->toBe([]);
+});
+
 it('keeps a location holding only blocked goods from being deleted', function (): void {
     $warehouse = $this->createTestWarehouse();
     $this->location = $this->service->createLocation($warehouse);

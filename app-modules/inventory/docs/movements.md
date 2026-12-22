@@ -103,6 +103,8 @@ A `block` transaction sets goods aside for its reference, such as a sale whose g
 - a `release` transaction gives the quantity back to the lots' `remaining`;
 - an `out` movement with `is_from_blocked: true` takes it out of the stock.
 
+Both still run in a location made inactive since, so a reference can settle what it holds there; no new goods are blocked in it.
+
 ```php
 $inventory->recordTransaction([
     'idempotency_key' => 'sale-1001-block',

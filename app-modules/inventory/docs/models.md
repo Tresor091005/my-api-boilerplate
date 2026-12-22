@@ -31,7 +31,9 @@ application model for product variant inventory.
 `InventoryLocation` links to the application model through `external_type` and
 `external_id`. Important fields are `is_active`, the polymorphic link, and its
 related stocks and movements. An inactive location cannot participate in new
-movements, but its historical stock and movement records remain queryable.
+movements, but its historical stock and movement records remain queryable. What
+a reference blocked there before stays its own to settle: a `release` and an
+`out` movement with `is_from_blocked` are still accepted, nothing else is.
 
 The application model supplies a persisted `organization_id` attribute.
 

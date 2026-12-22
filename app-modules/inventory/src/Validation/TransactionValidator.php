@@ -281,11 +281,28 @@ class TransactionValidator
 
         return [
             'items'      => $items,
-            'locations'  => InventoryLocation::where('organization_id', $organizationId)->whereIn('id', $locationIds)->where('is_active', true)->get()->keyBy('id'),
+            'locations'  => InventoryLocation::where('organization_id', $organizationId)->whereIn('id', $locationIds)->get()->keyBy('id'),
             'units'      => $this->masterInterface->units($unitCodes),
             'currencies' => $this->masterInterface->currencies($currencyCodes),
             'stocks'     => $stockIds->isNotEmpty() ? InventoryStock::where('organization_id', $organizationId)->whereIn('id', $stockIds)->get()->keyBy('id') : collect(),
         ];
+    }
+
+    /**
+     * An inactive location takes no new movement, but a reference still settles what it blocked there:
+     * it releases it or takes it out.
+     *
+     * @param  array<string, mixed>  $movement
+     */
+    private function isLocationOpenTo(?InventoryLocation $location, ?TransactionType $txType, ?MovementType $type, array $movement): bool
+    {
+        if ($location === null) {
+            return false;
+        }
+
+        return $location->is_active
+            || $txType === TransactionType::Release
+            || ($txType === TransactionType::Out && $type === MovementType::Out && filter_var($movement['is_from_blocked'] ?? false, FILTER_VALIDATE_BOOLEAN));
     }
 
     protected function validateExistence(
@@ -304,10 +321,10 @@ class TransactionValidator
             if (isset($m['item_id']) && !$lookups['items']->has($m['item_id'])) {
                 $validator->errors()->add("movements.{$index}.item_id", __('inventory::validation.item_invalid_or_inactive'));
             }
-            if (isset($m['location_id']) && !$lookups['locations']->has($m['location_id'])) {
+            if (isset($m['location_id']) && !$this->isLocationOpenTo($lookups['locations']->get($m['location_id']), $txType, $type, $m)) {
                 $validator->errors()->add("movements.{$index}.location_id", __('inventory::validation.location_invalid_or_inactive'));
             }
-            if (isset($m['to_location_id']) && !$lookups['locations']->has($m['to_location_id'])) {
+            if (isset($m['to_location_id']) && $lookups['locations']->get($m['to_location_id'])?->is_active !== true) {
                 $validator->errors()->add("movements.{$index}.to_location_id", __('inventory::validation.location_invalid_or_inactive'));
             }
             if ($txType === TransactionType::Transfer && ($m['location_id'] ?? null) === ($m['to_location_id'] ?? null)) {

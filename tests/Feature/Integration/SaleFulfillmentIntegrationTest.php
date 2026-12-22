@@ -190,22 +190,34 @@ it('blocks a bill and hold sale at confirmation and hands it over from the block
 it('lets inventory refuse a warehouse closed before the goods leave, on the line that named it', function (): void {
     $counter = approvedSaleWithSources('counter', [[$this->rice, 2, [[$this->main, 2]]]]);
     $held = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 2, [[$this->spare, 2]]]]);
-    $fulfillmentId = (string) draftFulfillment($held, [[lineOf($held, $this->rice), $this->spare, 2]])->assertCreated()->json('data.id');
-    fulfillmentGesture($held, $fulfillmentId, 'ready')->assertOk();
     InventoryLocation::query()->whereIn('external_id', [$this->main->id, $this->spare->id])->update(['is_active' => false]);
 
     $this->postJson("/v1/sale/sales/{$counter->id}/confirm")
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['lines.0.sources.0.stock_location_id']);
-    fulfillmentGesture($held, $fulfillmentId, 'complete')
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['lines.0.stock_location_id']);
     draftFulfillment($held, [[lineOf($held, $this->rice), $this->spare, 1]])
         ->assertUnprocessable()
         ->assertJsonPath('code', 'sale.warehouses_unavailable');
 
     expect(riceAt($this->main))->toBe(['remaining' => 10.0, 'blocked' => 0.0])
         ->and(riceAt($this->spare))->toBe(['remaining' => 8.0, 'blocked' => 2.0]);
+});
+
+it('settles what a sale holds in a warehouse closed since: a ready fulfillment hands it over, new sources move the rest', function (): void {
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 5, [[$this->spare, 5]]]]);
+    $line = lineOf($sale, $this->rice);
+    $fulfillmentId = (string) draftFulfillment($sale, [[$line, $this->spare, 2]])->assertCreated()->json('data.id');
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertOk();
+    InventoryLocation::query()->where('external_id', $this->spare->id)->update(['is_active' => false]);
+
+    fulfillmentGesture($sale, $fulfillmentId, 'complete')->assertOk()->assertJsonPath('data.status', 'completed');
+    changeHeldSources($sale, $line, [[$this->spare, 3], [$this->main, 2]])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['lines.0.sources.0.stock_location_id']);
+    changeHeldSources($sale, $line, [[$this->spare, 2], [$this->main, 3]])->assertNoContent();
+
+    expect(riceAt($this->spare))->toBe(['remaining' => 8.0, 'blocked' => 0.0])
+        ->and(riceAt($this->main))->toBe(['remaining' => 7.0, 'blocked' => 3.0]);
 });
 
 it('keeps a bill and hold fulfillment within its line sources', function (): void {

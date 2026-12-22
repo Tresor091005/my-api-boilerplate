@@ -113,6 +113,8 @@ final readonly class SaleSourceService
 
     /**
      * Replaces the sources of the lines sent, whole: each line's new sources add up to its quantity.
+     * The stock check that always follows leaves inventory to refuse an inactive warehouse, so a
+     * closed one may keep what was delivered or is held there.
      *
      * @param  Collection<int, SaleLine>  $lines  the sale's lines with their sources
      * @param  Collection<string, Collection<int, SaleLineSourceData>>  $newSources  keyed by line id
@@ -131,7 +133,7 @@ final readonly class SaleSourceService
             'sources'           => $newSources->get($line->id) ?? self::noSources(),
             'preferred_sources' => self::noSources(),
         ]);
-        $this->assertSourcesUsable($sourcedLines, $organizationId);
+        $this->assertSourcesUsable($sourcedLines, $organizationId, checksWarehouses: false);
 
         $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $changedLines->pluck('catalog_item_id'));
         $incomplete = $sourcedLines->filter(fn (array $line): bool => $tracked->has($line['catalog_item_id']) && $line['sources']->sum('quantity') !== $line['quantity']);
@@ -436,7 +438,7 @@ final readonly class SaleSourceService
      *
      * @throws SaleException If an item with sources does not track stock, or a warehouse is unavailable.
      */
-    private function assertSourcesUsable(Collection $sourcedLines, string $organizationId): void
+    private function assertSourcesUsable(Collection $sourcedLines, string $organizationId, bool $checksWarehouses = true): void
     {
         $sourcedLines = $sourcedLines->filter(fn (array $line): bool => $line['sources']->isNotEmpty() || $line['preferred_sources']->isNotEmpty());
         if ($sourcedLines->isEmpty()) {
@@ -449,7 +451,9 @@ final readonly class SaleSourceService
             throw SaleException::sourcesOnUntrackedItems($untracked->pluck('label')->values()->all());
         }
 
-        $this->assertWarehousesActive($sourcedLines->flatMap(fn (array $line): Collection => $line['sources']->merge($line['preferred_sources'])->pluck('stockLocationId')), $organizationId);
+        if ($checksWarehouses) {
+            $this->assertWarehousesActive($sourcedLines->flatMap(fn (array $line): Collection => $line['sources']->merge($line['preferred_sources'])->pluck('stockLocationId')), $organizationId);
+        }
     }
 
     /** @return array<string, mixed> */

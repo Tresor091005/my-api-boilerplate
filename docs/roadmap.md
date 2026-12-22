@@ -188,6 +188,14 @@ purchasing requirements are clear.
 - [x] Allow one optional primary address per stock location.
 - [x] Add bundle stock operations against stock locations.
 - [x] Add draft, complete, and cancel stock transfers between stock locations.
+- [ ] Write a catalog spec for stock outside sales, decided on 2026-12-22: a
+  free block of stock with a reason and justification (quality check, damage,
+  recall, a return to inspect), ending in a release, a loss or another outcome;
+  recording goods leaving the system (loss, breakage, destruction), directly or
+  at the end of a block; and the physical stock count with its regularisation,
+  without counting the same gap twice. Inventory only moves stock: these
+  documents belong to catalog, beside transfers and bundle operations, under
+  the who and when rule.
 
 ## Already identified in the code
 

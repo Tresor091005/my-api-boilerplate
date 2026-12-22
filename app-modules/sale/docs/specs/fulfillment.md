@@ -217,7 +217,9 @@ Settled:
 - A draft, its sources and a draft or ready fulfillment refuse an inactive
   warehouse themselves, since no inventory transaction runs yet. Where one
   runs, the sale only translates the warehouses and lets inventory refuse an
-  inactive one on the sale's field.
+  inactive one on the sale's field. Changing sources is such a gesture: a
+  closed warehouse may keep what was delivered or is held there, and the sale
+  can still hand over or release what it blocked in it, but blocks nothing new.
 - Inventory transactions use the inventory location ids those interfaces
   return; their `errorKeyMap` points inventory's field errors at the sale's
   request fields.
