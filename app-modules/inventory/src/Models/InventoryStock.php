@@ -131,6 +131,7 @@ class InventoryStock extends Model
         'deleted_at'            => 'immutable_datetime',
     ];
 
+    /** @return BelongsTo<InventoryItem, $this> */
     public function item(): BelongsTo
     {
         return $this->belongsTo(InventoryItem::class, 'item_id', 'id')

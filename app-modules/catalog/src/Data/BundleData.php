@@ -14,7 +14,7 @@ final readonly class BundleData
 {
     /**
      * @param  MissingValue|Collection<int, BundleItemData>  $items
-     * @param  bool|null  $stockTrackingRequested  on creation, whether stock tracking was asked for; null when left to the plan
+     * @param  bool|null  $stockTrackingRequested  on creation, whether stock tracking was asked for; null when left to the plan and the components
      */
     private function __construct(
         public MissingValue|string $name,

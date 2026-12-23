@@ -57,6 +57,36 @@ final class CostBreakdown
     }
 
     /**
+     * The parts taken from several lots as one list: amounts of the same family, code and reference
+     * are added up, components are kept as they are.
+     *
+     * @param  array<array-key, array<string, mixed>>  $parts
+     * @return list<array<string, mixed>>
+     */
+    public static function merge(array $parts): array
+    {
+        $merged = [];
+
+        foreach ($parts as $part) {
+            if (isset($part['parts'])) {
+                $merged[] = $part;
+
+                continue;
+            }
+
+            $key = json_encode([$part['family'], $part['code'] ?? null, $part['reference'] ?? null], JSON_THROW_ON_ERROR);
+
+            if (isset($merged[$key])) {
+                $merged[$key]['amount'] += $part['amount'];
+            } else {
+                $merged[$key] = $part;
+            }
+        }
+
+        return array_values($merged);
+    }
+
+    /**
      * The breakdown once its cost is converted into another currency: the counted parts share the
      * converted cost exactly, in their order; a part that is not a cost is converted on its own.
      *

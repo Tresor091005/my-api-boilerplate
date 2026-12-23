@@ -43,6 +43,24 @@ it('refuses a breakdown it could not read later', function (mixed $parts): void 
     'one good part and one bad'      => [[['family' => 'base', 'amount' => 10], ['family' => 'base']]],
 ]);
 
+it('adds up the parts of several lots that are the same thing', function (): void {
+    expect(CostBreakdown::merge([
+        ['family' => 'base', 'amount' => 100],
+        ['family' => 'charge', 'code' => 'transport', 'amount' => 5],
+        ['item_id' => 'yoghurt', 'quantity' => 2, 'parts' => [['family' => 'base', 'amount' => 1]]],
+        ['family' => 'charge', 'code' => 'storage', 'amount' => 3],
+        ['family' => 'base', 'code' => null, 'amount' => 20],
+        ['family' => 'charge', 'code' => 'transport', 'amount' => 7],
+        ['family' => 'charge', 'code' => 'transport', 'reference' => 'invoice-2', 'amount' => 9],
+    ]))->toBe([
+        ['family' => 'base', 'amount' => 120],
+        ['family' => 'charge', 'code' => 'transport', 'amount' => 12],
+        ['item_id' => 'yoghurt', 'quantity' => 2, 'parts' => [['family' => 'base', 'amount' => 1]]],
+        ['family' => 'charge', 'code' => 'storage', 'amount' => 3],
+        ['family' => 'charge', 'code' => 'transport', 'reference' => 'invoice-2', 'amount' => 9],
+    ]);
+});
+
 it('shares a converted cost between its parts, a free one included', function (): void {
     $parts = [
         ['family' => 'charge', 'amount' => 0],

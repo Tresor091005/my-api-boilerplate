@@ -29,8 +29,9 @@ options. `php artisan doctor` runs the same check
 (`BillingFeatureGrantsMatchCode`) and fails on any difference.
 
 Each type has one example in the code: `catalog.bundle_assembly` (the stock of
-a bundle: asking to track it needs the feature, and left unsaid it follows the
-plan, so a bundle stays creatable; any stock operation on a bundle, assembling,
+a bundle: asking to track it needs the feature, and left unsaid it is tracked
+when the plan has the feature and at least one component is tracked, so a
+bundle stays creatable; any stock operation on a bundle, assembling,
 taking apart or transferring, is checked when the draft is created and again
 when it is completed), `catalog.stock_locations`
 (the active locations: checked when a location is created or reactivated, so

@@ -6,9 +6,8 @@ minor unit lost or invented.
 
 Date: 2026-12-23. Status: built as `Lahatre\Shared\Support\ProportionalSplit`,
 and used by the [cost breakdown](../../../inventory/docs/specs/cost-breakdown.md)
-of inventory lots. The
-[bundle stock tracking](../../../catalog/docs/specs/bundle-stock-tracking.md)
-comes next.
+of inventory lots and the
+[bundle stock tracking](../../../catalog/docs/specs/bundle-stock-tracking.md).
 
 ## 1. The rule
 
@@ -109,9 +108,11 @@ Two splits were written by hand, each its own way:
   exit of the lot also carried the whole remainder. Replaced: see the
   [cost breakdown](../../../inventory/docs/specs/cost-breakdown.md) spec for the
   cost of an exit, the lot's columns and the value of the stock.
-- `BundleStockOperationService`: taking apart splits the bundle's cost by base
-  quantity, wrong across units (500 g of flour weighs 500 000 against 1 sachet).
-  Still there, until the bundle spec is built.
+- `BundleStockOperationService`: taking apart split the bundle's cost by base
+  quantity, wrong across units (500 g of flour weighed 500 000 against 1
+  sachet). Replaced: see the
+  [bundle stock tracking](../../../catalog/docs/specs/bundle-stock-tracking.md)
+  spec.
 
 ## 6. Tests the function needs
 

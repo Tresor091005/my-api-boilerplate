@@ -232,6 +232,22 @@ it('converts the parts of a cost in another currency so that they still make it'
         ->and($lot->cost_breakdown)->toEqual(yoghurtCost(1337, 76, 191, 240));
 });
 
+it('values quantities at the average cost of what is on hand in a location, rounded once', function (): void {
+    ($this->enter)(10, '0.70', null);
+    $this->travel(1)->minutes();
+    ($this->enter)(5, '0.41', null);
+    ($this->takeOut)(3);
+    ($this->record)(TransactionType::Block, [['quantity' => 2]]);
+    $elsewhere = InventoryLocation::factory()->create();
+    $unknown = Str::uuid7()->toString();
+
+    // 90 for the 12 left, blocked ones included: 7.5 each
+    expect($this->service->averageCosts($this->location->id, $this->currency->code, [$this->item->id => 3, $unknown => 4]))->toBe([$this->item->id => 22, $unknown => 0])
+        ->and($this->service->averageCosts($elsewhere->id, $this->currency->code, [$this->item->id => 3]))->toBe([$this->item->id => 0])
+        ->and($this->service->averageCosts($this->location->id, Currency::factory()->create()->code, [$this->item->id => 3]))->toBe([$this->item->id => 0])
+        ->and($this->service->averageCosts($this->location->id, $this->currency->code, []))->toBe([]);
+});
+
 it('refuses a breakdown that does not add up to the cost of the entry', function (): void {
     try {
         ($this->enter)(10, '12.02', yoghurtCost(1003, 57, 143, 180));

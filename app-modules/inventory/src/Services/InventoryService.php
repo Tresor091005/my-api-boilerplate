@@ -240,6 +240,33 @@ class InventoryService implements InventoryInterface
         }
     }
 
+    public function averageCosts(string $locationId, string $currencyCode, array $quantities): array
+    {
+        if ($quantities === []) {
+            return [];
+        }
+
+        $onHand = InventoryStock::query()
+            ->where('organization_id', currentOrganizationId())
+            ->where('location_id', $locationId)
+            ->whereIn('item_id', array_keys($quantities))
+            ->where('currency_code', $currencyCode)
+            ->where('on_hand', '>', 0)
+            ->groupBy('item_id')
+            ->selectRaw('item_id, SUM(on_hand) AS quantity, SUM(on_hand_cost) AS cost')
+            ->toBase()
+            ->get()
+            ->keyBy('item_id');
+
+        return collect($quantities)
+            ->map(function (int $quantity, string $itemId) use ($onHand): int {
+                $lots = $onHand->get($itemId);
+
+                return $lots === null ? 0 : (int) bcdiv(bcmul((string) $lots->cost, (string) $quantity, 0), (string) $lots->quantity, 0);
+            })
+            ->all();
+    }
+
     /**
      * @param  Closure(): void  $operation
      */

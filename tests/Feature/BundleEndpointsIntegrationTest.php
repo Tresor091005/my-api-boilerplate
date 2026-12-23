@@ -241,6 +241,12 @@ it('persists bundle inventory configuration on create and update', function (): 
 });
 
 it('creates and exposes bundle stock operation history through nested endpoints', function (): void {
+    foreach ($this->variants->take(2) as $variant) {
+        app(InventoryInterface::class)->createItem(
+            CatalogItem::query()->findOrFail($variant->id),
+        );
+    }
+
     $created = $this->postJson('/v1/catalog/bundles?response=resource&include=items', [
         'tax_profile_id' => null,
         'name'           => 'HTTP Stock Operation Pack',
@@ -256,12 +262,6 @@ it('creates and exposes bundle stock operation history through nested endpoints'
         ->where('bundle_id', $bundleId)
         ->orderBy('created_at')
         ->pluck('id');
-
-    foreach ($this->variants->take(2) as $variant) {
-        app(InventoryInterface::class)->createItem(
-            CatalogItem::query()->findOrFail($variant->id),
-        );
-    }
 
     $stockLocation = StockLocation::factory()->create([
         'organization_id' => $this->organization->id,

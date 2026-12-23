@@ -25,9 +25,13 @@ use Lahatre\Catalog\Enums\CatalogItemType;
 use Lahatre\Catalog\Exceptions\BundleException;
 use Lahatre\Catalog\Models\Bundle;
 use Lahatre\Catalog\Models\BundleItem;
+use Lahatre\Catalog\Models\BundleStockOperation;
 use Lahatre\Catalog\Models\CatalogItem;
 use Lahatre\Inventory\Data\InventoryItemConfigurationData;
 use Lahatre\Inventory\Data\InventoryItemConfigurationUpdateData;
+use Lahatre\Inventory\Enums\MovementType;
+use Lahatre\Inventory\Enums\TransactionType;
+use Lahatre\Inventory\Models\InventoryItem;
 use Lahatre\Master\Contracts\MasterInterface;
 use Lahatre\Master\Models\Unit;
 use Lahatre\Master\Models\UnitGroup;
@@ -90,7 +94,7 @@ final readonly class BundleService
                 $unitGroup->id,
                 required($data->isActive),
                 required($data->taxProfileId),
-                $this->inventoryWithStockTracking($organizationId, $data),
+                $this->inventoryWithStockTracking($organizationId, $data, $catalogItems),
             );
 
             $bundle = new Bundle;
@@ -161,11 +165,14 @@ final readonly class BundleService
 
     /**
      * The stock of a bundle is what assembly sells: asked for, it needs the
-     * feature; left unsaid, it follows the plan, so a bundle stays creatable.
+     * feature; left unsaid, it is counted when the plan has the feature and a
+     * component is tracked, since no other bundle can be assembled.
+     *
+     * @param  EloquentCollection<string, CatalogItem>  $components
      *
      * @throws FeatureUnavailableException when stock tracking is asked for without the feature
      */
-    private function inventoryWithStockTracking(string $organizationId, BundleData $data): InventoryItemConfigurationData
+    private function inventoryWithStockTracking(string $organizationId, BundleData $data, EloquentCollection $components): InventoryItemConfigurationData
     {
         $inventory = $data->inventory instanceof InventoryItemConfigurationData ? $data->inventory : new InventoryItemConfigurationData;
 
@@ -174,10 +181,18 @@ final readonly class BundleService
         }
 
         return new InventoryItemConfigurationData(
-            stockTrackingEnabled: $data->stockTrackingRequested ?? $this->entitlements->canUse($organizationId, 'catalog.bundle_assembly'),
+            stockTrackingEnabled: $data->stockTrackingRequested
+                ?? ($this->entitlements->canUse($organizationId, 'catalog.bundle_assembly') && $this->hasTrackedComponent($components)),
             isExpirable: $inventory->isExpirable,
             deductionStrategy: $inventory->deductionStrategy,
         );
+    }
+
+    /** @param EloquentCollection<string, CatalogItem> $components */
+    private function hasTrackedComponent(EloquentCollection $components): bool
+    {
+        return $components->loadMissing('inventoryItem')
+            ->contains(fn (CatalogItem $component): bool => $component->inventoryItem?->stock_tracking_enabled === true);
     }
 
     /**
@@ -434,14 +449,36 @@ final readonly class BundleService
         }
     }
 
+    /**
+     * The composition says what is in every bundle assembled: it changes only while none exists, in
+     * stock or gone to a customer who may bring it back.
+     *
+     * @throws BundleException If bundles are in stock, or some left it other than by being taken apart.
+     */
     private function assertCompositionCanChange(Bundle $bundle): void
     {
         $bundle->loadMissing('catalogItem.inventoryItem');
-        $catalogItem = $bundle->getRelation('catalogItem');
-        $inventoryItem = $catalogItem?->getRelation('inventoryItem');
+        /** @var InventoryItem|null $inventoryItem */
+        $inventoryItem = $bundle->catalogItem?->inventoryItem;
 
         if ($inventoryItem?->stocks()->where('on_hand', '>', 0)->exists()) {
             throw BundleException::cannotChangeCompositionWithActiveStock($bundle);
         }
+
+        if ($inventoryItem !== null && $this->hasSoldBundles($inventoryItem)) {
+            throw BundleException::cannotChangeCompositionOnceSold($bundle);
+        }
+    }
+
+    /** An exit that was reversed does not count: its bundles are back, or were taken apart since. */
+    private function hasSoldBundles(InventoryItem $inventoryItem): bool
+    {
+        return $inventoryItem->movements()
+            ->where('movement_type', MovementType::Out)
+            ->whereHas('transaction', fn (Builder $transaction): Builder => $transaction
+                ->where('transaction_type', TransactionType::Out)
+                ->where('reference_type', '!=', new BundleStockOperation()->getMorphClass())
+                ->whereDoesntHave('reversal'))
+            ->exists();
     }
 }

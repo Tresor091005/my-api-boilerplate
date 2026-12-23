@@ -31,8 +31,10 @@ use Lahatre\Inventory\Models\InventoryItem;
 use Lahatre\Inventory\Models\InventoryLocation;
 use Lahatre\Inventory\Models\InventoryMovement;
 use Lahatre\Inventory\Models\InventoryTransaction;
+use Lahatre\Inventory\Services\CostBreakdown;
 use Lahatre\Inventory\Validation\LotExpirationRules;
 use Lahatre\Master\Contracts\MasterInterface;
+use Lahatre\Shared\Support\ProportionalSplit;
 
 final readonly class BundleStockOperationService
 {
@@ -112,7 +114,7 @@ final readonly class BundleStockOperationService
             $operation->forceFill([
                 'status'             => BundleStockOperationStatus::Completed,
                 'out_transaction_id' => $outTransaction->id,
-                'in_transaction_id'  => $inTransaction->id,
+                'in_transaction_id'  => $inTransaction?->id,
                 'completed_at'       => now(),
                 'completed_by'       => authContext()->memberRole()?->getKey(),
             ])->save();
@@ -181,7 +183,19 @@ final readonly class BundleStockOperationService
         return $lockedBundle;
     }
 
-    private function assertOperationState(Bundle $bundle): void
+    /**
+     * The components whose stock is counted, the only ones an operation moves.
+     *
+     * @return Collection<string, BundleItem> keyed by inventory item id
+     */
+    private function trackedComponents(Bundle $bundle): Collection
+    {
+        return $bundle->items->toBase()
+            ->filter(fn (BundleItem $bundleItem): bool => $bundleItem->catalogItem?->inventoryItem?->stock_tracking_enabled === true)
+            ->keyBy(fn (BundleItem $bundleItem): string => $bundleItem->catalogItem->inventoryItem->id);
+    }
+
+    private function assertOperationState(Bundle $bundle, BundleStockOperationType $type): void
     {
         /** @var list<array{code: string, context: array<string, string>}> $errors */
         $errors = [];
@@ -207,8 +221,6 @@ final readonly class BundleStockOperationService
         foreach ($bundle->items as $bundleItem) {
             /** @var CatalogItem|null $component */
             $component = $bundleItem->catalogItem;
-            /** @var InventoryItem|null $componentInventory */
-            $componentInventory = $component?->inventoryItem;
 
             if (!$component instanceof CatalogItem || !$component->is_active) {
                 $errors[] = [
@@ -216,13 +228,14 @@ final readonly class BundleStockOperationService
                     'context' => ['item_id' => $bundleItem->item_id],
                 ];
             }
+        }
 
-            if (!$componentInventory instanceof InventoryItem || !$componentInventory->stock_tracking_enabled) {
-                $errors[] = [
-                    'code'    => 'component_tracking_disabled',
-                    'context' => ['item_id' => $bundleItem->item_id],
-                ];
-            }
+        // it would come in without any cost; taking apart stays allowed, or the bundles would be stuck
+        if ($type === BundleStockOperationType::Attach && $this->trackedComponents($bundle)->isEmpty()) {
+            $errors[] = [
+                'code'    => 'no_component_tracked',
+                'context' => ['bundle_id' => $bundle->id],
+            ];
         }
 
         if ($errors !== []) {
@@ -254,7 +267,9 @@ final readonly class BundleStockOperationService
         $errors = [];
         $catalogItem = $bundle->catalogItem;
         $bundleInventory = $catalogItem->inventoryItem;
-        $bundleItemsById = $bundle->items->keyBy('id');
+        $trackedById = $this->trackedComponents($bundle)->keyBy('id');
+        // nothing is read of a component whose stock is not counted
+        $components = $data->components->filter(fn (BundleStockOperationComponentData $component): bool => $trackedById->has($component->bundleItemId));
 
         if ($data->type === BundleStockOperationType::Attach) {
             if ($data->sourceStockIds !== []) {
@@ -267,7 +282,7 @@ final readonly class BundleStockOperationService
 
             $this->validateExpiration($data, $bundleInventory, '', $errors);
 
-            foreach ($data->components as $component) {
+            foreach ($components as $component) {
                 if ($component->expirationDate !== null || $component->expirationUnknown) {
                     $this->addOperationFieldError(
                         $errors,
@@ -277,7 +292,7 @@ final readonly class BundleStockOperationService
                 }
 
                 /** @var BundleItem $bundleItem */
-                $bundleItem = $bundleItemsById->get($component->bundleItemId);
+                $bundleItem = $trackedById->get($component->bundleItemId);
                 $componentCatalogItem = $bundleItem->catalogItem;
                 $componentInventory = $componentCatalogItem->inventoryItem;
 
@@ -304,9 +319,9 @@ final readonly class BundleStockOperationService
                 $errors,
             );
 
-            foreach ($data->components as $component) {
+            foreach ($components as $component) {
                 /** @var BundleItem $bundleItem */
-                $bundleItem = $bundleItemsById->get($component->bundleItemId);
+                $bundleItem = $trackedById->get($component->bundleItemId);
                 $componentCatalogItem = $bundleItem->catalogItem;
                 $componentInventory = $componentCatalogItem->inventoryItem;
 
@@ -390,7 +405,7 @@ final readonly class BundleStockOperationService
             throw BundleException::stockOperationCompositionChanged($operation->id);
         }
 
-        $this->assertOperationState($bundle);
+        $this->assertOperationState($bundle, $data->type);
         $this->assertComponentsMatchComposition($bundle->items, $data->components);
         $this->validateOperationFields($bundle, $data);
 
@@ -434,9 +449,8 @@ final readonly class BundleStockOperationService
         $componentsByBundleItemId = $data->components->keyBy('bundleItemId');
 
         if ($data->type === BundleStockOperationType::Attach) {
-            foreach ($bundle->items as $bundleItem) {
-                $catalogItem = $bundleItem->catalogItem;
-                $inventoryItem = $catalogItem->inventoryItem;
+            foreach ($this->trackedComponents($bundle) as $bundleItem) {
+                $inventoryItem = $bundleItem->catalogItem->inventoryItem;
                 /** @var BundleStockOperationComponentData $component */
                 $component = $componentsByBundleItemId->get($bundleItem->id);
 
@@ -477,6 +491,7 @@ final readonly class BundleStockOperationService
 
     /**
      * @param  Collection<int, InventoryMovement>  $outMovements
+     * @return InventoryTransaction|null null when bundles are taken apart and no component is tracked
      */
     private function recordIncomingTransaction(
         Bundle $bundle,
@@ -484,7 +499,7 @@ final readonly class BundleStockOperationService
         BundleStockOperationData $data,
         string $inventoryLocationId,
         Collection $outMovements,
-    ): InventoryTransaction {
+    ): ?InventoryTransaction {
         $currencyCodes = $outMovements->pluck('currency_code')->filter()->unique();
 
         if ($currencyCodes->count() !== 1) {
@@ -492,25 +507,12 @@ final readonly class BundleStockOperationService
         }
 
         $currencyCode = $currencyCodes->first();
-        $totalCostMinor = (int) $outMovements->sum('total_cost');
+        $movements = $data->type === BundleStockOperationType::Attach
+            ? [$this->assembledMovement($bundle, $data, $outMovements)]
+            : $this->componentMovements($bundle, $data, $this->componentCosts($bundle, $outMovements, $inventoryLocationId, $currencyCode));
 
-        if ($data->type === BundleStockOperationType::Attach) {
-            $catalogItem = $bundle->catalogItem;
-            $inventoryItem = $catalogItem->inventoryItem;
-
-            $movements = [[
-                'item_id'            => $inventoryItem->id,
-                'location_id'        => $inventoryLocationId,
-                'type'               => MovementType::In,
-                'quantity'           => (string) $data->quantity,
-                'unit_code'          => $inventoryItem->base_unit_code,
-                'total_cost'         => $this->masterInterface->fromMinor((string) $totalCostMinor, $currencyCode),
-                'currency_code'      => $currencyCode,
-                'expiration_date'    => $data->expirationDate?->toDateString(),
-                'expiration_unknown' => $data->expirationUnknown,
-            ]];
-        } else {
-            $movements = $this->detachIncomingMovements($bundle, $data, $totalCostMinor, $currencyCode, $inventoryLocationId);
+        if ($movements === []) {
+            return null;
         }
 
         return $this->inventoryInterface->recordTransaction([
@@ -518,54 +520,142 @@ final readonly class BundleStockOperationService
             'reference_type'   => $operation->getMorphClass(),
             'reference_id'     => $operation->id,
             'transaction_type' => TransactionType::In,
-            'movements'        => $movements,
-            'metadata'         => ['bundle_stock_operation_id' => $operation->id],
+            'movements'        => array_map(fn (array $movement): array => $movement + [
+                'location_id'   => $inventoryLocationId,
+                'type'          => MovementType::In,
+                'total_cost'    => $this->masterInterface->fromMinor((string) CostBreakdown::cost($movement['cost_breakdown']), $currencyCode),
+                'currency_code' => $currencyCode,
+            ], $movements),
+            'metadata' => ['bundle_stock_operation_id' => $operation->id],
         ], ['movements']);
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * The bundles assembled, their cost made of what each tracked component left its lots with.
+     *
+     * @param  Collection<int, InventoryMovement>  $outMovements
+     * @return array<string, mixed>
      */
-    private function detachIncomingMovements(
-        Bundle $bundle,
-        BundleStockOperationData $data,
-        int $totalCostMinor,
-        string $currencyCode,
-        string $inventoryLocationId,
-    ): array {
-        $denominator = $bundle->items->sum('quantity');
-        $movements = [];
-        $allocated = 0;
+    private function assembledMovement(Bundle $bundle, BundleStockOperationData $data, Collection $outMovements): array
+    {
+        $inventoryItem = $bundle->catalogItem->inventoryItem;
+        $partsByItem = $outMovements->groupBy('item_id')->map(fn (Collection $movements): array => $movements->pluck('cost_breakdown')->collapse()->all());
+
+        return [
+            'item_id'        => $inventoryItem->id,
+            'quantity'       => (string) $data->quantity,
+            'unit_code'      => $inventoryItem->base_unit_code,
+            'cost_breakdown' => $this->trackedComponents($bundle)
+                ->intersectByKeys($partsByItem)
+                ->map(fn (BundleItem $bundleItem, string $itemId): array => [
+                    'item_id'  => $itemId,
+                    'quantity' => $bundleItem->quantity,
+                    'parts'    => CostBreakdown::merge($partsByItem->get($itemId)),
+                ])
+                ->values()
+                ->all(),
+            'expiration_date'    => $data->expirationDate?->toDateString(),
+            'expiration_unknown' => $data->expirationUnknown,
+        ];
+    }
+
+    /**
+     * The tracked components coming back from the bundles taken apart.
+     *
+     * @param  array<string, list<array<string, mixed>>>  $costs  keyed by inventory item id
+     * @return list<array<string, mixed>>
+     */
+    private function componentMovements(Bundle $bundle, BundleStockOperationData $data, array $costs): array
+    {
         $componentsByBundleItemId = $data->components->keyBy('bundleItemId');
 
-        foreach ($bundle->items->values() as $index => $bundleItem) {
-            $catalogItem = $bundleItem->catalogItem;
-            $inventoryItem = $catalogItem->inventoryItem;
-            /** @var BundleStockOperationComponentData $component */
-            $component = $componentsByBundleItemId->get($bundleItem->id);
-            $cost = $index === $bundle->items->count() - 1
-                ? $totalCostMinor - $allocated
-                : intdiv($totalCostMinor * $bundleItem->quantity, $denominator);
-            $allocated += $cost;
+        return $this->trackedComponents($bundle)
+            ->map(function (BundleItem $bundleItem, string $itemId) use ($data, $costs, $componentsByBundleItemId): array {
+                /** @var BundleStockOperationComponentData $component */
+                $component = $componentsByBundleItemId->get($bundleItem->id);
 
-            $movements[] = [
-                'item_id'            => $inventoryItem->id,
-                'location_id'        => $inventoryLocationId,
-                'type'               => MovementType::In,
-                'quantity'           => (string) ($data->quantity * $bundleItem->quantity),
-                'unit_code'          => $inventoryItem->base_unit_code,
-                'total_cost'         => $this->masterInterface->fromMinor((string) $cost, $currencyCode),
-                'currency_code'      => $currencyCode,
-                'expiration_date'    => $component->expirationDate?->toDateString(),
-                'expiration_unknown' => $component->expirationUnknown,
+                return [
+                    'item_id'            => $itemId,
+                    'quantity'           => (string) ($data->quantity * $bundleItem->quantity),
+                    'unit_code'          => $bundleItem->catalogItem->inventoryItem->base_unit_code,
+                    'cost_breakdown'     => $costs[$itemId],
+                    'expiration_date'    => $component->expirationDate?->toDateString(),
+                    'expiration_unknown' => $component->expirationUnknown,
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * What each tracked component comes back at, from the lots of the bundles taken apart. The cost a
+     * lot kept for a component no longer tracked is left out: it leaves the stock with the bundle.
+     *
+     * @param  Collection<int, InventoryMovement>  $outMovements
+     * @return array<string, list<array<string, mixed>>> keyed by inventory item id
+     */
+    private function componentCosts(Bundle $bundle, Collection $outMovements, string $inventoryLocationId, string $currencyCode): array
+    {
+        $components = $this->trackedComponents($bundle);
+        // each lot taken: how many bundles, the cost it keeps by component, and the cost it does not
+        $lots = $outMovements->toBase()->map(function (InventoryMovement $movement): array {
+            [$kept, $unsplit] = collect($movement->cost_breakdown)->partition(fn (array $part): bool => isset($part['parts']));
+
+            return [
+                'bundles' => $movement->quantity,
+                'kept'    => $kept->pluck('parts', 'item_id')->all(),
+                'unsplit' => $unsplit->values()->all(),
             ];
+        });
+
+        // 1. what the lots kept for the component at the assembly
+        $kept = $components->map(fn (BundleItem $component, string $itemId): array => $lots
+            ->flatMap(fn (array $lot): array => $lot['kept'][$itemId] ?? [])
+            ->all());
+
+        // 2. its average cost here, for the bundles assembled before it was tracked
+        $trackedSince = $components->map(fn (BundleItem $component, string $itemId): int => $component->quantity * $lots
+            ->filter(fn (array $lot): bool => $lot['kept'] !== [] && !isset($lot['kept'][$itemId]))
+            ->sum('bundles'));
+        $averages = array_map(
+            CostBreakdown::base(...),
+            $this->inventoryInterface->averageCosts($inventoryLocationId, $currencyCode, $trackedSince->filter()->all()),
+        );
+
+        // 3. its share of a cost no lot keeps by component, for bundles found by a count
+        $unsplitLots = $lots->filter(fn (array $lot): bool => $lot['unsplit'] !== []);
+        $counted = $components->map(fn (BundleItem $component): int => $component->quantity * $unsplitLots->sum('bundles'));
+        $shares = $this->shareByWorth(
+            CostBreakdown::merge($unsplitLots->pluck('unsplit')->collapse()->all()),
+            $this->inventoryInterface->averageCosts($inventoryLocationId, $currencyCode, $counted->filter()->all()),
+        );
+
+        return $kept
+            ->map(fn (array $parts, string $itemId): array => [...$parts, ...$averages[$itemId] ?? [], ...$shares[$itemId] ?? []])
+            ->map(fn (array $parts): array => $parts === [] ? CostBreakdown::base(0) : CostBreakdown::merge($parts))
+            ->all();
+    }
+
+    /**
+     * Shares parts between items by what each one is worth, equally when none is worth anything.
+     *
+     * @param  list<array<string, mixed>>  $parts
+     * @param  array<string, int>  $worth  keyed by item id
+     * @return array<string, array<array-key, array<string, mixed>>> keyed by item id, without the items worth nothing beside others
+     */
+    private function shareByWorth(array $parts, array $worth): array
+    {
+        $weights = array_filter($worth) ?: array_map(fn (): int => 1, $worth);
+        $held = array_sum($weights);
+        $taken = 0;
+        $shares = [];
+
+        foreach ($weights as $itemId => $weight) {
+            $shares[$itemId] = ProportionalSplit::pieces($parts, held: $held, taken: $taken, taking: $weight);
+            $taken += $weight;
         }
 
-        if ($allocated !== $totalCostMinor) {
-            throw BundleException::stockOperationCostAllocationMismatch();
-        }
-
-        return $movements;
+        return $shares;
     }
 
     /**

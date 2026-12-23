@@ -3,10 +3,10 @@
 Goal: let a bundle mix tracked and untracked components, and give each
 component its own cost back when a bundle is taken apart.
 
-Date: 2026-12-23. Status: agreed, nothing is built. It rests on the
+Date: 2026-12-23. Status: built. It rests on the
 [proportional split](../../../shared/docs/specs/proportional-split.md) and the
 [cost breakdown](../../../inventory/docs/specs/cost-breakdown.md) of inventory
-lots, which come first. Section 4 comes after the sale's stock work, outside
+lots. Section 4 comes after the sale's stock work, outside
 this spec.
 
 ## 1. Agreed
@@ -28,20 +28,28 @@ this spec.
 - **Nothing is refused when composing a bundle.** An untracked bundle may hold
   tracked components: its sales move nothing, so the stock of the components
   stays too high until a count corrects it (section 4).
-- **Assembly accepts a mix** and moves only the tracked components. Today it
-  refuses any untracked one (`component_tracking_disabled`).
+- **The composition is settled by the first bundle sold.** It says what is in
+  every bundle assembled, so it changes only while none exists: refused while
+  bundles are in stock, and once some left it other than by being taken apart,
+  since a customer may bring them back with what they hold. A mistake is
+  corrected by taking the bundles apart; another composition is another bundle.
+  A cancelled delivery does not count. Nothing is stored for it: the stock
+  movements tell.
+- **Assembly accepts a mix** and moves only the tracked components; the lots
+  named for the others are ignored, and taking apart asks no expiration for
+  them. It used to refuse any untracked one (`component_tracking_disabled`).
 
 | Components | Tracked bundle | Untracked bundle |
 | --- | --- | --- |
-| All tracked | works today | allowed, nothing moves |
-| Mix | to build: tracked ones go out, the bundle comes in, the others are ignored | allowed, nothing moves |
-| None tracked | assembly refused: the bundle would come in without any cost | normal, nothing is counted |
+| All tracked | all go out, the bundle comes in | allowed, nothing moves |
+| Mix | tracked ones go out, the bundle comes in, the others are ignored | allowed, nothing moves |
+| None tracked | assembly refused (`no_component_tracked`): the bundle would come in without any cost | normal, nothing is counted |
 
 - The cost of the bundle is that of its tracked components only.
 - **Default tracking.** Left unsaid, a bundle is tracked when the plan has
-  assembly **and** at least one component is tracked. Today only the plan
-  counts, so a bundle without tracked components is born tracked and cannot be
-  sold until its tracking is turned off.
+  assembly **and** at least one component is tracked. When only the plan
+  counted, a bundle without tracked components was born tracked and could not be
+  sold until its tracking was turned off.
 
 ## 2. Taking apart, when a component's tracking changed since the assembly
 
@@ -59,7 +67,8 @@ worth 200. Then the yoghurt stops being tracked and the ribbon starts.
     being that average. Its margin may look too good; that is preferred to an
     invented cost.
 - When no component is tracked any more, taking apart is still allowed: the
-  bundle goes out and nothing comes in. A refusal would leave it stuck.
+  bundle goes out and nothing comes in (`in_transaction_id` stays null). A
+  refusal would leave it stuck.
 
 ## 3. The cost of each component, kept on the bundle's lot
 
@@ -123,20 +132,12 @@ has any, every weight is 0 and the cost is split equally between them.
 
 Never by base quantity, which is wrong across units: with 500 g of flour and 1
 sachet it weighs 500 000 (mg) against 1, so the flour takes nearly all the
-cost. It answers Q13 of the
-[author questions](../../../../docs/decisions/documentation-author-questions.md).
+cost.
 
-Code to change:
-
-- `BundleStockOperationService`: `assertOperationState` and
-  `validateOperationFields` (a mix of tracked and untracked components, at least
-  one tracked); the assembly writes the components' pieces as the lot's
-  breakdown; taking apart enters each tracked component with its piece
-  (`detachIncomingMovements`), instead of the split by base quantity.
-- `BundleService::inventoryWithStockTracking`: the default tracking.
-- Tests: `BundleStockOperationServiceTest`, where "detaches bundle stock and
-  allocates its cost by component quantity" pins the current split.
-- Docs: `docs/modules/billing.md`, on the default tracking.
+In the code: `BundleStockOperationService` (`componentCosts` holds the three
+cases above), `InventoryInterface::averageCosts` for what goods are worth in a
+location, and `BundleService::inventoryWithStockTracking` for the default
+tracking.
 
 ## 4. Next, outside this spec
 

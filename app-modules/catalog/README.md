@@ -58,6 +58,17 @@ Bundle item API payloads use `unit_code`; the service converts the submitted
 quantity to the base unit for persistence and stores that code internally as
 `display_unit_code`. Resources convert the persisted quantity back to
 `unit_code` for the API response.
+Assembling a bundle (`attach`) takes its components out of the stock and brings
+the bundles in; taking bundles apart (`detach`) does the reverse, in one
+location. Only the components whose stock is tracked move, and assembling needs
+at least one. The lot of the assembled bundles keeps what each component cost,
+so taking them apart gives each one its own cost back, after sales and
+transfers too; see the
+[bundle stock tracking spec](docs/specs/bundle-stock-tracking.md), also for a
+component whose tracking changed since. When no component is tracked any more,
+the bundles go out, nothing comes in, and `in_transaction_id` stays `null`.
+The composition cannot change while bundles are in stock, nor once some were
+sold: another composition is another bundle.
 CatalogItem intentionally has no type-specific reverse relation; callers use
 the enum mapping when they need to resolve its target model.
 

@@ -82,15 +82,18 @@ final class BundleException extends AssertionException
         return new self(__('catalog::exceptions.bundle_stock_operation_currency_mismatch'));
     }
 
-    public static function stockOperationCostAllocationMismatch(): self
-    {
-        return new self(__('catalog::exceptions.bundle_stock_operation_cost_allocation_mismatch'));
-    }
-
     public static function cannotChangeCompositionWithActiveStock(Bundle $bundle): self
     {
         return new self(
             __('catalog::exceptions.bundle_cannot_change_composition_with_active_stock'),
+            ['bundle_id' => $bundle->id],
+        );
+    }
+
+    public static function cannotChangeCompositionOnceSold(Bundle $bundle): self
+    {
+        return new self(
+            __('catalog::exceptions.bundle_cannot_change_composition_once_sold'),
             ['bundle_id' => $bundle->id],
         );
     }

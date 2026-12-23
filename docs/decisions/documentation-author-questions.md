@@ -129,15 +129,6 @@ service font-ils partie du périmètre futur ?
 
 Source : [BundleStockOperationService](../../app-modules/catalog/src/Services/BundleStockOperationService.php).
 
-### Q13. Pourquoi répartir le coût d’un désassemblage par quantité de base ?
-
-La répartition utilise les quantités de base des composants et affecte le reste
-entier au dernier composant. Quel besoin motive cette règle, notamment si les
-composants ont des unités différentes ? S’agit-il de la règle cible ou d’une
-première version à préciser ?
-
-Source : [BundleStockOperationService](../../app-modules/catalog/src/Services/BundleStockOperationService.php).
-
 ### Q14. Pourquoi les opérations bundle n’ont-elles pas le cycle d’annulation des transferts ?
 
 Les transferts de stock peuvent être terminés puis annulés par un mouvement

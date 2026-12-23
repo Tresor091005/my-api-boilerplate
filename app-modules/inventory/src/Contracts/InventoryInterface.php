@@ -100,4 +100,14 @@ interface InventoryInterface
      * @param  array<string, string>|null  $errorKeyMap
      */
     public function previewReversal(string $originalTransactionId, ?array $metadata = null, ?array $errorKeyMap = null): void;
+
+    /**
+     * What quantities of items are worth at the average cost of their goods on hand in a location,
+     * 0 for an item that has none there. The average is applied to the whole quantity, then rounded
+     * down once: a base unit alone may be worth less than a minor unit.
+     *
+     * @param  array<string, int>  $quantities  in the item's base unit, keyed by item id
+     * @return array<string, int> minor units of the currency, keyed by item id
+     */
+    public function averageCosts(string $locationId, string $currencyCode, array $quantities): array;
 }

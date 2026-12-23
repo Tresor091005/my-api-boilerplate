@@ -26,6 +26,10 @@ into the organization's functional currency display amount. Inventory does not
 aggregate different currencies together because internal stock costs are
 normalized at the inbound boundary.
 
+## Average cost
+
+`InventoryInterface::averageCosts($locationId, $currencyCode, $quantities)` gives another module what quantities of items are worth at the average cost of their goods on hand in a location, blocked or not, in minor units: 0 for an item that has none there. The average is applied to the whole quantity and rounded down once, since a base unit alone, such as a milligram, may be worth less than a minor unit.
+
 ## History
 
 - `paginateMovements($filters)`: movements, optionally filtered by item, location, type, date, business reference, transaction, or stock lot;

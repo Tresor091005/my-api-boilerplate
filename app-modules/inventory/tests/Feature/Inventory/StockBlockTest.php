@@ -78,7 +78,7 @@ it('blocks goods for its reference in the order they would leave, and nothing el
     expect(($this->stockOf)($older))->toBe(['remaining' => 0, 'blocked' => 5, 'on_hand' => 5])
         ->and(($this->stockOf)($newer))->toBe(['remaining' => 7, 'blocked' => 3, 'on_hand' => 10])
         ->and(($this->blocksOf)())->toEqualCanonicalizing([[$older->id, 5], [$newer->id, 3]])
-        ->and($tx->movements->map(fn (InventoryMovement $movement): array => [$movement->movement_type, $movement->stock_id, $movement->quantity, $movement->total_cost])->all())
+        ->and($tx->movements->sortBy('id')->values()->map(fn (InventoryMovement $movement): array => [$movement->movement_type, $movement->stock_id, $movement->quantity, $movement->total_cost])->all())
         ->toBe([[MovementType::Block, $older->id, 5, 500], [MovementType::Block, $newer->id, 3, 300]]);
 
     expect(fn (): InventoryTransaction => ($this->record)(TransactionType::Out, [['type' => 'out', 'quantity' => 8]], Str::uuid7()->toString()))
@@ -125,7 +125,7 @@ it('releases only what its own reference has blocked', function (): void {
     expect(($this->stockOf)($lot))->toBe(['remaining' => 5, 'blocked' => 5, 'on_hand' => 10])
         ->and(($this->blocksOf)())->toBe([[$lot->id, 2]])
         ->and(($this->blocksOf)($other))->toBe([[$lot->id, 3]])
-        ->and($tx->movements->map(fn (InventoryMovement $movement): array => [$movement->movement_type, $movement->quantity])->all())->toBe([[MovementType::Release, 4]]);
+        ->and($tx->movements->sortBy('id')->values()->map(fn (InventoryMovement $movement): array => [$movement->movement_type, $movement->quantity])->all())->toBe([[MovementType::Release, 4]]);
 
     try {
         ($this->record)(TransactionType::Release, [['quantity' => 3]]);
@@ -150,7 +150,7 @@ it('takes blocked goods out for their reference only, at their share of the cost
 
     $tx = ($this->record)(TransactionType::Out, [['type' => 'out', 'quantity' => 6, 'is_from_blocked' => true]]);
 
-    expect($tx->movements->map(fn (InventoryMovement $movement): array => [$movement->movement_type, $movement->stock_id, $movement->quantity, $movement->total_cost, $movement->is_from_blocked])->all())
+    expect($tx->movements->sortBy('id')->values()->map(fn (InventoryMovement $movement): array => [$movement->movement_type, $movement->stock_id, $movement->quantity, $movement->total_cost, $movement->is_from_blocked])->all())
         ->toBe([[MovementType::Out, $older->id, 5, 503, true], [MovementType::Out, $newer->id, 1, 200, true]])
         ->and(($this->stockOf)($older))->toBe(['remaining' => 0, 'blocked' => 0, 'on_hand' => 0])
         ->and($older->refresh()->on_hand_cost)->toBe(0)
@@ -265,7 +265,7 @@ it('reverses a delivery of blocked goods into a new lot blocked again for the sa
     expect(($this->stockOf)($returned))->toBe(['remaining' => 0, 'blocked' => 4, 'on_hand' => 4])
         ->and($returned->unit_cost)->toBe(100)
         ->and(($this->blocksOf)())->toBe([[$returned->id, 4]])
-        ->and($reversal->movements->pluck('movement_type')->all())->toBe([MovementType::In, MovementType::Block]);
+        ->and($reversal->movements->sortBy('id')->pluck('movement_type')->all())->toBe([MovementType::In, MovementType::Block]);
 });
 
 it('refuses to reverse an entry whose lot has goods blocked', function (): void {
