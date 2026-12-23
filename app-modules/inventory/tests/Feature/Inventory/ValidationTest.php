@@ -451,6 +451,28 @@ it('fails validation if Manual item strategy is missing stock_ids after config r
     ]))->toThrow(ValidationException::class, 'Stock IDs are required when strategy is manual.');
 });
 
+it('receives goods of an item whose lots are chosen by hand', function (): void {
+    $this->item->update(['deduction_strategy' => DeductionStrategy::Manual]);
+
+    $this->service->recordTransaction([
+        'reference_type'   => 'test',
+        'idempotency_key'  => fake()->uuid(),
+        'reference_id'     => Str::uuid7()->toString(),
+        'transaction_type' => TransactionType::In->value,
+        'movements'        => [[
+            'type'          => 'in',
+            'item_id'       => $this->item->id,
+            'location_id'   => $this->location->id,
+            'quantity'      => 10,
+            'unit_code'     => $this->unit->code,
+            'total_cost'    => 100,
+            'currency_code' => $this->currency->code,
+        ]],
+    ]);
+
+    expect(InventoryStock::query()->where('item_id', $this->item->id)->sole()->remaining)->toBe(10);
+});
+
 it('ignores movements for items with stock tracking disabled', function (): void {
     $this->item->update(['stock_tracking_enabled' => false]);
     $activeItem = InventoryItem::factory()->create(['base_unit_code' => $this->unit->code]);

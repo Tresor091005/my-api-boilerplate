@@ -11,6 +11,7 @@ use Lahatre\Catalog\Http\Resources\OptionValueResource;
 use Lahatre\Catalog\Http\Resources\ProductResource;
 use Lahatre\Catalog\Http\Resources\ProductVariantResource;
 use Lahatre\Catalog\Http\Resources\ServiceResource;
+use Lahatre\Catalog\Http\Resources\StockAdjustmentResource;
 use Lahatre\Catalog\Http\Resources\StockLocationResource;
 use Lahatre\Catalog\Http\Resources\StockTransferResource;
 use Lahatre\ResponseSelection\Declaration\ResponseDeclarationAnalyzer;
@@ -29,6 +30,7 @@ it('declares every catalog Resource and the Resources it includes correctly', fu
     ProductResource::class,
     ProductVariantResource::class,
     ServiceResource::class,
+    StockAdjustmentResource::class,
     StockLocationResource::class,
     StockTransferResource::class,
 ]);

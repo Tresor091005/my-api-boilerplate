@@ -188,6 +188,8 @@ purchasing requirements are clear.
 - [x] Allow one optional primary address per stock location.
 - [x] Add bundle stock operations against stock locations.
 - [x] Add draft, complete, and cancel stock transfers between stock locations.
+- [x] Add stock adjustments: correct the quantities of items in stock locations,
+  as a count or as a difference, in one gesture with a reason.
 - [ ] Write a spec for storage within a stock location, decided on 2026-12-22,
   before the spec below: it may change every current interaction with
   inventory. Goods leave from where they are stored (a shelf, a bay), not from
@@ -204,16 +206,28 @@ purchasing requirements are clear.
   - optional per stock location: without storage, everything works as today;
   - open question: flat spots with a free code (`A-03-2`) or a hierarchy
     (zone, aisle, shelf).
-- [ ] Write a catalog spec for stock outside sales, decided on 2026-12-22: a
-  free block of stock with a reason and justification (quality check, damage,
-  recall, a return to inspect), ending in a release, a loss or another outcome;
-  recording goods leaving the system (loss, breakage, destruction), directly or
-  at the end of a block; blocking at once the expired lots of chosen stock
-  locations, the way to keep them from being sold, since an outgoing movement
-  never skips a lot; and the physical stock count with its regularisation,
-  without counting the same gap twice. Inventory only moves stock: these
-  documents belong to catalog, beside transfers and bundle operations, under
-  the who and when rule.
+- [ ] Write a spec for the physical count, decided on 2026-12-23, beside the
+  storage spec above and the
+  [thresholds spec](../app-modules/inventory/docs/specs/thresholds-and-alerts.md):
+  the three are linked, since goods are counted where they are stored and a low
+  threshold is a reason to count. A count is a work: it is prepared, done by
+  several people over hours or days, checked, and never moves the stock itself.
+  Once validated, it creates one
+  [stock adjustment](../app-modules/catalog/docs/specs/stock-adjustment.md) in
+  the relative mode, each gap being what was counted minus what was expected
+  when it was counted, so that sales made since are not counted twice.
+- [ ] Write a spec for goods leaving the system (loss, breakage, theft,
+  destruction), decided on 2026-12-23: its own flow with its own document, as a
+  purchase has, directly or at the end of a block. Until then a stock
+  adjustment records these gaps, with its reason; it is meant for small
+  corrections and must not become the place for everything.
+- [ ] Write a catalog spec for the free block of stock, decided on 2026-12-22: a
+  block with a reason and justification (quality check, damage, recall, a
+  return to inspect), ending in a release, a loss or another outcome; and
+  blocking at once the expired lots of chosen stock locations, the way to keep
+  them from being sold, since an outgoing movement never skips a lot. Inventory
+  only moves stock: these documents belong to catalog, beside transfers and
+  bundle operations, under the who and when rule.
 
 ## Already identified in the code
 

@@ -60,6 +60,9 @@ Unit quantities use ratio-based decimal conversion with BCMath precision.
   the item's unit group is stored in its ratio-1 base unit, `display_unit_code`
   keeps the entered unit for display, and completion hands the base quantity
   to Inventory.
+- `catalog_stock_adjustments` applies as soon as it is created and is never
+  edited or deleted, so it carries `created_by` and no soft delete. Its lines
+  keep the quantity before and after, in base units, and the cost of the gap.
 
 Catalog business records are organization-scoped and soft-deletable where the
 model supports lifecycle deletion. Nested routes use scoped bindings for

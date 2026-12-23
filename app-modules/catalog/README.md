@@ -69,6 +69,9 @@ component whose tracking changed since. When no component is tracked any more,
 the bundles go out, nothing comes in, and `in_transaction_id` stays `null`.
 The composition cannot change while bundles are in stock, nor once some were
 sold: another composition is another bundle.
+A stock adjustment corrects the quantities of items in stock locations in one
+gesture, as a count (`absolute`) or a difference (`relative`), with a reason;
+see the [stock adjustment spec](docs/specs/stock-adjustment.md).
 CatalogItem intentionally has no type-specific reverse relation; callers use
 the enum mapping when they need to resolve its target model.
 

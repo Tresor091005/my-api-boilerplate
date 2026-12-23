@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 return [
     'duplicate_stock_ids'                                  => 'The same stock ID cannot be selected more than once in the same movement.',
+    'adjustment_total_cost_prohibited'                     => 'A total cost is only given for goods that enter where none are on hand. The others take the average cost of the goods on hand.',
+    'adjustment_currency_code_required'                    => 'The currency code is required with a total cost.',
     'adjustment_duplicate_item_location'                   => 'For Adjustment transactions, the same item cannot appear multiple times for the same location.',
     'in_transaction_only_in_movements'                     => "An 'IN' transaction can only contain 'in' movements.",
     'out_transaction_only_out_movements'                   => "An 'OUT' transaction can only contain 'out' movements.",

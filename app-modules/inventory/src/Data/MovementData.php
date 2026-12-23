@@ -36,6 +36,7 @@ final readonly class MovementData
         public bool $isFromBlocked = false,
         public bool $expirationUnknown = false,
         public ?array $costBreakdown = null,
+        public ?string $expectedQuantity = null,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -71,6 +72,7 @@ final readonly class MovementData
             isFromBlocked: (bool) ($data['is_from_blocked'] ?? false),
             expirationUnknown: (bool) ($data['expiration_unknown'] ?? false),
             costBreakdown: $data['cost_breakdown'] ?? null,
+            expectedQuantity: isset($data['expected_quantity']) ? (string) $data['expected_quantity'] : null,
         );
     }
 
@@ -102,6 +104,7 @@ final readonly class MovementData
             isFromBlocked: $this->isFromBlocked,
             expirationUnknown: $this->expirationUnknown,
             costBreakdown: $costBreakdown,
+            expectedQuantity: $this->expectedQuantity,
         );
     }
 }

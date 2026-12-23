@@ -16,6 +16,7 @@ use Lahatre\Catalog\Http\Controllers\ProductFileController;
 use Lahatre\Catalog\Http\Controllers\ProductVariantController;
 use Lahatre\Catalog\Http\Controllers\ServiceController;
 use Lahatre\Catalog\Http\Controllers\ServiceFileController;
+use Lahatre\Catalog\Http\Controllers\StockAdjustmentController;
 use Lahatre\Catalog\Http\Controllers\StockLocationController;
 use Lahatre\Catalog\Http\Controllers\StockTransferController;
 
@@ -57,6 +58,7 @@ Route::group([
             'stock-transfers' => StockTransferController::class,
         ]);
 
+        Route::apiResource('stock-adjustments', StockAdjustmentController::class)->only(['index', 'store', 'show']);
         Route::apiResource('products.variants', ProductVariantController::class)->scoped();
         Route::apiResource('options.values', OptionValueController::class)->scoped();
 

@@ -71,6 +71,7 @@ interface InventoryInterface
      *         location_id?: string,
      *         to_location_id?: string,
      *         quantity: int|float|string,
+     *         expected_quantity?: int|float|string,
      *         unit_code: string,
      *         total_cost?: int|float|string,
      *         currency_code?: string,
@@ -110,4 +111,14 @@ interface InventoryInterface
      * @return array<string, int> minor units of the currency, keyed by item id
      */
     public function averageCosts(string $locationId, string $currencyCode, array $quantities): array;
+
+    /**
+     * Reads the goods on hand of items, blocked ones included, and holds them until the caller's
+     * transaction ends: nothing takes, blocks or adjusts them meanwhile. Goods may still enter,
+     * which an adjustment notices through its `expected_quantity`.
+     *
+     * @param  array<string, list<string>>  $itemIdsByLocation  inventory ids
+     * @return array<string, array<string, int>> base units by location id, then by item id; an item without goods is left out
+     */
+    public function lockOnHand(array $itemIdsByLocation): array;
 }

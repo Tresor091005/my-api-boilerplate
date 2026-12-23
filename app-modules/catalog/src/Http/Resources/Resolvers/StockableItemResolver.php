@@ -12,9 +12,9 @@ use Lahatre\Catalog\Models\ProductVariant;
 use Lahatre\ResponseSelection\ResourceResolver;
 
 /**
- * Renders the item a stock transfer line moves: a product variant or a bundle.
+ * Renders the item a stock document line moves: a product variant or a bundle.
  */
-final class StockTransferItemResolver implements ResourceResolver
+final class StockableItemResolver implements ResourceResolver
 {
     public function resourceFor(Model $model): ?string
     {

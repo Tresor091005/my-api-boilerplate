@@ -12,6 +12,7 @@ use Lahatre\Catalog\Http\Resources\OptionValueResource;
 use Lahatre\Catalog\Http\Resources\ProductResource;
 use Lahatre\Catalog\Http\Resources\ProductVariantResource;
 use Lahatre\Catalog\Http\Resources\ServiceResource;
+use Lahatre\Catalog\Http\Resources\StockAdjustmentResource;
 use Lahatre\Catalog\Http\Resources\StockLocationResource;
 use Lahatre\Catalog\Http\Resources\StockTransferResource;
 use Lahatre\Catalog\Models\CatalogItem;
@@ -25,6 +26,7 @@ use Lahatre\Catalog\Models\Product;
 use Lahatre\Catalog\Models\ProductVariant;
 use Lahatre\Catalog\Models\Service;
 use Lahatre\Catalog\Models\ServiceDeliverableTemplate;
+use Lahatre\Catalog\Models\StockAdjustmentLine;
 use Lahatre\Catalog\Models\StockTransferLine;
 use Lahatre\Iam\Models\MemberRole;
 use Lahatre\Iam\Models\OrganizationMember;
@@ -63,7 +65,7 @@ beforeEach(function (): void {
 
     $permissions = [
         'catalog_category.view', 'catalog_option.view', 'catalog_product.view', 'catalog_bundle.view', 'catalog_bundle.create', 'catalog_service.view',
-        'catalog_stock_location.view', 'catalog_stock_location.create', 'catalog_stock_transfer.view',
+        'catalog_stock_location.view', 'catalog_stock_location.create', 'catalog_stock_adjustment.view', 'catalog_stock_transfer.view',
     ];
     foreach ($permissions as $permission) {
         Permission::query()->firstOrCreate(['name' => $permission]);
@@ -169,6 +171,7 @@ it('renders every field of the catalog lists alone as in the full selection', fu
         'is_active' => true,
         'address'   => ['line' => '1 Main Street', 'city' => 'Cotonou', 'country' => 'Benin'],
     ])->assertNoContent();
+    StockAdjustmentLine::factory()->create();
     StockTransferLine::factory()->create();
     $priceLevel = PriceLevel::factory()->create(['organization_id' => $this->organization->id]);
     $includedTax = Tax::factory()->create(['organization_id' => $this->organization->id]);
@@ -193,6 +196,7 @@ it('renders every field of the catalog lists alone as in the full selection', fu
     $this->assertFieldsRenderInIsolation('/v1/catalog/bundles', BundleResource::class, 1);
     $this->assertFieldsRenderInIsolation('/v1/catalog/services', ServiceResource::class, 1);
     $this->assertFieldsRenderInIsolation('/v1/catalog/stock-locations', StockLocationResource::class, 1);
+    $this->assertFieldsRenderInIsolation('/v1/catalog/stock-adjustments', StockAdjustmentResource::class, 1);
     $this->assertFieldsRenderInIsolation('/v1/catalog/stock-transfers', StockTransferResource::class, 1);
 });
 
@@ -213,6 +217,10 @@ it('runs as many queries for more catalog rows with their includes', function (s
     'services' => [
         '/v1/catalog/services?include=deliverable_templates,main_files,gallery_files,unit_group,tax_profile',
         catalogSelectionService(...),
+    ],
+    'stock adjustments' => [
+        '/v1/catalog/stock-adjustments?include=lines.item,lines.stock_location',
+        fn (): StockAdjustmentLine => tap(StockAdjustmentLine::factory()->create(), fn () => app(UnitCache::class)->rewarmUnits()),
     ],
     'stock transfers' => [
         '/v1/catalog/stock-transfers?include=lines.item,source_location,destination_location',

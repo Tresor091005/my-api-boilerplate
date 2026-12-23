@@ -324,7 +324,8 @@ repeated `options` in its context. A deleted variant frees its combination.
 `config/child-limits.php` caps the children of a record, however they are
 added; going beyond answers 422 `ChildLimitException`. In the catalog: 250
 values per option, 2 048 variants per product, 3 options per variant, 250
-categories per product, 30 items per bundle, 500 lines per stock transfer,
+categories per product, 30 items per bundle, 500 lines per stock transfer
+or stock adjustment,
 50 price levels per organization, 50 prices per item, 20 included taxes per
 price.
 Elsewhere: 250 files and 250 labels per record, 20 addresses and 20 contacts
@@ -401,6 +402,9 @@ transfer.
 | PATCH | `/v1/catalog/items/{item}/prices/{price}` | owner `manage_prices` | Change the `amount` of one price, its `included_tax_ids`, or both; an omitted field is kept and an empty list makes it a price before tax. Its level and unit never change. |
 | DELETE | `/v1/catalog/items/{item}/prices` | owner `manage_prices` | Soft-delete prices of the item listed in `ids` (1 to 50). |
 | GET | `/v1/catalog/stock-locations` | `catalog_stock_location.view` | List stock locations. |
+| GET | `/v1/catalog/stock-adjustments` | `catalog_stock_adjustment.view` | List stock adjustments; `include=lines.item,lines.stock_location`. |
+| POST | `/v1/catalog/stock-adjustments` | `catalog_stock_adjustment.create` | Correct the stock at once, all the lines or none, with a `mode` for the whole adjustment, a `reason` and `lines` (1 to 100). |
+| GET | `/v1/catalog/stock-adjustments/{stockAdjustment}` | `catalog_stock_adjustment.view` | Retrieve one stock adjustment. |
 | GET | `/v1/catalog/stock-transfers` | `catalog_stock_transfer.view` | List stock transfers. |
 | POST | `/v1/catalog/stock-transfers` | `catalog_stock_transfer.create` | Create a draft stock transfer. |
 | GET | `/v1/catalog/stock-transfers/{stockTransfer}` | `catalog_stock_transfer.view` | Retrieve one stock transfer. |
@@ -408,6 +412,29 @@ transfer.
 | DELETE | `/v1/catalog/stock-transfers/{stockTransfer}` | `catalog_stock_transfer.delete` | Delete a draft stock transfer. |
 | POST | `/v1/catalog/stock-transfers/{stockTransfer}/complete` | `catalog_stock_transfer.complete` | Execute a draft as one Inventory transfer. |
 | POST | `/v1/catalog/stock-transfers/{stockTransfer}/cancel` | `catalog_stock_transfer.cancel` | Reverse a completed transfer exactly. |
+
+A stock adjustment has no draft and is never edited, deleted or cancelled:
+another adjustment corrects it. Each line names a `stock_location_id`, a
+`catalog_item_id` (each pair once), a `quantity` and a `unit_code`. In the
+`absolute` mode, `quantity` is what there is and `expected_quantity`, what the
+user was shown, is required; in the `relative` mode, `quantity` is the
+difference, negative when goods leave. Goods that enter take the average cost of
+those on hand, or the line's `total_cost`, in the functional currency, required
+when there are none and refused otherwise; an item that expires needs their
+`expiration_date` or `expiration_unknown`. Goods that leave may name their
+`stock_ids`. A refused quantity, item or location answers 422
+`stock_adjustment.lines_refused`, whose `context.errors` lists each refused
+`line` (its position) with a `code`: `location_invalid`, `location_inactive`,
+`catalog_item_invalid`, `catalog_item_tracking_disabled`, `unit_invalid`,
+`duplicate_line`, `stock_changed`, `quantity_below_zero`, `cost_required`,
+`cost_not_needed` or `lots_short` (the lots named by `stock_ids` hold fewer
+goods). Going below the blocked goods answers
+`adjustment_below_blocked.for_movement`, naming who holds them, and goods
+entering at the very moment of the adjustment answer
+`adjustment_stock_changed.for_movement`: send it again. Answered
+quantities (`quantity_before`, `quantity_change`, `quantity_after`) are decimal
+strings, and `cost` is negative when goods left. See the
+[spec](../../app-modules/catalog/docs/specs/stock-adjustment.md).
 
 Transfers are created as drafts. Completion executes one atomic Inventory
 transaction. Cancellation uses Inventory's exact reversal support and fails

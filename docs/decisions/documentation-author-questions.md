@@ -138,15 +138,6 @@ complétion. Quelle politique métier souhaites-tu pour annuler un assemblage ?
 Sources : [BundleStockOperationService](../../app-modules/catalog/src/Services/BundleStockOperationService.php),
 [StockTransferService](../../app-modules/catalog/src/Services/StockTransferService.php).
 
-### Q16. Une régularisation doit-elle pouvoir remettre le stock à zéro ?
-
-Le code actuel traite une quantité cible strictement positive et rejette une
-régularisation sans changement. La remise à zéro est-elle volontairement réservée
-à une sortie ou constitue-t-elle une limite de cette première version ?
-
-Sources : [TransactionValidator](../../app-modules/inventory/src/Validation/TransactionValidator.php),
-[InventoryService](../../app-modules/inventory/src/Services/InventoryService.php).
-
 ### Q17. Pourquoi ignorer les mouvements d’articles non suivis ?
 
 Les mouvements dont `stock_tracking_enabled=false` sont retirés avant validation.
@@ -493,12 +484,6 @@ Les slots peuvent imposer limites et MIME. Quels besoins concrets prévoir pour 
 Références et contexte : [rapport business](documentation-audit/business-report.md).
 
 ## Stock et composants partagés
-
-### Q70. Valorisation des hausses d'inventaire.
-
-Constat : il faut du stock fonctionnel existant pour calculer la moyenne, caller coût/devise sont supprimés. Comment souhaites-tu traiter la première découverte d'un stock physique ou une correction quand il ne reste aucun lot ? Pourquoi ignorer les champs plutôt que les rejeter ? Sources : `Services/InventoryService.php:1035`, `Validation/TransactionValidator.php:94`.
-
-Références et contexte : [rapport foundation](documentation-audit/foundation-report.md).
 
 ### Q71. Idempotence et configuration courante.
 

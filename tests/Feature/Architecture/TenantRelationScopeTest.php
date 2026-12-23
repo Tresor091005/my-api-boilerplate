@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use Lahatre\Catalog\Models\CatalogItem;
+use Lahatre\Catalog\Models\StockAdjustment;
 use Lahatre\Catalog\Models\StockTransfer;
 use Lahatre\Inventory\Models\InventoryMovement;
 use Lahatre\Inventory\Models\InventoryStock;
@@ -24,6 +25,7 @@ it('scopes a relation to tenant rows by the current organization', function (str
 
     expect($sql)->toContain("\"{$table}\".\"organization_id\"");
 })->with([
+    'stock adjustment lines'  => [StockAdjustment::class, 'lines', 'catalog_stock_adjustment_lines'],
     'stock transfer lines'    => [StockTransfer::class, 'lines', 'catalog_stock_transfer_lines'],
     'folder files'            => [Folder::class, 'files', 'library_files'],
     'file folder'             => [File::class, 'folder', 'library_folders'],

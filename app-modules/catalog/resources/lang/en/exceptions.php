@@ -28,6 +28,7 @@ return [
     'bundle_stock_operation_currency_mismatch'           => 'The stock operation produced incompatible inventory currencies.',
     'bundle_cannot_change_composition_once_sold'         => 'Some of these bundles already left the stock and may come back, so the composition cannot change. Create a new bundle for another composition.',
     'bundle_cannot_change_composition_with_active_stock' => 'The bundle composition cannot change while the bundle has active stock.',
+    'stock_adjustment_lines_refused'                     => 'Some lines of the stock adjustment cannot be applied, so nothing was changed.',
     'stock_transfer_invalid_state'                       => 'Every stock transfer location and item must be active and have stock tracking enabled.',
     'stock_transfer_invalid_transition'                  => 'A stock transfer with status :status cannot be :action.',
     'service_deliverable_templates_required'             => 'A service must contain at least one deliverable template.',

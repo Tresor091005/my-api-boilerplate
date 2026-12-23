@@ -12,6 +12,7 @@ use Lahatre\Catalog\Models\Option;
 use Lahatre\Catalog\Models\OptionValue;
 use Lahatre\Catalog\Models\Product;
 use Lahatre\Catalog\Models\ProductVariant;
+use Lahatre\Catalog\Models\StockAdjustment;
 use Lahatre\Catalog\Models\StockLocation;
 use Lahatre\Iam\Models\MemberRole;
 use Lahatre\Iam\Models\OrganizationMember;
@@ -66,6 +67,7 @@ beforeEach(function (): void {
         'catalog_bundle.assemble',
         'catalog_bundle.manage_composition',
         'catalog_stock_location.view', 'catalog_stock_location.create', 'catalog_stock_location.update', 'catalog_stock_location.delete',
+        'catalog_stock_adjustment.view', 'catalog_stock_adjustment.create',
         'catalog_stock_transfer.view', 'catalog_stock_transfer.create', 'catalog_stock_transfer.update', 'catalog_stock_transfer.delete', 'catalog_stock_transfer.complete', 'catalog_stock_transfer.cancel',
     ];
 
@@ -289,6 +291,95 @@ it('transfers tracked catalog stock through the catalog api', function (): void 
     $this->postJson('/v1/catalog/stock-transfers/'.$draft->json('data.id').'/cancel?response=resource&include=lines.item')
         ->assertOk()
         ->assertJsonPath('data.lines.0.item.id', $variant->id);
+});
+
+it('adjusts tracked catalog stock through the catalog api', function (): void {
+    $unitGroup = UnitGroup::factory()->create(['organization_id' => null]);
+    $unit = Unit::factory()->create(['organization_id' => null, 'group_id' => $unitGroup->id, 'ratio' => 1]);
+    app(UnitCache::class)->rewarmUnits();
+    $location = StockLocation::factory()->create(['organization_id' => $this->organization->id]);
+    $variant = createCatalogProductVariant([], [
+        'organization_id' => $this->organization->id,
+        'unit_group_id'   => $unitGroup->id,
+        'sku'             => 'HTTP-ADJUSTMENT-ITEM',
+    ]);
+    $inventory = app(InventoryInterface::class);
+    $inventory->createLocation($location);
+    $inventory->createItem(CatalogItem::query()->findOrFail($variant->id));
+    $line = fn (array $line): array => $line + ['stock_location_id' => $location->id, 'catalog_item_id' => $variant->id, 'unit_code' => $unit->code];
+
+    $created = $this->postJson('/v1/catalog/stock-adjustments?response=resource&include=lines.item,lines.stock_location', [
+        'mode'   => 'absolute',
+        'reason' => 'First count',
+        'lines'  => [$line(['quantity' => 12, 'expected_quantity' => 0, 'total_cost' => 6000])],
+    ])->assertCreated()
+        ->assertJsonPath('data.mode', 'absolute')
+        ->assertJsonPath('data.reason', 'First count')
+        ->assertJsonPath('data.created_by', $this->memberRole->id)
+        ->assertJsonPath('data.lines.0.quantity_before', '0')
+        ->assertJsonPath('data.lines.0.quantity_change', '12')
+        ->assertJsonPath('data.lines.0.quantity_after', '12')
+        ->assertJsonPath('data.lines.0.cost', '6000')
+        ->assertJsonPath('data.lines.0.item.id', $variant->id)
+        ->assertJsonPath('data.lines.0.stock_location.id', $location->id);
+
+    $this->postJson('/v1/catalog/stock-adjustments', [
+        'mode'   => 'relative',
+        'reason' => 'Jean took 4 for personal use',
+        'lines'  => [$line(['quantity' => -4])],
+    ])->assertNoContent();
+
+    $this->getJson('/v1/catalog/stock-adjustments?include=lines')
+        ->assertOk()
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('data.0.lines.0.quantity_change', '-4')
+        ->assertJsonPath('data.0.lines.0.cost', '-2000');
+
+    $this->postJson('/v1/catalog/stock-adjustments', [
+        'mode'   => 'absolute',
+        'reason' => 'Late count',
+        'lines'  => [$line(['quantity' => 11, 'expected_quantity' => 12])],
+    ])->assertUnprocessable()
+        ->assertJsonPath('code', 'stock_adjustment.lines_refused')
+        ->assertJsonPath('context.errors.0.code', 'stock_changed')
+        ->assertJsonPath('context.errors.0.context.on_hand', '8');
+
+    $adjustmentUri = '/v1/catalog/stock-adjustments/'.$created->json('data.id');
+    $this->getJson($adjustmentUri)->assertOk();
+    $this->patchJson($adjustmentUri, [])->assertMethodNotAllowed();
+    $this->deleteJson($adjustmentUri)->assertMethodNotAllowed();
+
+    $foreign = StockAdjustment::factory()->create(['organization_id' => $this->otherOrganization->id]);
+    $this->getJson("/v1/catalog/stock-adjustments/{$foreign->id}")->assertForbidden();
+
+    $this->memberRole->role->revokePermission(['catalog_stock_adjustment.create']);
+    $this->postJson('/v1/catalog/stock-adjustments', [
+        'mode'   => 'relative',
+        'reason' => 'Not allowed',
+        'lines'  => [$line(['quantity' => 1])],
+    ])->assertForbidden();
+});
+
+it('refuses a stock adjustment whose quantities do not follow its mode', function (string $mode, array $line, string $field): void {
+    $this->postJson('/v1/catalog/stock-adjustments', [
+        'mode'   => $mode,
+        'reason' => 'Count',
+        'lines'  => [$line + ['stock_location_id' => fake()->uuid(), 'catalog_item_id' => fake()->uuid(), 'unit_code' => 'piece']],
+    ])->assertUnprocessable()
+        ->assertOnlyJsonValidationErrors("lines.0.{$field}");
+})->with([
+    'a count without the quantity shown'  => ['absolute', ['quantity' => 5], 'expected_quantity'],
+    'a negative count'                    => ['absolute', ['quantity' => -1, 'expected_quantity' => 5], 'quantity'],
+    'a difference of nothing'             => ['relative', ['quantity' => 0], 'quantity'],
+    'a difference with an expected stock' => ['relative', ['quantity' => 5, 'expected_quantity' => 5], 'expected_quantity'],
+]);
+
+it('requires the reason of a stock adjustment', function (): void {
+    $this->postJson('/v1/catalog/stock-adjustments', [
+        'mode'   => 'relative',
+        'reason' => ' ',
+        'lines'  => [['quantity' => 1, 'stock_location_id' => fake()->uuid(), 'catalog_item_id' => fake()->uuid(), 'unit_code' => 'piece']],
+    ])->assertUnprocessable()->assertOnlyJsonValidationErrors('reason');
 });
 
 it('enforces tenancy matrix for products and variants', function (): void {

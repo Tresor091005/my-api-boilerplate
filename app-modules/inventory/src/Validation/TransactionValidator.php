@@ -35,11 +35,12 @@ class TransactionValidator
         if (($data['transaction_type'] ?? null) instanceof TransactionType) {
             $data['transaction_type'] = $data['transaction_type']->value;
         }
-        $data = $this->normalizeIgnoredAdjustmentFields($data);
         $data = $this->removeUntrackedMovements($data);
         $allowEmptyMovements = ($data['movements'] ?? []) === [];
 
-        $validator = validator($data, $this->rules($allowEmptyMovements));
+        $isAdjustment = ($data['transaction_type'] ?? null) === TransactionType::Adjustment->value;
+
+        $validator = validator($data, $this->rules($allowEmptyMovements, $isAdjustment));
 
         $validator->after(function (Validator $validator) use ($data, $allowLegacyExpiration): void {
             // Stop if there are structural errors (movements required, items missing fields, etc.)
@@ -95,28 +96,7 @@ class TransactionValidator
         return $data;
     }
 
-    protected function normalizeIgnoredAdjustmentFields(array $data): array
-    {
-        $transactionType = $data['transaction_type'] ?? null;
-        if ($transactionType instanceof TransactionType) {
-            $transactionType = $transactionType->value;
-        }
-
-        if ($transactionType !== TransactionType::Adjustment->value) {
-            return $data;
-        }
-
-        foreach ($data['movements'] ?? [] as $index => $movement) {
-            if (is_array($movement)) {
-                unset($data['movements'][$index]['total_cost']);
-                unset($data['movements'][$index]['currency_code']);
-            }
-        }
-
-        return $data;
-    }
-
-    protected function rules(bool $allowEmptyMovements = false): array
+    protected function rules(bool $allowEmptyMovements = false, bool $isAdjustment = false): array
     {
         return [
             'idempotency_key'  => ['required', 'string', 'min:3'],
@@ -147,7 +127,14 @@ class TransactionValidator
                 'boolean',
                 'prohibited_unless:transaction_type,'.TransactionType::Out->value,
             ],
-            'movements.*.quantity'  => ['required', 'numeric', 'gt:0'],
+            // an adjustment says how much there is, which may be nothing
+            'movements.*.quantity'          => ['required', 'numeric', $isAdjustment ? 'min:0' : 'gt:0'],
+            'movements.*.expected_quantity' => [
+                'nullable',
+                'numeric',
+                'min:0',
+                'prohibited_unless:transaction_type,'.TransactionType::Adjustment->value,
+            ],
             'movements.*.unit_code' => ['required', 'string'],
 
             // Basic format/type checks
@@ -447,6 +434,10 @@ class TransactionValidator
                 }
             }
 
+            if ($txType === TransactionType::Adjustment && isset($m['total_cost']) && !isset($m['currency_code'])) {
+                $validator->errors()->add("movements.{$index}.currency_code", __('inventory::validation.adjustment_currency_code_required'));
+            }
+
             if ($txType === TransactionType::Transfer) {
                 foreach (['total_cost', 'currency_code', 'expiration_date', 'stock_metadata'] as $field) {
                     if (isset($m[$field])) {
@@ -514,11 +505,14 @@ class TransactionValidator
                 ? DeductionStrategy::Fefo
                 : DeductionStrategy::Fifo;
 
-            if ($resolvedStrategy === DeductionStrategy::Manual && empty($m['stock_ids'])) {
+            // an adjustment only knows once the stock is read whether goods leave
+            $takesFromLots = $type === MovementType::Out || in_array($txType, [TransactionType::Transfer, TransactionType::Block, TransactionType::Release], true);
+
+            if ($takesFromLots && $resolvedStrategy === DeductionStrategy::Manual && empty($m['stock_ids'])) {
                 $validator->errors()->add("movements.{$index}.stock_ids", __('inventory::validation.manual_stock_ids_required'));
             }
 
-            if (!empty($m['stock_ids']) && ($type === MovementType::Out || in_array($txType, [TransactionType::Transfer, TransactionType::Block, TransactionType::Release], true))) {
+            if (!empty($m['stock_ids']) && ($takesFromLots || $txType === TransactionType::Adjustment)) {
                 foreach ($m['stock_ids'] as $sid) {
                     $stock = $lookups['stocks']->get($sid);
                     if (!$stock) {

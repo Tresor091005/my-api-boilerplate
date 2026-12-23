@@ -22,7 +22,8 @@ The complete operation examples live in [Movements](movements.md). This page rec
 | `item_id`, `location_id`, `quantity`, `unit_code` | required | required | required | required | required |
 | `type` | `in` | `out` | forbidden | forbidden | forbidden |
 | `to_location_id` | forbidden | forbidden | forbidden | required | forbidden |
-| `total_cost`, `currency_code` | cost and currency required | forbidden | not used; cost is derived from functional-currency stock | forbidden | forbidden |
+| `expected_quantity` | forbidden | forbidden | optional; the goods on hand the caller read | forbidden | forbidden |
+| `total_cost`, `currency_code` | cost and currency required | forbidden | required for an increase where nothing is on hand; forbidden otherwise | forbidden | forbidden |
 | `cost_breakdown` | optional; its counted parts add up to `total_cost` | forbidden | forbidden | forbidden; the piece that left is copied | forbidden |
 | `expiration_date` or `expiration_unknown` | one of them for expirable / neither for non-expirable | forbidden | same as `IN` for an increase; ignored for decrease | inherited from source lot | forbidden |
 | `stock_metadata` | initializes the new lot | forbidden | initializes an increase lot; ignored for decrease | forbidden; copied from source lot | forbidden |
@@ -32,7 +33,7 @@ The complete operation examples live in [Movements](movements.md). This page rec
 
 For `IN`, `currency_code` identifies the transaction currency. The service validates that the organization has enabled it, converts the cost to the organization's functional currency using the configured exchange rate, and stores the conversion snapshot in `exchange_metadata`.
 
-For `OUT`, total cost, currency, expiration, and stock metadata are derived from the consumed lots rather than supplied by the caller. For an adjustment, quantity remains the target final quantity and costing always uses the organization's functional currency. Transfers inherit cost and currency from the source lots.
+For `OUT`, total cost, currency, expiration, and stock metadata are derived from the consumed lots rather than supplied by the caller. For an adjustment, quantity is the target final quantity, 0 included, and an increase costs the average of the goods on hand in the organization's functional currency. Transfers inherit cost and currency from the source lots.
 
 ## Reversal and preview
 

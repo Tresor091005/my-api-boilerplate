@@ -25,6 +25,7 @@ return [
     'catalog_product_categories'            => ['product_id' => 50, 'category_id' => null],
     'catalog_product_variants'              => ['product_id' => 2048],
     'catalog_service_deliverable_templates' => ['service_id' => 50],
+    'catalog_stock_adjustment_lines'        => ['stock_adjustment_id' => 500, 'stock_location_id' => null],
     'catalog_stock_transfer_lines'          => ['stock_transfer_id' => 500],
     'catalog_variant_option_value'          => [
         'variant_id'      => 3,

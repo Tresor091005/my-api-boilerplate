@@ -6,7 +6,7 @@ namespace Lahatre\Catalog\Http\Resources;
 
 use Illuminate\Database\Eloquent\Model;
 use Lahatre\Catalog\Http\Resources\Fields\DisplayUnitQuantities;
-use Lahatre\Catalog\Http\Resources\Resolvers\StockTransferItemResolver;
+use Lahatre\Catalog\Http\Resources\Resolvers\StockableItemResolver;
 use Lahatre\ResponseSelection\ApiResource;
 use Lahatre\ResponseSelection\ResourceDefinition;
 
@@ -24,6 +24,6 @@ class StockTransferLineResource extends ApiResource
             ->field('unit_code', columns: ['display_unit_code'], computedBy: fn (Model $line): ?string => $line->getAttribute('display_unit_code'))
             ->field('strategy')
             ->field('stock_ids')
-            ->include('item', StockTransferItemResolver::class);
+            ->include('item', StockableItemResolver::class);
     }
 }

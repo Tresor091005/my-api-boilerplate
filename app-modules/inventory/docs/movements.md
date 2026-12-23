@@ -72,9 +72,9 @@ With `is_from_blocked: true`, the movement takes instead what the transaction's 
 
 ## Adjustments
 
-An adjustment quantity is the target final quantity at the item/location level.
+An adjustment quantity is the target final quantity at the item/location level, 0 included. Optional `expected_quantity`, in the same unit, is what the caller read before: when the goods on hand are no longer that many, the adjustment is refused with `AdjustmentStockChangedException`, so it never undoes what moved since.
 
-For a positive adjustment, the service creates a new lot valued at the weighted average cost in the organization's functional currency, as a single `base` part. `currency_code` and `total_cost` are not used for adjustments; the service derives the cost internally. Optional `stock_metadata` is preserved.
+For a positive adjustment, the service creates a new lot valued at the weighted average cost in the organization's functional currency, as a single `base` part. When nothing is on hand there is no average: the caller gives `total_cost` and `currency_code`, converted as for an entry, or the adjustment is refused with `AdjustmentAverageCostUnavailableException`. A cost given in any other case is refused. Optional `stock_metadata` is preserved.
 
 ```php
 $inventory->recordTransaction([
@@ -90,7 +90,7 @@ $inventory->recordTransaction([
 ]);
 ```
 
-For a negative adjustment, `strategy` and `stock_ids` control which lots are consumed. Cost, currency, and `stock_metadata` do not participate. If manually selected lots do not provide the required reduction, the whole transaction fails without a partial deduction.
+For a negative adjustment, `strategy` and `stock_ids` control which lots are consumed, and an item whose strategy is `manual` needs them; an increase does not. `stock_metadata` does not participate. If manually selected lots do not provide the required reduction, the whole transaction fails without a partial deduction.
 
 The target is compared with the goods on hand (`on_hand`, blocked goods included), and the average cost of an increase is taken over them. An adjustment changes only what is not blocked: a target below the blocked quantity is refused with `AdjustmentBelowBlockedException`, whose context names the references holding the goods (`blocks`). They release them first.
 

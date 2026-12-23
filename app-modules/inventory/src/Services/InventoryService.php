@@ -6,6 +6,7 @@ namespace Lahatre\Inventory\Services;
 
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -26,6 +27,7 @@ use Lahatre\Inventory\Enums\TransactionType;
 use Lahatre\Inventory\Exceptions\AdjustmentAverageCostUnavailableException;
 use Lahatre\Inventory\Exceptions\AdjustmentBelowBlockedException;
 use Lahatre\Inventory\Exceptions\AdjustmentNoOpException;
+use Lahatre\Inventory\Exceptions\AdjustmentStockChangedException;
 use Lahatre\Inventory\Exceptions\IdempotencyKeyReuseException;
 use Lahatre\Inventory\Exceptions\InboundCostRequiredException;
 use Lahatre\Inventory\Exceptions\InsufficientStockException;
@@ -47,6 +49,7 @@ use Lahatre\Organization\Enums\ExchangeRateContext;
 use Lahatre\Organization\Exceptions\OrganizationException;
 use Lahatre\Shared\Support\Decimal;
 use Lahatre\Shared\Support\ProportionalSplit;
+use Lahatre\Shared\Support\TransactionLock;
 
 class InventoryService implements InventoryInterface
 {
@@ -267,6 +270,45 @@ class InventoryService implements InventoryInterface
             ->all();
     }
 
+    public function lockOnHand(array $itemIdsByLocation): array
+    {
+        if ($itemIdsByLocation === []) {
+            return [];
+        }
+
+        $this->holdAdjustments(array_keys($itemIdsByLocation));
+
+        $stocks = InventoryStock::query()
+            ->where('organization_id', currentOrganizationId())
+            ->where('on_hand', '>', 0)
+            ->where(function (Builder $query) use ($itemIdsByLocation): void {
+                foreach ($itemIdsByLocation as $locationId => $itemIds) {
+                    $query->orWhere(fn (Builder $query): Builder => $query->where('location_id', $locationId)->whereIn('item_id', $itemIds));
+                }
+            })
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['location_id', 'item_id', 'on_hand']);
+
+        $onHand = [];
+        foreach ($stocks as $stock) {
+            $onHand[$stock->location_id][$stock->item_id] = ($onHand[$stock->location_id][$stock->item_id] ?? 0) + $stock->on_hand;
+        }
+
+        return $onHand;
+    }
+
+    /**
+     * Adjustments of a location wait for each other. Locking its lots is not enough: goods found
+     * enter as a new lot, which an adjustment already waiting for the others would not see.
+     *
+     * @param  list<string>  $locationIds
+     */
+    protected function holdAdjustments(array $locationIds): void
+    {
+        TransactionLock::acquire(...array_map(fn (string $locationId): string => "inventory.adjustment:{$locationId}", $locationIds));
+    }
+
     /**
      * @param  Closure(): void  $operation
      */
@@ -413,9 +455,10 @@ class InventoryService implements InventoryInterface
         }
     }
 
+    /** Only an entry and an adjustment bring a cost. */
     protected function resolveInboundConversions(TransactionData $transaction): TransactionData
     {
-        if ($transaction->transactionType !== TransactionType::In) {
+        if (!in_array($transaction->transactionType, [TransactionType::In, TransactionType::Adjustment], true)) {
             return $transaction;
         }
 
@@ -1016,56 +1059,88 @@ class InventoryService implements InventoryInterface
      */
     protected function processAdjustmentMovements(InventoryTransaction $tx, Collection $movementContexts): void
     {
+        $this->holdAdjustments($movementContexts->map(fn (MovementExecutionContextData $context): string => $context->movement->locationId)->unique()->values()->all());
+
         $this->eachReportingShortages($movementContexts, function (MovementExecutionContextData $context, int $index) use ($tx): void {
             $movement = $context->movement;
-            $item = $context->item;
-            $targetQtyInBase = $context->quantityInBase;
             $currentStocks = $this->resolveStocksForAdjustment($movement);
+            $onHand = (string) $currentStocks->sum(fn (InventoryStock $stock): int => $stock->remaining + $stock->blocked);
+
+            $this->assertStockIsExpected($context, $onHand);
             $this->assertCountCoversBlocked($context, $currentStocks);
 
-            $currentQtyInBase = (string) $currentStocks->sum(fn (InventoryStock $stock): int => $stock->remaining + $stock->blocked);
-            $delta = bcsub($targetQtyInBase, $currentQtyInBase, 10);
-            $cmp = bccomp($delta, '0', 10);
+            $change = bcsub($context->quantityInBase, $onHand, 0);
 
-            if ($cmp > 0) {
-                $expirationErrors = LotExpirationRules::errors($item, $movement->expirationDate !== null, $movement->expirationUnknown);
-
-                if ($expirationErrors !== []) {
-                    throw ValidationException::withMessages(Arr::prependKeysWith($expirationErrors, "movements.{$index}."));
-                }
-
-                $functionalCurrencyCode = $this->organizationInterface
-                    ->functionalCurrency(currentOrganizationId())
-                    ->code;
-
-                $averageCost = $this->resolveAdjustmentAverageCost(
-                    stocks: $currentStocks,
-                    currencyCode: $functionalCurrencyCode,
-                    quantityToAdd: $delta,
-                    itemId: $movement->itemId,
-                    locationId: $movement->locationId,
-                );
-
-                $this->applyInbound(
-                    tx: $tx,
-                    context: $context,
-                    quantityOverrideInBase: $delta,
-                    totalCost: $averageCost,
-                    currencyCode: $functionalCurrencyCode,
-                    stockMetadata: $movement->stockMetadata,
-                );
-            } elseif ($cmp < 0) {
-                $stocks = $this->resolveStocksForDeduction($movement, $item);
-                $this->applyDeduction(
-                    tx: $tx,
-                    context: $context,
-                    quantityToDeduct: bcsub('0', $delta, 10),
-                    stocks: $stocks,
-                );
-            } else {
-                throw new AdjustmentNoOpException($movement->itemId, $movement->locationId);
-            }
+            match (bccomp($change, '0', 0)) {
+                1       => $this->adjustUp($tx, $context, $index, $currentStocks, $change),
+                -1      => $this->adjustDown($tx, $context, $index, bcsub('0', $change, 0)),
+                default => throw new AdjustmentNoOpException($movement->itemId, $movement->locationId),
+            };
         });
+    }
+
+    /**
+     * The goods found enter at the average cost of those on hand, or at the cost the caller gives
+     * when there are none to take an average from.
+     *
+     * @param  Collection<int, InventoryStock>  $currentStocks
+     */
+    protected function adjustUp(InventoryTransaction $tx, MovementExecutionContextData $context, int $index, Collection $currentStocks, string $quantity): void
+    {
+        $movement = $context->movement;
+        $currencyCode = $this->organizationInterface->functionalCurrency(currentOrganizationId())->code;
+        $averageCost = $this->resolveAdjustmentAverageCost($currentStocks, $currencyCode, $quantity);
+
+        if ($averageCost === null && $movement->totalCost === null) {
+            throw AdjustmentAverageCostUnavailableException::stockUnavailable($movement->itemId, $movement->locationId, $currencyCode);
+        }
+
+        $errors = LotExpirationRules::errors($context->item, $movement->expirationDate !== null, $movement->expirationUnknown);
+
+        if ($averageCost !== null && $movement->totalCost !== null) {
+            $errors['total_cost'] = __('inventory::validation.adjustment_total_cost_prohibited');
+        }
+
+        $this->refuseMovement($index, $errors);
+
+        $this->applyInbound(
+            tx: $tx,
+            context: $context,
+            quantityOverrideInBase: $quantity,
+            totalCost: $averageCost,
+            currencyCode: $currencyCode,
+            stockMetadata: $movement->stockMetadata,
+        );
+    }
+
+    protected function adjustDown(InventoryTransaction $tx, MovementExecutionContextData $context, int $index, string $quantity): void
+    {
+        $movement = $context->movement;
+        $errors = [];
+
+        if ($movement->totalCost !== null) {
+            $errors['total_cost'] = __('inventory::validation.adjustment_total_cost_prohibited');
+        }
+
+        if ($this->resolveDeductionStrategy($movement, $context->item) === DeductionStrategy::Manual && empty($movement->stockIds)) {
+            $errors['stock_ids'] = __('inventory::validation.manual_stock_ids_required');
+        }
+
+        $this->refuseMovement($index, $errors);
+
+        $this->applyDeduction(tx: $tx, context: $context, quantityToDeduct: $quantity);
+    }
+
+    /**
+     * @param  array<string, string>  $errors  The message of each refused field of the movement
+     *
+     * @throws ValidationException
+     */
+    protected function refuseMovement(int $index, array $errors): void
+    {
+        if ($errors !== []) {
+            throw ValidationException::withMessages(Arr::prependKeysWith($errors, "movements.{$index}."));
+        }
     }
 
     /**
@@ -1421,6 +1496,30 @@ class InventoryService implements InventoryInterface
     }
 
     /**
+     * An adjustment made from an outdated quantity would undo what moved since.
+     *
+     * @throws AdjustmentStockChangedException
+     */
+    protected function assertStockIsExpected(MovementExecutionContextData $context, string $onHand): void
+    {
+        $movement = $context->movement;
+        if ($movement->expectedQuantity === null) {
+            return;
+        }
+
+        $onHand = $this->masterInterface->convertUnit($onHand, $context->item->base_unit_code, $movement->unitCode);
+        if (bccomp($movement->expectedQuantity, $onHand, 10) !== 0) {
+            throw AdjustmentStockChangedException::forMovement(
+                $movement->itemId,
+                $movement->locationId,
+                Decimal::normalize($movement->expectedQuantity),
+                Decimal::normalize($onHand),
+                $movement->unitCode,
+            );
+        }
+    }
+
+    /**
      * An adjustment changes only what is not blocked: a count below the blocked goods is refused,
      * naming the references holding them.
      *
@@ -1465,13 +1564,13 @@ class InventoryService implements InventoryInterface
         );
     }
 
-    protected function resolveAdjustmentAverageCost(
-        Collection $stocks,
-        string $currencyCode,
-        string $quantityToAdd,
-        string $itemId,
-        string $locationId,
-    ): int {
+    /**
+     * What a quantity is worth at the average cost of the goods on hand, null when there are none.
+     *
+     * @param  Collection<int, InventoryStock>  $stocks
+     */
+    protected function resolveAdjustmentAverageCost(Collection $stocks, string $currencyCode, string $quantityToAdd): ?int
+    {
         $currencyStocks = $stocks->where('currency_code', $currencyCode);
         $currentQuantity = '0';
         $currentValue = '0';
@@ -1482,7 +1581,7 @@ class InventoryService implements InventoryInterface
         }
 
         if (bccomp($currentQuantity, '0', 0) <= 0) {
-            throw AdjustmentAverageCostUnavailableException::stockUnavailable($itemId, $locationId, $currencyCode);
+            return null;
         }
 
         return (int) bcdiv(
