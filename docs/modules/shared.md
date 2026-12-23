@@ -13,6 +13,7 @@ It provides:
 - PostgreSQL-backed, organization-scoped business numbering;
 - transaction locks and database-enforced caps on the number of children of a parent;
 - `Decimal`, small helpers for decimal numbers kept as strings (significant places, trailing zeros);
+- `ProportionalSplit`, takes amounts held for a quantity piece by piece without losing a minor unit (see its [spec](../../app-modules/shared/docs/specs/proportional-split.md));
 - `GenerationalCache`, a cache whose groups are invalidated by writing a new generation instead of deleting keys (see its [README](../../app-modules/shared/src/Support/GenerationalCache/README.md));
 - module-aware/native Artisan generator overrides;
 - generator architecture support and shared test helpers;

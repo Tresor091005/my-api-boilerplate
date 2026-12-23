@@ -65,16 +65,17 @@ worth 200. Then the yoghurt stops being tracked and the ribbon starts.
 
 Each assembly creates its own lot of the bundle, as any entry does. Its
 [cost breakdown](../../../inventory/docs/specs/cost-breakdown.md) is the list of
-its tracked components, each with its quantity and the parts its exit took:
+its tracked components, each with its quantity in one bundle and the parts its
+exit took:
 
 - an assembly of 5 bundles of 2 yoghurts and 1 sachet of sugar takes 10
   yoghurts and 5 sachets out of their lots. Their exits record their pieces,
   say yoghurts base 803, charge `transport` 46, non-recoverable tax 115, and
   sugar base 52;
 - the bundle's lot holds those pieces as they are, as its totals: component
-  yoghurt × 10 (base 803, transport 46, non-recoverable tax 115), component
-  sugar × 5 (base 52). Its cost is 1016, its `unit_cost` 203. A component taken
-  from several lots adds up their pieces, part by part.
+  yoghurt, 2 per bundle (base 803, transport 46, non-recoverable tax 115),
+  component sugar, 1 per bundle (base 52). Its cost is 1016, its `unit_cost`
+  203. A component taken from several lots adds up their pieces, part by part.
 - Seen by family, the lot reads base 855, transport 46, non-recoverable tax 115,
   the sum of its components.
 
@@ -106,6 +107,10 @@ With section 2:
 - a component tracked since has no piece: it comes in as a single `base` part
   at its average cost in the landing location, 0 when it has no stock there.
 
+**An average cost is applied to the whole quantity, then rounded once**:
+quantity × `SUM(on_hand_cost)` / `SUM(on_hand)`. Rounded per unit first, 500 g of
+flour worth 500 would be worth 0, since a milligram costs 0.001.
+
 **A bundle's lot without a component breakdown** (bundles found by a future
 count, a single `base` part): the exit's cost is split between the tracked
 components by what each is worth today, its quantity times its average cost in
@@ -113,8 +118,8 @@ the landing location, with the same split rule (the weights stand for the
 quantities). Three bundles found at 600, taken apart into 6 yoghurts at an
 average of 110 and 3 sachets at 12: weights 660 and 36 (696 in all), so the
 yoghurts come in at 600 × 660 / 696, rounded down, 568, and the sugar at the
-rest, 32. When no component has stock there, every weight is 0 and the cost is
-split equally between the components.
+rest, 32. A component with no stock there weighs 0 and comes in at 0. When none
+has any, every weight is 0 and the cost is split equally between them.
 
 Never by base quantity, which is wrong across units: with 500 g of flour and 1
 sachet it weighs 500 000 (mg) against 1, so the flour takes nearly all the

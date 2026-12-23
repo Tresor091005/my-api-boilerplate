@@ -34,8 +34,10 @@ recoverable tax is not a cost: it is deducted or given back, so it enters
 neither the value of the stock nor a margin (IAS 2, SYSCOHADA). It is kept
 for information, since a return to the supplier will have to settle it again.
 
-A part may be a **component** (an item and its quantity) holding parts of its
-own, as a bundle's lot does. A lot seen by family is then the sum of its
+A part may be a **component** holding parts of its own, as a bundle's lot does:
+an item, and how many of it go into **one** unit of the lot (2 yoghurts per
+bundle). Counted per unit, that quantity stays true through every exit and
+transfer, while the amounts are split. A lot seen by family is then the sum of its
 components, family by family: with yoghurts at base 600, charge 34,
 non-recoverable tax 86 and sugar at base 50, the bundle reads base 650, charge
 34, non-recoverable tax 86. That sum is computed when read, never stored: taking
@@ -61,8 +63,13 @@ single `base` part of its whole cost.
 
 - **An exit** (a sale, an `out`, a component taken by an assembly) takes its
   piece of each part by the split rule, from the lot's totals and what already
-  left it (`quantity − on_hand`). The exit costs the sum of its counted parts and
-  records its piece on its movement.
+  left it. The exit costs the sum of its counted parts and records its piece on
+  its movement.
+  - What already left is `quantity − (remaining + blocked)`, read before the
+    exit. `on_hand` is worked out by the database, so it is out of date on a lot
+    already used earlier in the same transaction.
+  - A lot with nothing left to take is skipped: it gives no movement, and the
+    split refuses an empty piece.
 - **A transfer** gives the destination lot the piece its exit took, as that lot's
   totals.
 - **Undoing a whole exit** (the reversal of an `out`, a cancelled fulfillment)
@@ -86,11 +93,11 @@ formula is wrong, so the columns change at the same time:
 
 - `unit_cost` stays, for reading: what one unit cost at the entry.
 - `total_cost` replaces `cost_remainder`: the exact cost of the lot at the
-  entry, the total the split rule works from.
+  entry, the sum of its counted parts. The split rule works on each part, never
+  on that sum.
 - `on_hand_cost` is added: the value of what is still there, blocked goods
   included. It is `total_cost` at the entry, and every exit takes its cost off
-  it. It can always be computed again from `total_cost` and what left, to check
-  it.
+  it. To check it: `total_cost` less the cost of the lot's outgoing movements.
 
 Everything that reads a value then sums `on_hand_cost`, with no split in a
 query:
@@ -137,6 +144,8 @@ its movement.
   `AdjustmentTransactionTest`, `InventoryAggregateIntegrityTest`; the value
   reads in `InventoryReadEndpointsTest` and
   `InventoryResponseSelectionIntegrationTest`.
+- Tests to add: two movements on the same lot in one transaction, and a second
+  movement when the first emptied the oldest lot.
 - Docs: `movements.md` (the first-deduction sentence goes), `models.md` (the
   lot's columns), `reading.md` (the value), `reversals.md` (the breakdown
   copied).

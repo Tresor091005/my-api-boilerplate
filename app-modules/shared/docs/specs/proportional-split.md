@@ -4,9 +4,11 @@ Goal: one rule to take a share of amounts held for a quantity, so that what is
 taken piece by piece always adds up, part by part, to what was held, without a
 minor unit lost or invented.
 
-Date: 2026-12-23. Status: principle agreed, nothing is built. It comes before
-the [cost breakdown](../../../inventory/docs/specs/cost-breakdown.md) of
-inventory lots, which comes before the
+Date: 2026-12-23. Status: built as `Lahatre\Shared\Support\ProportionalSplit`,
+used by nothing yet: what it replaces (section 5) changes with the specs that
+rest on it. The first is the
+[cost breakdown](../../../inventory/docs/specs/cost-breakdown.md) of inventory
+lots, then the
 [bundle stock tracking](../../../catalog/docs/specs/bundle-stock-tracking.md).
 
 ## 1. The rule
@@ -33,15 +35,21 @@ piece        = taken after (before + taking) − taken after (before)
 ## 2. The contract
 
 A pure function in `shared`, with no database and no module of its own, so
-that any module can use it.
+that any module can use it: `piece()` for one amount, `pieces()` for parts.
 
 - **In**: the totals of the parts, in minor units; the quantity they are held
   for; the quantity already taken; the quantity taken now. Quantities are whole
   numbers in the base unit.
 - **Out**: the piece of each part.
 - **Parts** are a list, each with its own identity (family, code, reference)
-  that the function carries untouched. A part may hold parts of its own, such
-  as the components of a bundle; the rule then applies to each leaf.
+  that the function carries untouched. A part has either an `amount` or `parts`
+  of its own, such as the components of a bundle; the rule then applies to each
+  leaf.
+- **What was already taken never goes down.** If it does, a later piece overlaps
+  an earlier one: with 17 held for 3, returning 1 (5) then 2 (12), cancelling
+  the first and returning 1 again gives 6, and 18 came back for 17. Where a
+  piece may be given back, split what is left instead: the amount left, held for
+  the quantity left, with nothing taken. Here 5 held for 1, so 5.
 - Refused: a quantity taken now of zero or less, or one that, added to what was
   already taken, exceeds what is held.
 - Amounts may be negative (a discount, later): the rule floors toward minus
@@ -83,14 +91,16 @@ same rule to that exit's piece, held for 3:
   already taken, and the exit records its piece on its movement.
 - **Undoing part of an exit**: a customer return of part of a delivery, later a
   return to the supplier. The exit's recorded piece is what is held; the return
-  document knows what already came back. Undoing a whole exit copies its piece
-  and needs no computation.
+  document knows what already came back. A return can be cancelled, so it splits
+  what is left of the piece. Undoing a whole exit copies its piece and needs no
+  computation.
 - **Taking a bundle apart** (catalog): the bundle lot holds its components'
   parts, nested.
 - **Partial invoicing** (later): a `progress_billing` sale invoices each
   delivery its piece of the line's amount and taxes; a credit note for a
-  partial return takes its piece of what was invoiced. The invoices then add up
-  exactly to the line.
+  partial return takes its piece of what was invoiced. Goods that came back are
+  delivered and invoiced again, so each invoice splits what is left to invoice;
+  invoices less credit notes then add up exactly to the line.
 
 ## 5. What it replaces
 
@@ -114,5 +124,6 @@ the lot's columns, the value of the stock) is in the
 - A part of 0, a negative part, a single unit, a single part.
 - Nested parts: each leaf adds up to its total.
 - Large totals and quantities, beyond 64-bit products.
+- A piece given back: splitting what is left still adds up to the total.
 - Refusals: a piece of zero or less, a piece beyond what is left.
 - The same inputs give the same piece.
