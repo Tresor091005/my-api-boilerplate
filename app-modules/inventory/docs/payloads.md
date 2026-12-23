@@ -23,6 +23,7 @@ The complete operation examples live in [Movements](movements.md). This page rec
 | `type` | `in` | `out` | forbidden | forbidden | forbidden |
 | `to_location_id` | forbidden | forbidden | forbidden | required | forbidden |
 | `total_cost`, `currency_code` | cost and currency required | forbidden | not used; cost is derived from functional-currency stock | forbidden | forbidden |
+| `cost_breakdown` | optional; its counted parts add up to `total_cost` | forbidden | forbidden | forbidden; the piece that left is copied | forbidden |
 | `expiration_date` or `expiration_unknown` | one of them for expirable / neither for non-expirable | forbidden | same as `IN` for an increase; ignored for decrease | inherited from source lot | forbidden |
 | `stock_metadata` | initializes the new lot | forbidden | initializes an increase lot; ignored for decrease | forbidden; copied from source lot | forbidden |
 | `strategy`, `stock_ids` | forbidden | optional / manual selection | optional / manual selection for decrease | optional / manual selection | optional / manual selection |

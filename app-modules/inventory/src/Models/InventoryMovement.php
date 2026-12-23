@@ -26,6 +26,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property int $quantity
  * @property string $base_unit_code
  * @property int $total_cost
+ * @property array|null $cost_breakdown the piece of the lot's breakdown an outgoing movement took
  * @property string $currency_code
  * @property CarbonImmutable|null $expiration_date
  * @property array|null $metadata
@@ -62,6 +63,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|InventoryMovement whereLinkId($value)
  * @method static Builder<static>|InventoryMovement whereStockMetadataSnapshot($value)
  * @method static Builder<static>|InventoryMovement whereTotalCost($value)
+ * @method static Builder<static>|InventoryMovement whereCostBreakdown($value)
  * @method static Builder<static>|InventoryMovement whereExchangeMetadata($value)
  * @method static Builder<static>|InventoryMovement whereIsFromBlocked($value)
  *
@@ -86,6 +88,7 @@ class InventoryMovement extends Model
         'quantity',
         'base_unit_code',
         'total_cost',
+        'cost_breakdown',
         'currency_code',
         'expiration_date',
         'metadata',
@@ -106,6 +109,7 @@ class InventoryMovement extends Model
         'quantity'                => 'integer',
         'base_unit_code'          => 'string',
         'total_cost'              => 'integer',
+        'cost_breakdown'          => 'array',
         'currency_code'           => 'string',
         'expiration_date'         => 'immutable_date',
         'metadata'                => 'array',

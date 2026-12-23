@@ -29,7 +29,7 @@ All transaction writes are idempotent when the same `idempotency_key` and equiva
 
 ## Units and costs
 
-Transactions may use any unit in the item's unit group. Persistence uses the item's base unit. Monetary input is `total_cost`; the service converts it to minor units and stores the derived `unit_cost` and `cost_remainder` on the stock.
+Transactions may use any unit in the item's unit group. Persistence uses the item's base unit. Monetary input is `total_cost`; the service converts it to minor units and stores it on the stock with the `unit_cost` derived from it.
 
 The base unit is indivisible. A transaction quantity may contain decimals only
 when conversion produces a whole number of base units. For example, `1.5 m` is

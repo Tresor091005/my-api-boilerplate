@@ -46,6 +46,7 @@ use Lahatre\Organization\Contracts\OrganizationInterface;
 use Lahatre\Organization\Enums\ExchangeRateContext;
 use Lahatre\Organization\Exceptions\OrganizationException;
 use Lahatre\Shared\Support\Decimal;
+use Lahatre\Shared\Support\ProportionalSplit;
 
 class InventoryService implements InventoryInterface
 {
@@ -322,6 +323,7 @@ class InventoryService implements InventoryInterface
         /** @var Collection<string, InventoryItem> $items */
         $items = $lookups['items'];
         $transaction = TransactionData::fromArray($validatedData, $this->masterInterface, $costsInMinor);
+        $this->assertBreakdownsAddUp($transaction);
         $payloadHash = $this->transactionPayloadHasher->hash($transaction);
 
         $tx = InventoryTransaction::query()->firstOrCreate(
@@ -367,6 +369,23 @@ class InventoryService implements InventoryInterface
         return $tx->load($with);
     }
 
+    /** @throws ValidationException If the parts an entry says its cost is made of do not add up to it. */
+    protected function assertBreakdownsAddUp(TransactionData $transaction): void
+    {
+        $errors = [];
+        foreach ($transaction->movements as $index => $movement) {
+            $parts = $movement->costBreakdown === null ? null : CostBreakdown::cost($movement->costBreakdown);
+
+            if ($parts !== null && $parts !== $movement->totalCost) {
+                $errors["movements.{$index}.cost_breakdown"] = [__('inventory::validation.cost_breakdown_mismatch', ['parts' => $parts, 'total' => $movement->totalCost])];
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
     protected function resolveInboundConversions(TransactionData $transaction): TransactionData
     {
         if ($transaction->transactionType !== TransactionType::In) {
@@ -374,28 +393,41 @@ class InventoryService implements InventoryInterface
         }
 
         $errors = [];
+        // one instant for the whole entry, so that every amount takes the same rate
+        $at = CarbonImmutable::now();
         $movements = $transaction->movements->map(
-            function (MovementData $movement, int $index) use (&$errors): MovementData {
+            function (MovementData $movement, int $index) use (&$errors, $at): MovementData {
                 if ($movement->totalCost === null || $movement->currencyCode === null) {
                     return $movement;
                 }
 
+                $convert = fn (int $amount): array => $this->organizationInterface->resolveMinorConversion(
+                    amountMinor: (string) $amount,
+                    transactionCurrencyCode: $movement->currencyCode,
+                    context: ExchangeRateContext::Default,
+                    at: $at,
+                );
+
                 try {
-                    $conversion = $this->organizationInterface->resolveMinorConversion(
-                        amountMinor: (string) $movement->totalCost,
-                        transactionCurrencyCode: $movement->currencyCode,
-                        context: ExchangeRateContext::Default,
-                    );
+                    $conversion = $convert($movement->totalCost);
                 } catch (OrganizationException $exception) {
                     $errors["movements.{$index}.currency_code"] = [$exception->getMessage()];
 
                     return $movement;
                 }
 
+                $convertedCost = (int) $conversion['amount_in_functional_currency'];
+
                 return $movement->withConvertedCost(
-                    totalCost: (int) $conversion['amount_in_functional_currency'],
+                    totalCost: $convertedCost,
                     currencyCode: $conversion['functional_currency_code'],
                     exchangeMetadata: $conversion,
+                    costBreakdown: $movement->costBreakdown === null ? null : CostBreakdown::convert(
+                        $movement->costBreakdown,
+                        $movement->totalCost,
+                        $convertedCost,
+                        fn (int $amount): int => (int) $convert($amount)['amount_in_functional_currency'],
+                    ),
                 );
             }
         );
@@ -456,6 +488,7 @@ class InventoryService implements InventoryInterface
                 'quantity'          => $movement->quantity,
                 'unit_code'         => $movement->base_unit_code,
                 'total_cost'        => $movement->total_cost,
+                'cost_breakdown'    => $movement->cost_breakdown,
                 'currency_code'     => $movement->currency_code,
                 'expiration_date'   => $movement->stock->expiration_date,
                 'metadata'          => $movement->metadata,
@@ -522,7 +555,6 @@ class InventoryService implements InventoryInterface
                     'location_id'       => $movement->location_id,
                     'quantity'          => $movement->quantity,
                     'base_unit_code'    => $movement->base_unit_code,
-                    'total_cost'        => $movement->total_cost,
                     'currency_code'     => $movement->currency_code,
                     'metadata'          => $movement->metadata,
                     'exchange_metadata' => $movement->exchange_metadata,
@@ -534,6 +566,7 @@ class InventoryService implements InventoryInterface
                     'quantity'          => $movement->quantity,
                     'base_unit_code'    => $movement->base_unit_code,
                     'total_cost'        => $movement->total_cost,
+                    'cost_breakdown'    => $movement->cost_breakdown,
                     'currency_code'     => $movement->currency_code,
                     'expiration_date'   => $movement->stock->expiration_date,
                     'metadata'          => $movement->metadata,
@@ -728,17 +761,16 @@ class InventoryService implements InventoryInterface
 
     /**
      * Takes out of the stock what the transaction's reference has blocked, as an outgoing movement
-     * does from the lots' `remaining`: the first deduction of a lot carries its cost remainder.
+     * does from the lots' `remaining`.
      */
     protected function applyBlockedDeduction(InventoryTransaction $tx, MovementExecutionContextData $context): void
     {
         $this->consumeBlocks($tx, $context, function (InventoryStock $stock, int $quantity) use ($tx, $context): void {
-            $costRemainder = $stock->cost_remainder;
+            $breakdown = $this->takeCost($stock, $quantity);
             $stock->blocked -= $quantity;
-            $stock->cost_remainder = 0;
             $stock->save();
 
-            $this->recordLotMovement($tx, $context, $stock, MovementType::Out, $quantity, ($quantity * $stock->unit_cost) + $costRemainder, isFromBlocked: true);
+            $this->recordLotMovement($tx, $context, $stock, MovementType::Out, $quantity, CostBreakdown::cost($breakdown), isFromBlocked: true, costBreakdown: $breakdown);
         });
     }
 
@@ -804,6 +836,27 @@ class InventoryService implements InventoryInterface
         $this->recordLotMovement($tx, $context, $stock, MovementType::Block, $quantity, $quantity * $stock->unit_cost);
     }
 
+    /**
+     * Takes out of a lot's value the piece of its cost these goods carry. Called before the goods
+     * leave the lot, since what already left is read from it.
+     *
+     * @return array<array-key, array<string, mixed>>
+     */
+    protected function takeCost(InventoryStock $stock, int $quantity): array
+    {
+        $breakdown = ProportionalSplit::pieces(
+            $stock->cost_breakdown,
+            held: $stock->quantity,
+            // not `on_hand`: the database computes it, so it is stale on a lot this transaction already used
+            taken: $stock->quantity - $stock->remaining - $stock->blocked,
+            taking: $quantity,
+        );
+        $stock->on_hand_cost -= CostBreakdown::cost($breakdown);
+
+        return $breakdown;
+    }
+
+    /** @param array<array-key, array<string, mixed>>|null $costBreakdown */
     protected function recordLotMovement(
         InventoryTransaction $tx,
         MovementExecutionContextData $context,
@@ -812,6 +865,7 @@ class InventoryService implements InventoryInterface
         int $quantity,
         int $totalCost,
         bool $isFromBlocked = false,
+        ?array $costBreakdown = null,
     ): InventoryMovement {
         $movement = InventoryMovement::create([
             'organization_id'         => currentOrganizationId(),
@@ -823,6 +877,7 @@ class InventoryService implements InventoryInterface
             'quantity'                => $quantity,
             'base_unit_code'          => $stock->base_unit_code,
             'total_cost'              => $totalCost,
+            'cost_breakdown'          => $costBreakdown,
             'currency_code'           => $stock->currency_code,
             'expiration_date'         => $stock->expiration_date,
             'metadata'                => $context->movement->metadata,
@@ -1010,6 +1065,7 @@ class InventoryService implements InventoryInterface
                     ),
                     quantityOverrideInBase: (string) $deductedMovement->quantity,
                     totalCost: $deductedMovement->total_cost,
+                    costBreakdown: $deductedMovement->cost_breakdown,
                     currencyCode: $deductedMovement->currency_code,
                     stockMetadata: $deductedMovement->stock_metadata_snapshot,
                     exchangeMetadata: $deductedMovement->exchange_metadata,
@@ -1077,6 +1133,7 @@ class InventoryService implements InventoryInterface
                     tx: $tx,
                     context: $context,
                     totalCost: (int) $movementData['total_cost'],
+                    costBreakdown: $movementData['cost_breakdown'],
                     currencyCode: $movementData['currency_code'],
                     stockMetadata: $movementData['stock_metadata'],
                     exchangeMetadata: $movementData['exchange_metadata'] ?? null,
@@ -1126,11 +1183,13 @@ class InventoryService implements InventoryInterface
         ]);
     }
 
+    /** @param array<array-key, array<string, mixed>>|null $costBreakdown */
     protected function applyInbound(
         InventoryTransaction $tx,
         MovementExecutionContextData $context,
         ?string $quantityOverrideInBase = null,
         ?int $totalCost = null,
+        ?array $costBreakdown = null,
         ?string $currencyCode = null,
         ?array $stockMetadata = null,
         ?array $exchangeMetadata = null,
@@ -1148,15 +1207,14 @@ class InventoryService implements InventoryInterface
             throw new InboundCostRequiredException($movement->itemId, $movement->locationId);
         }
 
-        $resolvedUnitCost = intdiv($resolvedTotalCost, $quantity);
-        $costRemainder = $resolvedTotalCost % $quantity;
-
         $stock = InventoryStock::create([
             'organization_id'   => $organizationId,
             'item_id'           => $movement->itemId,
             'location_id'       => $movement->locationId,
-            'unit_cost'         => $resolvedUnitCost,
-            'cost_remainder'    => $costRemainder,
+            'unit_cost'         => intdiv($resolvedTotalCost, $quantity),
+            'total_cost'        => $resolvedTotalCost,
+            'on_hand_cost'      => $resolvedTotalCost,
+            'cost_breakdown'    => $costBreakdown ?? $movement->costBreakdown ?? CostBreakdown::base($resolvedTotalCost),
             'currency_code'     => $resolvedCurrencyCode,
             'quantity'          => $quantity,
             'remaining'         => $quantity,
@@ -1220,20 +1278,19 @@ class InventoryService implements InventoryInterface
                 break;
             }
 
+            // emptied by an earlier movement of this transaction
+            if ($stock->remaining === 0) {
+                continue;
+            }
+
             $stockRemaining = (string) $stock->remaining;
             $stockMetadataSnapshot = $stock->metadata;
             $deduction = bccomp($remainingToDeduct, $stockRemaining, 10) >= 0
                 ? $stockRemaining
                 : $remainingToDeduct;
 
-            $deductionQuantity = (int) $deduction;
-            $stockCostRemainder = $stock->cost_remainder;
-            $allocatedCostRemainder = $deductionQuantity > 0 ? $stockCostRemainder : 0;
-            $remainingCostRemainder = $stockCostRemainder - $allocatedCostRemainder;
-            $deductedTotalCost = ($deductionQuantity * $stock->unit_cost) + $allocatedCostRemainder;
-
+            $breakdown = $this->takeCost($stock, (int) $deduction);
             $stock->remaining = (int) bcsub($stockRemaining, $deduction, 0);
-            $stock->cost_remainder = $remainingCostRemainder;
             $stock->save();
 
             $outMovement = InventoryMovement::create([
@@ -1246,7 +1303,8 @@ class InventoryService implements InventoryInterface
                 'stock_id'                => $stock->id,
                 'quantity'                => (int) $deduction,
                 'base_unit_code'          => $item->base_unit_code,
-                'total_cost'              => $deductedTotalCost,
+                'total_cost'              => CostBreakdown::cost($breakdown),
+                'cost_breakdown'          => $breakdown,
                 'currency_code'           => $stock->currency_code,
                 'expiration_date'         => $stock->expiration_date,
                 'metadata'                => $movement->metadata,
@@ -1264,8 +1322,7 @@ class InventoryService implements InventoryInterface
     }
 
     /**
-     * Deducts the persisted inbound allocation of a transfer without recalculating
-     * its historical cost from the current stock state.
+     * Takes back a whole lot a transfer brought, refused once some of it was used.
      *
      * @param  array<string, mixed>  $movementData
      */
@@ -1293,8 +1350,8 @@ class InventoryService implements InventoryInterface
             );
         }
 
+        $breakdown = $this->takeCost($stock, (int) $movementData['quantity']);
         $stock->remaining -= (int) $movementData['quantity'];
-        $stock->cost_remainder = 0;
         $stock->save();
 
         $outMovement = InventoryMovement::create([
@@ -1307,7 +1364,8 @@ class InventoryService implements InventoryInterface
             'stock_id'                => $stock->id,
             'quantity'                => (int) $movementData['quantity'],
             'base_unit_code'          => $movementData['base_unit_code'],
-            'total_cost'              => (int) $movementData['total_cost'],
+            'total_cost'              => CostBreakdown::cost($breakdown),
+            'cost_breakdown'          => $breakdown,
             'currency_code'           => $movementData['currency_code'],
             'expiration_date'         => $stock->expiration_date,
             'metadata'                => $movementData['metadata'],
@@ -1392,14 +1450,8 @@ class InventoryService implements InventoryInterface
         $currentValue = '0';
 
         foreach ($currencyStocks as $stock) {
-            $onHand = (string) ($stock->remaining + $stock->blocked);
-            $currentQuantity = bcadd($currentQuantity, $onHand, 0);
-            $stockValue = bcadd(
-                bcmul($onHand, (string) $stock->unit_cost, 0),
-                (string) $stock->cost_remainder,
-                0
-            );
-            $currentValue = bcadd($currentValue, $stockValue, 0);
+            $currentQuantity = bcadd($currentQuantity, (string) ($stock->remaining + $stock->blocked), 0);
+            $currentValue = bcadd($currentValue, (string) $stock->on_hand_cost, 0);
         }
 
         if (bccomp($currentQuantity, '0', 0) <= 0) {

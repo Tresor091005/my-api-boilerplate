@@ -340,13 +340,13 @@ it('preserves original source stock metadata when performing an OUT movement', f
         ->and($lot->refresh()->metadata)->toBe(['batch' => 'LOT-001']);
 });
 
-it('consumes the stock cost remainder on the first OUT movement', function (): void {
+it('spreads the cost of a lot over its exits, which add up to it', function (): void {
     $stock = InventoryStock::factory()->for($this->item, 'item')->for($this->location, 'location')->create([
-        'quantity'       => 10,
-        'remaining'      => 10,
-        'unit_cost'      => 1000,
-        'cost_remainder' => 1,
-        'currency_code'  => $this->currency->code,
+        'quantity'      => 10,
+        'remaining'     => 10,
+        'unit_cost'     => 1000,
+        'total_cost'    => 10007,
+        'currency_code' => $this->currency->code,
     ]);
 
     $recordOut = fn (string $key, int $quantity) => $this->service->recordTransaction([
@@ -366,10 +366,14 @@ it('consumes the stock cost remainder on the first OUT movement', function (): v
     $first = $recordOut(fake()->uuid(), 3);
     $second = $recordOut(fake()->uuid(), 2);
 
-    expect($first->movements->firstOrFail()->total_cost)->toBe(3001)
-        ->and($second->movements->firstOrFail()->total_cost)->toBe(2000)
+    expect($first->movements->firstOrFail()->total_cost)->toBe(3002)
+        ->and($second->movements->firstOrFail()->total_cost)->toBe(2001)
         ->and($stock->refresh()->remaining)->toBe(5)
-        ->and($stock->cost_remainder)->toBe(0);
+        ->and($stock->on_hand_cost)->toBe(5004);
+
+    expect($recordOut(fake()->uuid(), 5)->movements->firstOrFail()->total_cost)->toBe(5004)
+        ->and($stock->refresh()->on_hand_cost)->toBe(0)
+        ->and($stock->total_cost)->toBe(10007);
 });
 
 it('throws InsufficientStockException with accurate available quantity in the exception message', function (): void {

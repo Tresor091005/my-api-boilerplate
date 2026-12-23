@@ -12,7 +12,7 @@ $reversal = $inventory->reverseTransaction(
 Supported transformations:
 
 - Original `IN` becomes a manual `OUT` against the original stock lot.
-- Original `OUT` becomes a new `IN` using the movement's persisted quantity, exact total cost, currency, and `stock_metadata_snapshot`, with the expiration of the lot it left.
+- Original `OUT` becomes a new `IN` using the movement's persisted quantity, exact total cost and its breakdown, currency, and `stock_metadata_snapshot`, with the expiration of the lot it left.
 - Original `OUT` taking blocked goods (`is_from_blocked`) becomes a new `IN` whose lot is blocked again for the same reference, recorded as a `block` movement after the `in`.
 - Original `BLOCK` becomes a manual `RELEASE` of the same lots, and original `RELEASE` a manual `BLOCK` of them.
 - Original `TRANSFER` reverses every linked route independently: destination `OUT`, then source `IN`.

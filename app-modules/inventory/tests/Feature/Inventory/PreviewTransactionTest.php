@@ -71,16 +71,16 @@ it('previews an IN without persisting and allows the real transaction afterwards
         ->and(InventoryStock::query()->count())->toBe(1);
 });
 
-it('previews an OUT without changing remaining or cost remainder', function (): void {
+it('previews an OUT without changing remaining or the value on hand', function (): void {
     $stock = InventoryStock::factory()
         ->for($this->item, 'item')
         ->for($this->source, 'location')
         ->create([
-            'quantity'       => 10,
-            'remaining'      => 10,
-            'unit_cost'      => 1250,
-            'cost_remainder' => 1,
-            'currency_code'  => $this->currency->code,
+            'quantity'      => 10,
+            'remaining'     => 10,
+            'unit_cost'     => 1250,
+            'total_cost'    => 12501,
+            'currency_code' => $this->currency->code,
         ]);
 
     $this->service->previewTransaction([
@@ -100,7 +100,7 @@ it('previews an OUT without changing remaining or cost remainder', function (): 
     ]);
 
     expect($stock->refresh()->remaining)->toBe(10)
-        ->and($stock->cost_remainder)->toBe(1)
+        ->and($stock->on_hand_cost)->toBe(12501)
         ->and(InventoryTransaction::query()->count())->toBe(0)
         ->and($stock->movements()->count())->toBe(0);
 });

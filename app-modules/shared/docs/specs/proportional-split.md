@@ -5,11 +5,10 @@ taken piece by piece always adds up, part by part, to what was held, without a
 minor unit lost or invented.
 
 Date: 2026-12-23. Status: built as `Lahatre\Shared\Support\ProportionalSplit`,
-used by nothing yet: what it replaces (section 5) changes with the specs that
-rest on it. The first is the
-[cost breakdown](../../../inventory/docs/specs/cost-breakdown.md) of inventory
-lots, then the
-[bundle stock tracking](../../../catalog/docs/specs/bundle-stock-tracking.md).
+and used by the [cost breakdown](../../../inventory/docs/specs/cost-breakdown.md)
+of inventory lots. The
+[bundle stock tracking](../../../catalog/docs/specs/bundle-stock-tracking.md)
+comes next.
 
 ## 1. The rule
 
@@ -104,16 +103,15 @@ same rule to that exit's piece, held for 3:
 
 ## 5. What it replaces
 
-Two splits are written by hand today, each its own way:
+Two splits were written by hand, each its own way:
 
-- `InventoryService`: an exit costs its lot's `unit_cost` per unit, and the
-  first exit of the lot also carries the whole `cost_remainder`.
+- `InventoryService`: an exit cost its lot's `unit_cost` per unit, and the first
+  exit of the lot also carried the whole remainder. Replaced: see the
+  [cost breakdown](../../../inventory/docs/specs/cost-breakdown.md) spec for the
+  cost of an exit, the lot's columns and the value of the stock.
 - `BundleStockOperationService`: taking apart splits the bundle's cost by base
   quantity, wrong across units (500 g of flour weighs 500 000 against 1 sachet).
-
-Both give way to this rule. What it changes in inventory (the cost of an exit,
-the lot's columns, the value of the stock) is in the
-[cost breakdown](../../../inventory/docs/specs/cost-breakdown.md) spec.
+  Still there, until the bundle spec is built.
 
 ## 6. Tests the function needs
 

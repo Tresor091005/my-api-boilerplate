@@ -22,7 +22,9 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property string $item_id
  * @property string $location_id
  * @property int $unit_cost
- * @property int $cost_remainder
+ * @property int $total_cost what the whole lot cost at its entry
+ * @property int $on_hand_cost what is still on hand, blocked goods included, is worth
+ * @property array $cost_breakdown what `total_cost` is made of, never changed after the entry
  * @property string $currency_code
  * @property int $quantity
  * @property int $remaining
@@ -68,7 +70,9 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|InventoryStock withTrashed(bool $withTrashed = true)
  * @method static Builder<static>|InventoryStock withoutTrashed()
  * @method static InventoryStockFactory factory($count = null, $state = [])
- * @method static Builder<static>|InventoryStock whereCostRemainder($value)
+ * @method static Builder<static>|InventoryStock whereTotalCost($value)
+ * @method static Builder<static>|InventoryStock whereOnHandCost($value)
+ * @method static Builder<static>|InventoryStock whereCostBreakdown($value)
  * @method static Builder<static>|InventoryStock whereExchangeMetadata($value)
  * @method static Builder<static>|InventoryStock whereBlocked($value)
  * @method static Builder<static>|InventoryStock whereOnHand($value)
@@ -87,7 +91,9 @@ class InventoryStock extends Model
         'item_id',
         'location_id',
         'unit_cost',
-        'cost_remainder',
+        'total_cost',
+        'on_hand_cost',
+        'cost_breakdown',
         'currency_code',
         'quantity',
         'remaining',
@@ -106,7 +112,9 @@ class InventoryStock extends Model
         'item_id'               => 'string',
         'location_id'           => 'string',
         'unit_cost'             => 'integer',
-        'cost_remainder'        => 'integer',
+        'total_cost'            => 'integer',
+        'on_hand_cost'          => 'integer',
+        'cost_breakdown'        => 'array',
         'currency_code'         => 'string',
         'quantity'              => 'integer',
         'remaining'             => 'integer',

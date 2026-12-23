@@ -33,6 +33,8 @@ return [
     'fifo_expirable_prohibited'                            => 'FIFO is not available for expirable items.',
     'fefo_non_expirable_prohibited'                        => 'FEFO is not available for non-expirable items.',
     'total_cost_precision'                                 => 'The total cost for currency :currency_code must have at most :precision decimal places.',
+    'cost_breakdown_invalid'                               => 'Each part of a cost breakdown needs a known family and a whole amount of zero or more minor units, or an item, its quantity and parts of its own.',
+    'cost_breakdown_mismatch'                              => 'The parts of the cost breakdown must add up to the total cost: they make :parts minor units instead of :total.',
     'manual_stock_ids_required'                            => 'Stock IDs are required when strategy is manual.',
     'stock_id_invalid'                                     => 'Stock ID :stock_id is invalid.',
     'stock_id_wrong_scope'                                 => 'Stock ID :stock_id does not belong to the correct item and location.',

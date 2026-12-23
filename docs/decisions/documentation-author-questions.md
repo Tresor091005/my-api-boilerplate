@@ -147,14 +147,6 @@ complétion. Quelle politique métier souhaites-tu pour annuler un assemblage ?
 Sources : [BundleStockOperationService](../../app-modules/catalog/src/Services/BundleStockOperationService.php),
 [StockTransferService](../../app-modules/catalog/src/Services/StockTransferService.php).
 
-### Q15. Pourquoi le reste de coût d’un lot part-il avec la première sortie ?
-
-Une sortie partielle consomme tout `cost_remainder` encore présent sur le lot.
-Quel exemple de valorisation motive cette convention plutôt qu’une répartition
-progressive ?
-
-Source : [InventoryService](../../app-modules/inventory/src/Services/InventoryService.php), méthode `applyDeduction`.
-
 ### Q16. Une régularisation doit-elle pouvoir remettre le stock à zéro ?
 
 Le code actuel traite une quantité cible strictement positive et rejette une

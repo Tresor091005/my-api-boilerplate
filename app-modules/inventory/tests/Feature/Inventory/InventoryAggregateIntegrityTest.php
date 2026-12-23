@@ -38,7 +38,9 @@ it('rejects a stock whose item belongs to another organization', function (): vo
         'item_id'           => $item->id,
         'location_id'       => $location->id,
         'unit_cost'         => 100,
-        'cost_remainder'    => 0,
+        'total_cost'        => 1000,
+        'on_hand_cost'      => 1000,
+        'cost_breakdown'    => json_encode([['family' => 'base', 'amount' => 1000]], JSON_THROW_ON_ERROR),
         'quantity'          => 10,
         'remaining'         => 10,
         'base_unit_code'    => $this->unit->code,
@@ -48,7 +50,7 @@ it('rejects a stock whose item belongs to another organization', function (): vo
         'exchange_metadata' => null,
         'created_at'        => now(),
         'updated_at'        => now(),
-    ]))->toThrow(QueryException::class);
+    ]))->toThrow(QueryException::class, 'violates foreign key constraint');
 });
 
 it('rejects a movement whose item and location do not match its stock', function (): void {

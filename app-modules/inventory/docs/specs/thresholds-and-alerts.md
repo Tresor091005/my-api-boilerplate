@@ -82,7 +82,7 @@ be clarified.
 
 Proposals:
 
-- `total_value` per scope = `SUM(remaining * unit_cost)` in `currency_code`.
+- `total_value` per scope = `SUM(on_hand_cost)` in `currency_code`.
 - Constraints:
   - If several currencies exist in the scope, do not calculate, or require an
     expected currency through the rule.

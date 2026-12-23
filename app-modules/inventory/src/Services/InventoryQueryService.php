@@ -131,7 +131,7 @@ class InventoryQueryService
                 DB::raw('SUM(stocks.blocked) as blocked'),
                 DB::raw('SUM(stocks.on_hand) as on_hand'),
                 'stocks.currency_code',
-                DB::raw('SUM((stocks.on_hand::numeric * stocks.unit_cost::numeric) + stocks.cost_remainder::numeric) as total_value_minor'),
+                DB::raw('SUM(stocks.on_hand_cost) as total_value_minor'),
             ])
             ->groupBy('stocks.item_id', 'stocks.location_id', 'items.sku', 'items.base_unit_code', 'stocks.currency_code')
             ->orderBy('stocks.item_id')

@@ -134,7 +134,7 @@ it('converts an enabled transaction currency and stores its functional snapshot'
         ->and($movement->exchange_metadata)->toEqual($stock->exchange_metadata);
 });
 
-it('derives unit cost and remainder from total cost', function (): void {
+it('derives the unit cost from the total cost, kept exact beside it', function (): void {
     $tx = $this->service->recordTransaction([
         'reference_type'   => 'purchase_order',
         'idempotency_key'  => fake()->uuid(),
@@ -155,7 +155,8 @@ it('derives unit cost and remainder from total cost', function (): void {
     $movement = $tx->movements->firstOrFail();
 
     expect($stock->unit_cost)->toBe(3333)
-        ->and($stock->cost_remainder)->toBe(2)
+        ->and($stock->total_cost)->toBe(10001)
+        ->and($stock->on_hand_cost)->toBe(10001)
         ->and($movement->total_cost)->toBe(10001);
 });
 

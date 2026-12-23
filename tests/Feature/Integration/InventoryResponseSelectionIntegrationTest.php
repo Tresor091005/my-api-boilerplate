@@ -76,7 +76,7 @@ function inventorySelectionMovement(Unit $unit, Currency $currency): InventoryMo
     $item = InventoryItem::factory()->create(['base_unit_code' => $unit->code, 'is_expirable' => true]);
     $stock = InventoryStock::factory()->for($item, 'item')->create([
         'currency_code'   => $currency->code,
-        'cost_remainder'  => 3,
+        'total_cost'      => 10_003,
         'expiration_date' => today()->addDays(5),
         'metadata'        => ['lot_number' => 'LOT-1'],
     ]);
@@ -115,13 +115,13 @@ it('renders stock costs in the stock currency and its civil expiration date', fu
     $precision = (int) $this->currency->precision;
     $amount = fn (int $minor): string => bcdiv((string) $minor, bcpow('10', (string) $precision), $precision);
 
-    $this->getJson("/v1/inventory/transactions/{$movement->transaction_id}?fields=id&include=movements(total_cost,expiration_date),movements.stock(unit_cost,total_cost,cost_remainder,days_remaining)")
+    $this->getJson("/v1/inventory/transactions/{$movement->transaction_id}?fields=id&include=movements(total_cost,expiration_date),movements.stock(unit_cost,total_cost,on_hand_cost,days_remaining)")
         ->assertOk()
         ->assertJsonPath('data.movements.0.total_cost', $amount((int) $movement->total_cost))
         ->assertJsonPath('data.movements.0.expiration_date', today()->addDays(5)->toDateString())
         ->assertJsonPath('data.movements.0.stock.unit_cost', $amount((int) $stock->unit_cost))
-        ->assertJsonPath('data.movements.0.stock.total_cost', $amount(($stock->remaining * $stock->unit_cost) + 3))
-        ->assertJsonPath('data.movements.0.stock.cost_remainder', $amount(3))
+        ->assertJsonPath('data.movements.0.stock.total_cost', $amount(10_003))
+        ->assertJsonPath('data.movements.0.stock.on_hand_cost', $amount(10_003))
         ->assertJsonPath('data.movements.0.stock.days_remaining', 5);
 });
 

@@ -16,6 +16,7 @@ use Lahatre\Inventory\Models\InventoryItem;
 use Lahatre\Inventory\Models\InventoryLocation;
 use Lahatre\Inventory\Models\InventoryMovement;
 use Lahatre\Inventory\Models\InventoryStock;
+use Lahatre\Inventory\Services\CostBreakdown;
 use Lahatre\Master\Contracts\MasterInterface;
 use Lahatre\Master\Models\Unit;
 use Lahatre\Shared\Rules\YmdDate;
@@ -158,6 +159,11 @@ class TransactionValidator
                 'boolean',
                 'prohibited_unless:transaction_type,'.TransactionType::In->value.','.TransactionType::Adjustment->value,
             ],
+            'movements.*.cost_breakdown' => [
+                'nullable',
+                'array',
+                'prohibited_unless:transaction_type,'.TransactionType::In->value,
+            ],
             'movements.*.metadata'       => ['nullable', 'array'],
             'movements.*.strategy'       => ['nullable', Rule::enum(DeductionStrategy::class)],
             'movements.*.stock_ids'      => ['nullable', 'array'],
@@ -177,6 +183,7 @@ class TransactionValidator
 
         // 1. Input structure (before any database lookup)
         $this->validateStockIdStructure($validator, $movements);
+        $this->validateCostBreakdownStructure($validator, $movements);
 
         if ($validator->errors()->any()) {
             return;
@@ -221,6 +228,17 @@ class TransactionValidator
                 "movements.{$index}.stock_ids",
                 __('inventory::validation.duplicate_stock_ids')
             );
+        }
+    }
+
+    protected function validateCostBreakdownStructure(Validator $validator, Collection $movements): void
+    {
+        foreach ($movements as $index => $movement) {
+            $breakdown = is_array($movement) ? ($movement['cost_breakdown'] ?? null) : null;
+
+            if ($breakdown !== null && !CostBreakdown::isValid($breakdown)) {
+                $validator->errors()->add("movements.{$index}.cost_breakdown", __('inventory::validation.cost_breakdown_invalid'));
+            }
         }
     }
 

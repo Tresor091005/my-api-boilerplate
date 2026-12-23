@@ -16,6 +16,7 @@ final readonly class MovementData
      * @param  array<int, string>|null  $stockIds
      * @param  array<string, mixed>|null  $metadata
      * @param  array<string, mixed>|null  $stockMetadata
+     * @param  array<array-key, array<string, mixed>>|null  $costBreakdown
      */
     private function __construct(
         public string $itemId,
@@ -34,6 +35,7 @@ final readonly class MovementData
         public ?array $exchangeMetadata,
         public bool $isFromBlocked = false,
         public bool $expirationUnknown = false,
+        public ?array $costBreakdown = null,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -68,14 +70,19 @@ final readonly class MovementData
             exchangeMetadata: $data['exchange_metadata'] ?? null,
             isFromBlocked: (bool) ($data['is_from_blocked'] ?? false),
             expirationUnknown: (bool) ($data['expiration_unknown'] ?? false),
+            costBreakdown: $data['cost_breakdown'] ?? null,
         );
     }
 
-    /** @param array<string, mixed> $exchangeMetadata */
+    /**
+     * @param  array<string, mixed>  $exchangeMetadata
+     * @param  array<array-key, array<string, mixed>>|null  $costBreakdown
+     */
     public function withConvertedCost(
         int $totalCost,
         string $currencyCode,
         array $exchangeMetadata,
+        ?array $costBreakdown,
     ): self {
         return new self(
             itemId: $this->itemId,
@@ -94,6 +101,7 @@ final readonly class MovementData
             exchangeMetadata: $exchangeMetadata,
             isFromBlocked: $this->isFromBlocked,
             expirationUnknown: $this->expirationUnknown,
+            costBreakdown: $costBreakdown,
         );
     }
 }

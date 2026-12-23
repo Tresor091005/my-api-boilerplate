@@ -134,7 +134,7 @@ it('lists only the lots with stock left, or only the empty ones', function (): v
 it('shows the blocked goods of a lot, counted in its goods on hand and its value', function (): void {
     $item = InventoryItem::factory()->create(['base_unit_code' => $this->unit->code]);
     $location = InventoryLocation::factory()->create();
-    $blocked = InventoryStock::factory()->for($item, 'item')->for($location, 'location')->create(['base_unit_code' => $this->unit->code, 'currency_code' => $this->currency->code, 'quantity' => 5, 'remaining' => 0, 'blocked' => 3, 'unit_cost' => 100, 'cost_remainder' => 1]);
+    $blocked = InventoryStock::factory()->for($item, 'item')->for($location, 'location')->create(['base_unit_code' => $this->unit->code, 'currency_code' => $this->currency->code, 'quantity' => 5, 'remaining' => 0, 'blocked' => 3, 'unit_cost' => 100, 'total_cost' => 502]);
     $empty = InventoryStock::factory()->for($item, 'item')->for($location, 'location')->create(['base_unit_code' => $this->unit->code, 'currency_code' => $this->currency->code, 'quantity' => 5, 'remaining' => 0]);
     $amount = fn (int $minor): string => app(MasterInterface::class)->fromMinor((string) $minor, $this->currency->code);
 
@@ -143,14 +143,15 @@ it('shows the blocked goods of a lot, counted in its goods on hand and its value
         ->assertJsonPath('data.0.remaining', 0)
         ->assertJsonPath('data.0.blocked', 3)
         ->assertJsonPath('data.0.on_hand', 3)
-        ->assertJsonPath('data.0.total_cost', $amount(301));
+        ->assertJsonPath('data.0.total_cost', $amount(502))
+        ->assertJsonPath('data.0.on_hand_cost', $amount(302));
     $this->getJson("/v1/inventory/stocks?item_id[]={$item->id}&has_on_hand=0")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $empty->id);
     $this->getJson("/v1/inventory/stocks?item_id[]={$item->id}&has_remaining=1")->assertOk()->assertJsonCount(0, 'data');
     $this->getJson("/v1/inventory/stocks/summary?item_id[]={$item->id}")->assertOk()->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.remaining', 0)
         ->assertJsonPath('data.0.blocked', 3)
         ->assertJsonPath('data.0.on_hand', 3)
-        ->assertJsonPath('data.0.total_value', $amount(301));
+        ->assertJsonPath('data.0.total_value', $amount(302));
 });
 
 it('returns stock summary and expiring lots with pagination metadata', function (): void {
@@ -305,7 +306,8 @@ it('refuses a lot expiration that says nothing or that its item does not take', 
 ]);
 
 it('protects the expiration of a lot with the stock update permission', function (): void {
-    $stock = InventoryStock::factory()->create();
+    $item = InventoryItem::factory()->create(['base_unit_code' => $this->unit->code]);
+    $stock = InventoryStock::factory()->for($item, 'item')->create();
     authContext()->memberRole()->role->revokePermission('inventory_stock.update');
 
     $this->patchJson("/v1/inventory/stocks/{$stock->id}/expiration", ['expiration_date' => '2027-01-31'])->assertForbidden();

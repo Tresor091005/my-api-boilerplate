@@ -22,8 +22,8 @@ class InventoryStockResource extends ApiResource
             ->field('location_id')
             // costs are stored in minor units and shown in the stock's currency
             ->field('unit_cost', columns: ['unit_cost', 'currency_code'], computedBy: StockCostAmounts::class)
-            ->field('total_cost', columns: ['on_hand', 'unit_cost', 'cost_remainder', 'currency_code'], computedBy: StockCostAmounts::class)
-            ->field('cost_remainder', columns: ['cost_remainder', 'currency_code'], computedBy: StockCostAmounts::class)
+            ->field('total_cost', columns: ['total_cost', 'currency_code'], computedBy: StockCostAmounts::class)
+            ->field('on_hand_cost', columns: ['on_hand_cost', 'currency_code'], computedBy: StockCostAmounts::class)
             ->field('currency_code')
             ->field('quantity')
             ->field('remaining')

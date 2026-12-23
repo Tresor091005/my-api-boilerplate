@@ -4,7 +4,7 @@ Goal: a lot knows what its cost is made of (the goods, the charges, the taxes),
 keeps it exact through every exit, transfer and undoing, and the value of the
 stock stays exact with it.
 
-Date: 2026-12-23. Status: agreed, nothing is built. It rests on the
+Date: 2026-12-23. Status: built. It rests on the
 [proportional split](../../../shared/docs/specs/proportional-split.md) and comes
 before the
 [bundle stock tracking](../../../catalog/docs/specs/bundle-stock-tracking.md).
@@ -56,7 +56,9 @@ single `base` part of its whole cost.
 - `inventory_movements.cost_breakdown`: the piece of the lot an exit took, worked
   out once by the split rule.
 - An entry that brings a breakdown must have its counted parts add up to the
-  entry's total cost, or it is refused. No endpoint enters stock today; the one
+  entry's total cost, or it is refused. Entered in another currency, the counted
+  parts share the converted cost by the split rule, so they still make it; a
+  recoverable tax is converted on its own. No endpoint enters stock today; the one
   to come will follow the same rule.
 
 ## 3. How it moves
@@ -87,9 +89,9 @@ single `base` part of its whole cost.
 
 ## 4. The lot's columns and the value of the stock
 
-Today a lot's value is `on_hand × unit_cost + cost_remainder`, which assumes the
-remainder leaves with the first exit. Once the split rule spreads it, that
-formula is wrong, so the columns change at the same time:
+A lot's value used to be `on_hand × unit_cost + cost_remainder`, which assumed
+the remainder left with the first exit. The split rule spreads it, so the
+columns changed at the same time:
 
 - `unit_cost` stays, for reading: what one unit cost at the entry.
 - `total_cost` replaces `cost_remainder`: the exact cost of the lot at the
@@ -103,8 +105,8 @@ Everything that reads a value then sums `on_hand_cost`, with no split in a
 query:
 
 - `InventoryQueryService` (stock summaries): `SUM(on_hand_cost)`;
-- `InventoryValues` and `InventoryStockResource` (a lot's value): the lot's
-  `on_hand_cost`;
+- `InventoryStockResource`: a lot shows `total_cost` and `on_hand_cost` under
+  those names. `total_cost` used to be the value of what was left there;
 - `InventoryService` (the average cost an upward adjustment takes):
   `SUM(on_hand_cost) / SUM(on_hand)`.
 

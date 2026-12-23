@@ -56,7 +56,9 @@ Every joined inventory table applies its own qualified
 
 - `item_id` and `location_id`;
 - `quantity`, `remaining` and `blocked`, stored in the item's base unit, with `on_hand`, a column the database computes as `remaining + blocked`;
-- `base_unit_code`, `unit_cost`, and `cost_remainder`;
+- `base_unit_code` and `unit_cost`, what one base unit cost at the entry, for reading;
+- `total_cost`, what the whole lot cost at its entry, and `cost_breakdown`, the parts it is made of ([movements](movements.md#incoming-stock)), neither changed afterwards;
+- `on_hand_cost`, what the goods still there, blocked or not, are worth: `total_cost` less the cost of the lot's outgoing movements;
 - `currency_code` (the organization's functional currency) and `expiration_date`, with `expiration_changed_at` and `expiration_changed_by` once someone completed or corrected it;
 - optional `exchange_metadata`, preserving the conversion snapshot for an
   inbound cost supplied in another enabled currency;
@@ -68,7 +70,7 @@ Stock metadata and expiration are updated through their own [PATCH endpoints](st
 
 ## Inventory movement
 
-`InventoryMovement` is one persisted stock event. It records its `movement_type`, transaction, item, stock, location, quantity, `base_unit_code`, exact `total_cost`, functional currency, expiration, optional `metadata`, optional transfer `link_id`, `is_from_blocked` for an outgoing movement taking blocked goods, outbound `stock_metadata_snapshot`, and optional `exchange_metadata` conversion snapshot. Inventory stocks and movements always store quantities in the ratio-1 base unit and costs in the organization's functional currency. The transaction input keeps `unit_code` because callers may submit another unit from the same group.
+`InventoryMovement` is one persisted stock event. It records its `movement_type`, transaction, item, stock, location, quantity, `base_unit_code`, exact `total_cost`, the piece of the lot's `cost_breakdown` an outgoing movement took, functional currency, expiration, optional `metadata`, optional transfer `link_id`, `is_from_blocked` for an outgoing movement taking blocked goods, outbound `stock_metadata_snapshot`, and optional `exchange_metadata` conversion snapshot. Inventory stocks and movements always store quantities in the ratio-1 base unit and costs in the organization's functional currency. The transaction input keeps `unit_code` because callers may submit another unit from the same group.
 
 ## Inventory transaction
 

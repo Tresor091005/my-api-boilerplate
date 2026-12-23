@@ -40,14 +40,14 @@ beforeEach(function (): void {
     $this->location = InventoryLocation::factory()->create();
     $this->sale = Str::uuid7()->toString();
 
-    $this->lot = fn (int $quantity, int $daysAgo, int $unitCost = 100, int $costRemainder = 0): InventoryStock => InventoryStock::factory()
+    $this->lot = fn (int $quantity, int $daysAgo, int $unitCost = 100, ?int $totalCost = null): InventoryStock => InventoryStock::factory()
         ->for($this->item, 'item')->for($this->location, 'location')->create([
             'base_unit_code' => $this->unit->code,
             'currency_code'  => $this->currency->code,
             'quantity'       => $quantity,
             'remaining'      => $quantity,
             'unit_cost'      => $unitCost,
-            'cost_remainder' => $costRemainder,
+            'total_cost'     => $totalCost ?? $unitCost * $quantity,
             'created_at'     => now()->subDays($daysAgo),
         ]);
 
@@ -140,9 +140,9 @@ it('releases only what its own reference has blocked', function (): void {
         ->and(($this->stockOf)($lot))->toBe(['remaining' => 7, 'blocked' => 3, 'on_hand' => 10]);
 });
 
-it('takes blocked goods out for their reference only, the first deduction of a lot carrying its cost remainder', function (): void {
-    $older = ($this->lot)(5, 2, unitCost: 100, costRemainder: 3);
-    $newer = ($this->lot)(10, 1, unitCost: 200);
+it('takes blocked goods out for their reference only, at their share of the cost of their lots', function (): void {
+    $older = ($this->lot)(5, 2, unitCost: 100, totalCost: 503);
+    $newer = ($this->lot)(10, 1, unitCost: 200, totalCost: 2009);
     ($this->record)(TransactionType::Block, [['quantity' => 7]]);
 
     expect(fn (): InventoryTransaction => ($this->record)(TransactionType::Out, [['type' => 'out', 'quantity' => 1, 'is_from_blocked' => true]], Str::uuid7()->toString()))
@@ -153,7 +153,8 @@ it('takes blocked goods out for their reference only, the first deduction of a l
     expect($tx->movements->map(fn (InventoryMovement $movement): array => [$movement->movement_type, $movement->stock_id, $movement->quantity, $movement->total_cost, $movement->is_from_blocked])->all())
         ->toBe([[MovementType::Out, $older->id, 5, 503, true], [MovementType::Out, $newer->id, 1, 200, true]])
         ->and(($this->stockOf)($older))->toBe(['remaining' => 0, 'blocked' => 0, 'on_hand' => 0])
-        ->and(InventoryStock::query()->whereKey($older->id)->value('cost_remainder'))->toBe(0)
+        ->and($older->refresh()->on_hand_cost)->toBe(0)
+        ->and($newer->refresh()->on_hand_cost)->toBe(1809)
         ->and(($this->stockOf)($newer))->toBe(['remaining' => 8, 'blocked' => 1, 'on_hand' => 9])
         ->and(($this->blocksOf)())->toBe([[$newer->id, 1]]);
 });

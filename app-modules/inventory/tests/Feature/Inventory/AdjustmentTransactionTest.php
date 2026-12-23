@@ -71,7 +71,7 @@ it('successfully processes an adjustment UP transaction', function (): void {
 
     // THEN a new stock lot of 30 should use the existing average cost.
     $this->assertDatabaseCount('inventory_stocks', 2);
-    $this->assertDatabaseHas('inventory_stocks', ['quantity' => 30, 'remaining' => 30, 'unit_cost' => 1200, 'cost_remainder' => 0]);
+    $this->assertDatabaseHas('inventory_stocks', ['quantity' => 30, 'remaining' => 30, 'unit_cost' => 1200, 'total_cost' => 36000, 'on_hand_cost' => 36000]);
     expect(InventoryStock::query()->where('quantity', 30)->firstOrFail()->metadata)
         ->toBe(['batch' => 'ADJ-LOT-1']);
 
@@ -116,11 +116,11 @@ it('uses the functional currency average for an adjustment', function (): void {
 
 it('uses the exact remaining value and rounds the added cost down', function (): void {
     InventoryStock::factory()->for($this->item, 'item')->for($this->location, 'location')->create([
-        'quantity'       => 3,
-        'remaining'      => 3,
-        'unit_cost'      => 3333,
-        'cost_remainder' => 2,
-        'currency_code'  => $this->currency->code,
+        'quantity'      => 3,
+        'remaining'     => 3,
+        'unit_cost'     => 3333,
+        'total_cost'    => 10001,
+        'currency_code' => $this->currency->code,
     ]);
 
     $this->service->recordTransaction([
@@ -137,9 +137,10 @@ it('uses the exact remaining value and rounds the added cost down', function ():
     ]);
 
     $this->assertDatabaseHas('inventory_stocks', [
-        'quantity'       => 2,
-        'unit_cost'      => 3333,
-        'cost_remainder' => 1,
+        'quantity'     => 2,
+        'unit_cost'    => 3333,
+        'total_cost'   => 6667,
+        'on_hand_cost' => 6667,
     ]);
     $this->assertDatabaseHas('inventory_movements', [
         'movement_type' => 'in',

@@ -22,7 +22,7 @@ final readonly class StockCostAmounts implements FieldComputer
         return $models->mapWithKeys(fn (Model $stock): array => [
             $stock->getKey() => collect($fields)
                 ->mapWithKeys(fn (string $field): array => [
-                    $field => InventoryValues::amount($this->master, $stock, InventoryValues::stockMinorCost($stock, $field)),
+                    $field => InventoryValues::amount($this->master, $stock, (int) $stock->getAttribute($field)),
                 ])
                 ->all(),
         ])->all();

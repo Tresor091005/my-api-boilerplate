@@ -13,7 +13,7 @@
 $stock = $queries->getItemStock($inventoryItem);
 ```
 
-Lot reads include the stock ID, original quantity, `remaining` (available to move), `blocked` (set aside for references), `on_hand` (both, the goods physically there), base-unit cost, cost remainder, `total_cost` (the value of the goods on hand), currency, expiration, creation date, and metadata. `has_remaining` keeps the lots with goods available or the ones without; `has_on_hand` the lots with goods there, blocked or not, or the empty ones. `expiration_unknown=1` keeps the lots of expirable items that have no date, which `expiring_within_days` cannot show; each lot also says it in `expiration_unknown`, and `days_remaining` is `null` for an item that does not expire. `GET /stocks?sort_by=deduction` lists the open lots grouped by item, then location, each group in the order an outgoing movement takes it: by expiration for an item that expires (FEFO), unknown dates last, by entry otherwise (FIFO); a manual item is shown in the same order. A picking screen reads it to fill `stock_ids`.
+Lot reads include the stock ID, original quantity, `remaining` (available to move), `blocked` (set aside for references), `on_hand` (both, the goods physically there), base-unit cost, `total_cost` (what the whole lot cost at its entry), `on_hand_cost` (what the goods on hand are worth), currency, expiration, creation date, and metadata. `has_remaining` keeps the lots with goods available or the ones without; `has_on_hand` the lots with goods there, blocked or not, or the empty ones. `expiration_unknown=1` keeps the lots of expirable items that have no date, which `expiring_within_days` cannot show; each lot also says it in `expiration_unknown`, and `days_remaining` is `null` for an item that does not expire. `GET /stocks?sort_by=deduction` lists the open lots grouped by item, then location, each group in the order an outgoing movement takes it: by expiration for an item that expires (FEFO), unknown dates last, by entry otherwise (FIFO); a manual item is shown in the same order. A picking screen reads it to fill `stock_ids`.
 
 ## Quantity and value summary
 
@@ -21,7 +21,7 @@ Lot reads include the stock ID, original quantity, `remaining` (available to mov
 the current quantity with its total value and functional currency, so consumers
 do not need to join separate quantity and value projections.
 
-Each row gives `remaining`, `blocked`, and `on_hand`; the value is that of the goods on hand. Values include the cost remainder and are converted from persisted minor units
+Each row gives `remaining`, `blocked`, and `on_hand`; the value is that of the goods on hand, the sum of their lots' `on_hand_cost`. Values are converted from persisted minor units
 into the organization's functional currency display amount. Inventory does not
 aggregate different currencies together because internal stock costs are
 normalized at the inbound boundary.

@@ -24,7 +24,27 @@ $inventory->recordTransaction([
 ]);
 ```
 
-`movement.metadata` describes the receipt event. `stock_metadata` describes the physical lot. They are stored independently. The service converts the input quantity to the item's base unit and derives `unit_cost` and `cost_remainder` from the converted total cost in minor units. Converted quantities must be whole base units; the service rejects sub-base fractions before any stock mutation. A missing enabled currency or exchange rate rejects the transaction.
+`movement.metadata` describes the receipt event. `stock_metadata` describes the physical lot. They are stored independently. The service converts the input quantity to the item's base unit, keeps the converted total cost in minor units on the lot (`total_cost`), and derives `unit_cost` from it, rounded down. Converted quantities must be whole base units; the service rejects sub-base fractions before any stock mutation. A missing enabled currency or exchange rate rejects the transaction.
+
+An entry may say what its cost is made of with `cost_breakdown`, a list of parts in minor units of its currency, each for the whole quantity:
+
+```php
+'total_cost' => '12.03',
+'cost_breakdown' => [
+    ['family' => 'base', 'amount' => 1003],
+    ['family' => 'charge', 'code' => 'transport', 'amount' => 57],
+    ['family' => 'non_recoverable_tax', 'code' => 'duty', 'amount' => 143, 'reference' => $taxId],
+    ['family' => 'recoverable_tax', 'code' => 'VAT', 'amount' => 180],
+],
+```
+
+- `family` is one of `CostFamily`; `code` and `reference` are free text the module carries without reading.
+- Every family but `recoverable_tax` is counted: those parts must add up to `total_cost`, or the entry is refused.
+- A part may be a component instead, `item_id`, `quantity` in one unit of the lot, and `parts` of its own.
+- In another currency, the counted parts share the converted cost exactly, in their order; a recoverable tax is converted on its own.
+- Without a breakdown, the whole cost is a single `base` part.
+
+The breakdown is written once, at the entry. No endpoint shows or changes it.
 
 ## Outgoing stock
 
@@ -46,13 +66,15 @@ $inventory->recordTransaction([
 
 The available strategies are `fifo` (default), `fefo`, and `manual`. Manual deduction requires `stock_ids`; the selected lots must provide the complete requested quantity. The movement stores its exact historical `total_cost` and captures the current lot metadata in `stock_metadata_snapshot`. An outgoing movement takes only a lot's `remaining`: goods blocked for a reference stay out of its reach.
 
-With `is_from_blocked: true`, the movement takes instead what the transaction's reference (`reference_type`, `reference_id`) has blocked on the item and location, in the same lot order, and lowers the lots' `blocked`. The cost follows the same rule: the first deduction of a lot carries its cost remainder. The movement records `is_from_blocked`.
+Each part of the lot's cost leaves in proportion to the quantity, by the [proportional split](../../shared/docs/specs/proportional-split.md): what a unit cost cannot hold is spread over the exits, and once the lot is empty they add up to its `total_cost`, part by part. The movement keeps the piece it took in `cost_breakdown`, and the lot's `on_hand_cost` goes down by the movement's `total_cost`.
+
+With `is_from_blocked: true`, the movement takes instead what the transaction's reference (`reference_type`, `reference_id`) has blocked on the item and location, in the same lot order, and lowers the lots' `blocked`. The cost follows the same rule. The movement records `is_from_blocked`.
 
 ## Adjustments
 
 An adjustment quantity is the target final quantity at the item/location level.
 
-For a positive adjustment, the service creates a new lot valued at the weighted average cost in the organization's functional currency. `currency_code` and `total_cost` are not used for adjustments; the service derives the cost internally. Optional `stock_metadata` is preserved.
+For a positive adjustment, the service creates a new lot valued at the weighted average cost in the organization's functional currency, as a single `base` part. `currency_code` and `total_cost` are not used for adjustments; the service derives the cost internally. Optional `stock_metadata` is preserved.
 
 ```php
 $inventory->recordTransaction([
@@ -92,7 +114,7 @@ $inventory->recordTransaction([
 ]);
 ```
 
-Every generated transfer route creates an `OUT` and an `IN` with the same internally generated UUID `link_id`. The destination lot inherits the source lot's metadata, currency, expiration, and exact cost. Multiple routes can be represented in one transaction; each route receives its own `link_id`, making every generated transfer reversible.
+Every generated transfer route creates an `OUT` and an `IN` with the same internally generated UUID `link_id`. The destination lot inherits the source lot's metadata, currency, expiration, and the exact cost that left it, with its breakdown. Multiple routes can be represented in one transaction; each route receives its own `link_id`, making every generated transfer reversible.
 
 The caller does not provide `type`, costs, currency, expiration, `stock_metadata`, or `link_id` for a transfer.
 
@@ -120,5 +142,5 @@ $inventory->recordTransaction([
 ]);
 ```
 
-A release or a blocked deduction walks the reference's blocks in the movement's deduction order, or only the lots of `stock_ids` for a manual one; asking for more than the reference has blocked is a stock shortage marked `blocked`. The caller does not provide `type`, costs, currency, expiration, or `stock_metadata` for a block or a release. Their movements, of type `block` and `release`, record the lot and its cost at `unit_cost`.
+A release or a blocked deduction walks the reference's blocks in the movement's deduction order, or only the lots of `stock_ids` for a manual one; asking for more than the reference has blocked is a stock shortage marked `blocked`. The caller does not provide `type`, costs, currency, expiration, or `stock_metadata` for a block or a release. Their movements, of type `block` and `release`, record the lot and its cost at `unit_cost`; the lot keeps its value and its breakdown.
 

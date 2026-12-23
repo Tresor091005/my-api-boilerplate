@@ -54,6 +54,10 @@ interface InventoryInterface
     public function deleteManyItems(array|Collection $models): void;
 
     /**
+     * An entry may say what its cost is made of (`cost_breakdown`, see `CostBreakdown`): amounts are
+     * in minor units of its currency, and the parts that are a cost add up to its total cost. An
+     * outgoing movement carries the piece of its lot's breakdown it took.
+     *
      * @param array{
      *     idempotency_key: string,
      *     reference_type: string,
@@ -70,6 +74,7 @@ interface InventoryInterface
      *         unit_code: string,
      *         total_cost?: int|float|string,
      *         currency_code?: string,
+     *         cost_breakdown?: list<array<string, mixed>>,
      *         expiration_date?: string|\DateTimeInterface,
      *         expiration_unknown?: bool,
      *         metadata?: array,

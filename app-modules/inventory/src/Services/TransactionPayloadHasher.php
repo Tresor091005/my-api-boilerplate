@@ -20,7 +20,8 @@ final class TransactionPayloadHasher
             'metadata'         => $transaction->metadata,
             'movements'        => $transaction->movements
                 ->map(fn (MovementData $movement): array => ($movement->isFromBlocked ? ['is_from_blocked' => true] : [])
-                    + ($movement->expirationUnknown ? ['expiration_unknown' => true] : []) + [
+                    + ($movement->expirationUnknown ? ['expiration_unknown' => true] : [])
+                    + ($movement->costBreakdown === null ? [] : ['cost_breakdown' => $movement->costBreakdown]) + [
                         'item_id'         => $movement->itemId,
                         'location_id'     => $movement->locationId,
                         'to_location_id'  => $movement->toLocationId,
