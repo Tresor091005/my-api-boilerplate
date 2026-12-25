@@ -73,7 +73,15 @@ Planned on 2026-10-29, in this order:
        of the per-bracket rounding; then payments and their allocation; then
        fulfillment taking stock out, which needs both to check the paid
        share.
-     - Credit notes, returns, refunds and adjustments.
+     - Returns ([spec](../app-modules/sale/docs/specs/return.md)), credit notes
+       and refunds.
+     - Correction of a confirmed sale: reducing, raising or exchanging a line.
+       Until it exists, goods brought back for good to a `bill_and_hold` sale stay
+       blocked for it, since nothing says it no longer owes them.
+     - Once these pieces exist one by one, list what users really do (replace,
+       exchange, take back and refund, deliver more) and offer each as one
+       gesture that runs them together. What falls between two pieces is looked
+       for then.
    - The data model is in `sale.pdf` and `Sale-boilerplate.png`. The payment
      methods an organization may use are a natural choice feature for plans.
      The rest of what each later slice leaves open is listed in the
@@ -216,6 +224,10 @@ purchasing requirements are clear.
   [stock adjustment](../app-modules/catalog/docs/specs/stock-adjustment.md) in
   the relative mode, each gap being what was counted minus what was expected
   when it was counted, so that sales made since are not counted twice.
+- [ ] Write a spec for goods entering the system (a purchase, a first stock),
+  with its own document and what the goods cost: price, charges, taxes. It is
+  linked to `supplier`, `procurement` and the storage spec, since goods are put
+  somewhere. Until then only a stock adjustment brings goods in through the API.
 - [ ] Write a spec for goods leaving the system (loss, breakage, theft,
   destruction), decided on 2026-12-23: its own flow with its own document, as a
   purchase has, directly or at the end of a block. Until then a stock

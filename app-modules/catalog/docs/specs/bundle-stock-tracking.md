@@ -141,14 +141,8 @@ tracking.
 
 ## 4. Next, outside this spec
 
-**Stock can be neither entered nor corrected through the API today.** The
-inventory engine knows the `in` and `adjustment` transactions, but no endpoint
-calls them: the only stock comes from the demo seeder. A seller can transfer,
-assemble, sell, and change the date or the metadata of a lot.
-
-- An upward adjustment also needs stock already there, to take its average
-  cost, so it cannot create a first stock.
-- The count and the losses are in the [roadmap](../../../../docs/roadmap.md),
-  under stock outside sales.
-- Order agreed on 2026-12-23: finish the bundles, then stock correction and
-  entry, after the sale's stock work; an entry weighs as much as a sale.
+Stock is corrected by a [stock adjustment](stock-adjustment.md), built since, which
+also brings in goods found where there were none, at a cost the user gives. It is
+not an entry: receiving a purchase has its own flow to come, in the
+[roadmap](../../../../docs/roadmap.md#stock-location) with the count and the
+losses.
