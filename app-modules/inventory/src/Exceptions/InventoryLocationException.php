@@ -11,7 +11,7 @@ final class InventoryLocationException extends AssertionException
     public static function cannotDeleteWithActiveStock(string $locationId): self
     {
         return new self(
-            __('inventory::exceptions.location_cannot_delete_with_active_stock'),
+            __('inventory::exceptions.location_cannot_delete_with_active_stock', ['location_id' => $locationId]),
             ['location_id' => $locationId],
         );
     }

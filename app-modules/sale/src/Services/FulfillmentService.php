@@ -248,7 +248,7 @@ final readonly class FulfillmentService
             $fulfillmentLines = $this->fulfillmentLines($fulfillment, $organizationId);
             $this->assertNothingReturned($fulfillment, $fulfillmentLines, $organizationId);
             $lines = $this->saleSourceService->linesWithSources($sale, $organizationId)->keyBy('id');
-            $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $lines->pluck('catalog_item_id'));
+            $tracked = $this->saleSourceService->stockItems($lines, $organizationId);
 
             if ($fulfillment->out_transaction_id !== null) {
                 // the request names no line inventory's field errors could point at
@@ -465,7 +465,7 @@ final readonly class FulfillmentService
         $stocked = $fulfillmentLines->filter(fn (FulfillmentLine $line): bool => $line->stock_location_id !== null && $lost->has($line->id));
         $open = $this->catalogInterface->activeInventoryLocations($organizationId, $stocked->pluck('stock_location_id')->unique()->values());
         $wanted = $stocked->map(fn (FulfillmentLine $line): int => $open->has((string) $line->stock_location_id) ? $lost->get($line->id) : 0);
-        $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $lines->pluck('catalog_item_id'));
+        $tracked = $this->saleSourceService->stockItems($lines, $organizationId);
 
         for ($attempt = 0; $attempt <= $wanted->count(); $attempt++) {
             $asked = $wanted->filter(fn (int $quantity): bool => $quantity > 0);
@@ -565,7 +565,7 @@ final readonly class FulfillmentService
     {
         $flow = $sale->mode->flow();
         $lines = $this->saleSourceService->linesWithSources($sale, $organizationId)->keyBy('id');
-        $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $lines->pluck('catalog_item_id'));
+        $tracked = $this->saleSourceService->stockItems($lines, $organizationId);
         $rows = $lines->flatMap(fn (SaleLine $line): array => $tracked->has($line->catalog_item_id)
             ? $line->sources->map(fn (SaleLineSource $source): array => [
                 'sale_line_id'      => $line->id,
@@ -630,7 +630,7 @@ final readonly class FulfillmentService
     private function takeOut(Sale $sale, FulfillmentFlow $flow, Fulfillment $fulfillment, Collection $lines, Model $reference, bool $isFromBlocked, string $idempotencyKey, string $organizationId, bool $errorsOnSaleSources = false): ?InventoryTransaction
     {
         $fulfillmentLines = $this->fulfillmentLines($fulfillment, $organizationId);
-        $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $lines->pluck('catalog_item_id'));
+        $tracked = $this->saleSourceService->stockItems($lines, $organizationId);
         $transaction = $this->transaction($sale, $fulfillment, $lines, $fulfillmentLines, $tracked, TransactionType::Out, $reference, $idempotencyKey, $organizationId, $isFromBlocked, $errorsOnSaleSources);
         $recorded = $this->record($sale, $transaction, ['movements']);
 
@@ -777,7 +777,7 @@ final readonly class FulfillmentService
     private function assertRows(Sale $sale, FulfillmentFlow $flow, Collection $lines, array $rows, ?string $fulfillmentId, string $organizationId): Collection
     {
         $rows = collect($rows);
-        $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $lines->pluck('catalog_item_id'));
+        $tracked = $this->saleSourceService->stockItems($lines, $organizationId);
         $label = fn (string $lineId): string => SaleSourceService::label($lines->get($lineId)->item_sku, $lines->get($lineId)->display_unit_code);
         $isTracked = fn (array $row): bool => $tracked->has($lines->get($row['sale_line_id'])->catalog_item_id);
         $labels = fn (Collection $rows): array => $rows->pluck('sale_line_id')->unique()->map($label)->values()->all();

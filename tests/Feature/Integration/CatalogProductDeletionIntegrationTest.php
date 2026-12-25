@@ -106,7 +106,7 @@ it('deletes nothing of a product when one of its variants still holds stock', fu
 
     $this->deleteJson("/v1/catalog/products/{$product->id}")
         ->assertUnprocessable()
-        ->assertJsonPath('message', __('inventory::exceptions.item_cannot_delete_with_active_stock'))
+        ->assertJsonPath('message', __('inventory::exceptions.item_cannot_delete_with_active_stock', ['item_id' => $stockedItem->id]))
         ->assertJsonPath('context.item_id', $stockedItem->id);
 
     expectVariantsKept($product, $variantIds);

@@ -371,7 +371,7 @@ it('deleteManyItems deletes nothing when one of the items still holds stock', fu
     InventoryStock::factory()->for($stockedItem, 'item')->for($location, 'location')->create(['remaining' => 1]);
 
     expect(fn () => $this->service->deleteManyItems([$free, $stocked]))
-        ->toThrow(InventoryItemException::class, __('inventory::exceptions.item_cannot_delete_with_active_stock'))
+        ->toThrow(InventoryItemException::class, __('inventory::exceptions.item_cannot_delete_with_active_stock', ['item_id' => $stockedItem->id]))
         ->and(InventoryItem::query()->whereKey([$freeItem->id, $stockedItem->id])->count())->toBe(2);
 });
 

@@ -40,6 +40,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @property int $added_tax_amount
  * @property int $total_amount
  * @property array<string, mixed> $tax_result
+ * @property bool|null $is_stock_tracked whether the item tracked its stock when the sale was confirmed; null before
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read Collection<int, SaleLineSource> $sources
@@ -58,6 +59,7 @@ use Lahatre\Shared\Traits\SharedTraits;
  * @method static Builder<static>|SaleLine whereDisplayUnitCode($value)
  * @method static Builder<static>|SaleLine whereId($value)
  * @method static Builder<static>|SaleLine whereIncludedTaxAmount($value)
+ * @method static Builder<static>|SaleLine whereIsStockTracked($value)
  * @method static Builder<static>|SaleLine whereItemName($value)
  * @method static Builder<static>|SaleLine whereItemSku($value)
  * @method static Builder<static>|SaleLine whereItemType($value)
@@ -104,6 +106,7 @@ class SaleLine extends Model
         'added_tax_amount',
         'total_amount',
         'tax_result',
+        'is_stock_tracked',
     ];
 
     protected $casts = [
@@ -129,6 +132,7 @@ class SaleLine extends Model
         'added_tax_amount'    => 'integer',
         'total_amount'        => 'integer',
         'tax_result'          => 'array',
+        'is_stock_tracked'    => 'boolean',
         'created_at'          => 'immutable_datetime',
         'updated_at'          => 'immutable_datetime',
     ];

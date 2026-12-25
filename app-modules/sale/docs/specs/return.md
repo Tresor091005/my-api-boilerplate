@@ -126,13 +126,10 @@ with an optional `stock_id`, one entry per lot, among those its line takes. What
 lost is kept lot by lot (`sale_fulfillment_line_losses`: movement, quantity, cost).
 This replaces the average `lost_cost` kept before.
 
-**When the tracking of the item changed since the delivery**, completion finds it out
-by itself:
-
-| When it left | When it comes back | What happens |
-| --- | --- | --- |
-| Tracked | Not tracked | Only the counters of the sale move |
-| Not tracked | Tracked | Only the counters move: nothing left the stock, so there is no cost to come back at. A stock adjustment brings the goods in |
+**A line sold without stock comes back without stock**, even if its item is tracked
+since: the line keeps for good what its item was when the sale was confirmed
+([fulfillment spec](fulfillment.md), section 2). A line sold with stock whose item is no
+longer tracked moves none either. Only the counters of the sale move then.
 
 **Reading the lots.** The sale reaches inventory only through `InventoryInterface`:
 `movementsOf` reads the movements of its transactions, with their cost breakdown and

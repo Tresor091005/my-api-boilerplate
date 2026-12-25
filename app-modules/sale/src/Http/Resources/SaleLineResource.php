@@ -24,6 +24,8 @@ class SaleLineResource extends ApiResource
             ->field('quantity', columns: ['quantity', 'display_unit_code'], computedBy: fn (Model $line): int => (int) app(MasterInterface::class)->convertUnitFromBase((string) $line->getAttribute('quantity'), (string) $line->getAttribute('display_unit_code'))['amount'])
             ->field('delivered_quantity', columns: ['delivered_quantity', 'display_unit_code'], computedBy: fn (Model $line): int => self::sold($line, 'delivered_quantity'))
             ->field('left_to_deliver', columns: ['quantity', 'delivered_quantity', 'display_unit_code'], computedBy: fn (Model $line): int => self::sold($line, 'quantity') - self::sold($line, 'delivered_quantity'))
+            // null until the sale is confirmed; then a line sold without stock needs no warehouse, whatever its item does now
+            ->field('is_stock_tracked')
             ->field('item_type')
             ->field('item_name')
             ->field('item_sku')

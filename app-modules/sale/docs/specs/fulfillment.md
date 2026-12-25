@@ -52,6 +52,11 @@ Table `sale_line_sources`, one row per line and warehouse:
 - Each warehouse once per line, at most 20 sources per line.
 - A line whose item has no tracked stock has no source; a source on it is
   refused.
+- Since 2026-12-25, a confirmed line keeps whether its item tracked its stock
+  (`is_stock_tracked`), as it keeps its price and its tax. It moves stock only if the
+  item did then and still does, so an item changed since never makes a sale under
+  way change its rules. An item stops being tracked only when none is left, so no
+  sale holds any at that time.
 - Without `stock_ids`, inventory takes the lots by the item's strategy (FEFO
   for an item that expires, FIFO otherwise; inventory refuses the other
   pairing, so no `strategy` field). With `stock_ids`, the movement is `manual`

@@ -78,6 +78,8 @@ return new class extends Migration
             $table->bigInteger('added_tax_amount');
             $table->bigInteger('total_amount');
             $table->jsonb('tax_result');
+            // whether the item tracked its stock when the sale was confirmed; empty before
+            $table->boolean('is_stock_tracked')->nullable();
             $table->timestamps();
 
             $table->unique(['organization_id', 'sale_id', 'catalog_item_id', 'display_unit_code'], 'sale_lines_sale_item_unit_unique');

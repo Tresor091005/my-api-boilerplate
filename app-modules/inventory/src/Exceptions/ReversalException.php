@@ -43,7 +43,7 @@ final class ReversalException extends AssertionException
     public static function itemTrackingDisabled(string $itemId): self
     {
         return new self(
-            __('inventory::exceptions.reversal_item_tracking_disabled'),
+            __('inventory::exceptions.reversal_item_tracking_disabled', ['item_id' => $itemId]),
             ['item_id' => $itemId]
         );
     }

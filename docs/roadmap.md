@@ -248,9 +248,9 @@ purchasing requirements are clear.
   the other line may be served from them, and the one that named them runs short.
   The lots named by a ready fulfillment are already left to it. Until then, deliver
   first the line that names its lots.
-- [ ] A line delivered while its item tracked no stock has no source. Once the item
-  tracks its stock and goods are owed again, `change_sources` asks to cover the
-  whole line, and blocks as much, instead of only what is still owed.
+- [ ] An item whose stock tracking is stopped, then started again, during the life of a
+  sale: what was delivered in between has no source, so `change_sources` asks to
+  cover it again. Left as it is unless it happens for real.
 - [ ] `product`: add category filtering.
 - [ ] `product variant`: define the sales/order integration that will trigger
   Inventory movements.

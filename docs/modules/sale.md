@@ -238,6 +238,14 @@ The full design is in [the fulfillment spec](../../app-modules/sale/docs/specs/f
 Each mode is one `FulfillmentFlow` (`SaleMode::flow()`); the services ask it
 what moves instead of testing the mode.
 
+- **Which lines move stock**: those whose item tracked its stock when the sale was
+  confirmed (`is_stock_tracked` on the line) and still does. A line sold without stock
+  goes on so to its end, deliveries and returns included, even if its item is
+  tracked since: only new sales are. The other way round, an item stops being
+  tracked only when none is left, blocked goods included, so no sale holds any; its
+  lines then move no stock. Every service asks `SaleSourceService::stockItems`. In
+  `counter` and `bill_and_hold`, an item that changed between the approval and the
+  confirmation refuses the confirmation until the sources of its line follow.
 - **Sources** (`sale_line_sources`): where a line's goods leave from, one row
   per line and warehouse, with an optional ordered list of lots
   (`stock_ids`). In `counter` and `bill_and_hold` the seller writes them with
@@ -322,8 +330,8 @@ it.
   (`HeldReturnService`): the source of the warehouse they come back to grows, or is
   created, by what the source they left from loses, and gets the new lots when it
   names its lots. In `progress_billing` they come back free.
-- **An item whose tracking changed since the delivery** moves no stock: only the
-  counters of the sale follow.
+- **A line that moves no stock** (see [Fulfillment](#fulfillment)) comes back
+  without a warehouse: only the counters of the sale follow.
 - **Cancelling** a return recorded by mistake, with a reason, takes the goods out
   again and counts them as delivered; it is final. A `bill_and_hold` sale frees the
   lots that came back, then, if the seller moved them since, what its sources hold
@@ -379,6 +387,7 @@ customer was deleted since.
 | `amount` | `unit_amount` times the quantity in the unit sold in. |
 | `base_amount`, `included_tax_amount`, `added_tax_amount`, `total_amount` | Before tax, taxes the price already contains, taxes added on top, to pay. |
 | `tax_result` | The calculation kept as it was (`TaxResultViewData`, `schema_version` 2), in minor units, with the taxes the price contains. The API renders it with its amounts as decimals. |
+| `is_stock_tracked` | Whether the item tracked its stock when the sale was confirmed; empty before. |
 
 One line per item and unit. At most 250 per sale (`config/child-limits.php`).
 The lines of a draft are replaced at each write and are never changed once the

@@ -7,7 +7,6 @@ namespace Lahatre\Sale\Services;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Lahatre\Catalog\Contracts\CatalogInterface;
 use Lahatre\Inventory\Contracts\InventoryInterface;
 use Lahatre\Inventory\Enums\MovementType;
 use Lahatre\Inventory\Enums\TransactionType;
@@ -47,7 +46,6 @@ final readonly class SaleReturnService
         private DeliveryCounterService $deliveryCounterService,
         private HeldReturnService $heldReturnService,
         private SaleWorkflowService $saleWorkflowService,
-        private CatalogInterface $catalogInterface,
         private InventoryInterface $inventoryInterface,
         private MasterInterface $masterInterface,
     ) {}
@@ -226,7 +224,7 @@ final readonly class SaleReturnService
 
         $located = $lines->whereNotNull('stock_location_id');
         $this->saleSourceService->assertWarehousesActive($located->pluck('stock_location_id')->values(), $organizationId);
-        $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $saleLines->pluck('catalog_item_id'));
+        $tracked = $this->saleSourceService->stockItems($saleLines, $organizationId);
         $untracked = $located->reject(fn (SaleReturnLine $line): bool => $tracked->has($saleLines->get($line->sale_line_id)->catalog_item_id));
         if ($untracked->isNotEmpty()) {
             throw SaleException::sourcesOnUntrackedItems($this->labels($untracked, $saleLines));
@@ -344,7 +342,7 @@ final readonly class SaleReturnService
     }
 
     /**
-     * The origins that go back into the stock: goods that left it, of items it still follows.
+     * The origins that go back into the stock: goods that left it, of lines that still move stock.
      *
      * @param  Collection<int, ReturnOrigin>  $origins
      * @param  Collection<string, SaleLine>  $saleLines
@@ -355,7 +353,7 @@ final readonly class SaleReturnService
      */
     private function enteringStock(Sale $sale, Collection $origins, Collection $saleLines, string $organizationId): Collection
     {
-        $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $saleLines->pluck('catalog_item_id'));
+        $tracked = $this->saleSourceService->stockItems($saleLines, $organizationId);
         $entering = $origins->filter(fn (ReturnOrigin $origin): bool => $origin->movement !== null
             && $tracked->has($saleLines->get($origin->line->sale_line_id)->catalog_item_id));
 

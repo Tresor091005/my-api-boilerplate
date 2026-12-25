@@ -251,10 +251,12 @@ final readonly class SaleWorkflowService
     }
 
     /**
-     * @throws SaleException If a warehouse is unavailable or the stock is short.
+     * @throws SaleException If the sources no longer fit the items, a warehouse is unavailable or the stock is short.
      */
     private function moveStockAtConfirmation(Sale $sale, string $transitionId, string $organizationId): void
     {
+        $this->saleSourceService->keepStockTracking($sale, $organizationId);
+
         $flow = $sale->mode->flow();
         $type = $flow->confirmationTransactionType();
 

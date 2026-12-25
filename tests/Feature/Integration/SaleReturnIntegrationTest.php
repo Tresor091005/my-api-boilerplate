@@ -337,6 +337,11 @@ it('only counts the goods when the item started or stopped tracking its stock si
 
     returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertOk();
     expect($line->refresh()->delivered_quantity)->toBe($line->quantity);
+
+    completedReturn($sale, [[$line, null, 2]]);
+    completedFulfillment($sale, [[$line, null, 2]]);
+    expect($sale->refresh()->is_fully_delivered)->toBeTrue()
+        ->and(saleStockInKg($flour, $this->main))->toBe($before);
 })->with(['tracked, then not' => [true], 'not tracked, then tracked' => [false]]);
 
 it('takes back an item that tracks no stock without a warehouse, moving no stock', function (): void {
@@ -500,12 +505,14 @@ it('says the goods left when their item stopped tracking stock or was deleted si
 ]);
 
 it('cancels a return whatever became of a warehouse named for goods that entered no stock', function (): void {
-    $flour = saleStockedVariant('Flour', $this->retail->id, isTracked: false);
+    $flour = saleStockedVariant('Flour', $this->retail->id);
     saleStockLot($this->rice, $this->main, 2);
+    saleStockLot($flour, $this->main, 2);
     $sale = confirmedSaleWithSources('progress_billing', [[$this->rice, 2], [$flour, 2]]);
-    completedFulfillment($sale, [[lineOf($sale, $this->rice), $this->main, 2], [lineOf($sale, $flour), null, 2]]);
-    InventoryItem::query()->where('itemable_id', $flour->id)->update(['stock_tracking_enabled' => true]);
-    $returnId = completedReturn($sale, [[lineOf($sale, $this->rice), $this->main, 1], [lineOf($sale, $flour), $this->spare, 1]]);
+    completedFulfillment($sale, [[lineOf($sale, $this->rice), $this->main, 2], [lineOf($sale, $flour), $this->main, 2]]);
+    $returnId = (string) draftReturn($sale, [[lineOf($sale, $this->rice), $this->main, 1], [lineOf($sale, $flour), $this->spare, 1]])->assertCreated()->json('data.id');
+    InventoryItem::query()->where('itemable_id', $flour->id)->update(['stock_tracking_enabled' => false]);
+    returnGesture($sale, $returnId, 'complete')->assertOk();
     InventoryLocation::query()->where('external_id', $this->spare->id)->update(['is_active' => false]);
 
     returnGesture($sale, $returnId, 'cancel', ['reason' => 'Mistake'])->assertOk();

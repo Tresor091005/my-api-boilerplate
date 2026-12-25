@@ -37,7 +37,7 @@ return [
     'confirmation_blocked'                    => ':reason The sale :number is approved and locked: to change it, reopen it first, then validate it again.',
     'sources_not_accepted'                    => 'A :mode sale takes no sources: each fulfillment decides where its goods leave from. Remove the sources of these items, or set them as preferred sources: :items.',
     'preferred_sources_not_accepted'          => 'Only a progress_billing sale takes preferred sources, and this one is :mode. Set where these items leave from as their sources instead: :items.',
-    'sources_on_untracked_items'              => 'These items do not track stock, so no warehouse goes with them: :items. Leave their warehouse out.',
+    'sources_on_untracked_items'              => 'These items do not track stock, or did not when the sale was confirmed, so no warehouse goes with them: :items. Leave their warehouse out.',
     'warehouses_unavailable'                  => ':count warehouse(s) given no longer exist or are inactive, so no goods can leave from them or come back to them. Choose an active warehouse.',
     'sources_exceed_lines'                    => 'The sources of these items add up to more than the quantity sold: :items. Lower the quantities of their sources.',
     'preferred_sources_exceed_lines'          => 'The preferred sources of these items add up to more than the quantity sold: :items. Lower the quantities of their preferred sources.',

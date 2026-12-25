@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Lahatre\Sale\Services;
 
 use Illuminate\Support\Collection;
-use Lahatre\Catalog\Contracts\CatalogInterface;
 use Lahatre\Inventory\Contracts\InventoryInterface;
 use Lahatre\Inventory\Enums\DeductionStrategy;
 use Lahatre\Inventory\Enums\TransactionType;
@@ -28,7 +27,6 @@ final readonly class HeldReturnService
     public function __construct(
         private SaleSourceService $saleSourceService,
         private DeliveryCounterService $deliveryCounterService,
-        private CatalogInterface $catalogInterface,
         private InventoryInterface $inventoryInterface,
         private MasterInterface $masterInterface,
     ) {}
@@ -114,7 +112,7 @@ final readonly class HeldReturnService
     {
         $held = $this->saleSourceService->heldByReadyFulfillments($sale, $organizationId)['by_source'];
         $saleLines = $this->saleSourceService->linesWithSources($sale, $organizationId)->whereIn('id', $lines->pluck('sale_line_id'));
-        $items = $this->catalogInterface->trackedInventoryItems($organizationId, $saleLines->pluck('catalog_item_id'));
+        $items = $this->saleSourceService->stockItems($saleLines, $organizationId);
         $locations = $this->saleSourceService->inventoryLocations($saleLines->flatMap(fn (SaleLine $line): Collection => $line->sources->pluck('stock_location_id')), $organizationId);
         $leaveBlocked = $this->saleSourceService->lotsNamedByReadyFulfillments($sale, $organizationId);
         $freed = [];

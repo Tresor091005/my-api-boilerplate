@@ -9,12 +9,14 @@ use Lahatre\Catalog\Models\PriceLevel;
 use Lahatre\Catalog\Models\StockLocation;
 use Lahatre\Customer\Models\Customer;
 use Lahatre\Inventory\Enums\MovementType;
+use Lahatre\Inventory\Models\InventoryItem;
 use Lahatre\Inventory\Models\InventoryLocation;
 use Lahatre\Inventory\Models\InventoryMovement;
 use Lahatre\Inventory\Models\InventoryStock;
 use Lahatre\Inventory\Models\InventoryTransaction;
 use Lahatre\Master\Contracts\MasterInterface;
 use Lahatre\Sale\Enums\FulfillmentStatus;
+use Lahatre\Sale\Enums\SaleStatus;
 use Lahatre\Sale\Models\Fulfillment;
 use Lahatre\Sale\Models\FulfillmentLine;
 use Lahatre\Sale\Models\FulfillmentLineLoss;
@@ -191,6 +193,62 @@ it('asks for a warehouse for a tracked item and none for an untracked one', func
     expect(lineOf($sale, $water)->delivered_quantity)->toBe(lineOf($sale, $water)->quantity)
         ->and(SaleLineSource::query()->where('sale_line_id', lineOf($sale, $water)->id)->exists())->toBeFalse();
 });
+
+it('goes on without stock for a line sold before its item tracked any', function (string $mode): void {
+    $water = saleStockedVariant('Water', $this->retail->id, isTracked: false);
+    $sale = approvedSaleWithSources($mode, [[$water, 10], [$this->rice, 1, $mode === 'bill_and_hold' ? [[$this->main, 1]] : null]]);
+    $line = lineOf($sale, $water);
+    expect($line->is_stock_tracked)->toBeNull();
+    $this->postJson("/v1/sale/sales/{$sale->id}/confirm")->assertNoContent();
+    $this->getJson("/v1/sale/sales/{$sale->id}?include=lines")
+        ->assertOk()
+        ->assertJsonPath('data.lines.0.is_stock_tracked', false)
+        ->assertJsonPath('data.lines.1.is_stock_tracked', true);
+    completedFulfillment($sale, [[$line, null, 7]]);
+
+    InventoryItem::query()->where('itemable_id', $water->id)->update(['stock_tracking_enabled' => true]);
+    saleStockLot($water, $this->main, 20);
+
+    draftFulfillment($sale, [[$line, $this->main, 3]])->assertUnprocessable()->assertJsonPath('code', 'sale.sources_on_untracked_items');
+    changeHeldSources($sale, $line, [[$this->main, 10]])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', $mode === 'bill_and_hold' ? 'sale.sources_on_untracked_items' : 'sale.sources_decided_by_fulfillments');
+    completedFulfillment($sale, [[$line, null, 3], [lineOf($sale, $this->rice), $this->main, 1]]);
+    expect($sale->refresh()->is_fully_delivered)->toBeTrue()
+        ->and(saleStockInKg($water, $this->main))->toBe(20.0);
+
+    $next = confirmedSaleWithSources('progress_billing', [[$water, 1]]);
+    draftFulfillment($next, [[lineOf($next, $water), null, 1]])->assertUnprocessable()->assertJsonPath('code', 'sale.fulfillment_warehouses_missing');
+})->with(['bill_and_hold', 'progress_billing']);
+
+it('refuses to confirm a sale whose item started or stopped tracking its stock since the approval, until its sources change', function (string $mode, bool $trackedAtApproval, string $code): void {
+    $flour = saleStockedVariant('Flour', $this->retail->id, isTracked: $trackedAtApproval);
+    $lot = saleStockLot($flour, $this->main, 5);
+    $sale = approvedSaleWithSources($mode, [[$flour, 5, $trackedAtApproval ? [[$this->main, 5]] : null]]);
+    InventoryItem::query()->where('itemable_id', $flour->id)->update(['stock_tracking_enabled' => !$trackedAtApproval]);
+
+    $this->postJson("/v1/sale/sales/{$sale->id}/confirm")->assertUnprocessable()->assertJsonPath('code', 'sale.confirmation_blocked')->assertJsonPath('context.blocked_by', $code);
+    expect($sale->refresh()->status)->toBe(SaleStatus::Approved)
+        ->and(lineOf($sale, $flour)->is_stock_tracked)->toBeNull();
+
+    changeHeldSources($sale, lineOf($sale, $flour), $trackedAtApproval ? [] : [[$this->main, 5]])->assertNoContent();
+    $this->postJson("/v1/sale/sales/{$sale->id}/confirm")->assertNoContent();
+    expect(lineOf($sale, $flour)->is_stock_tracked)->toBe(!$trackedAtApproval)
+        ->and($sale->refresh()->is_fully_delivered)->toBe($mode === 'counter')
+        ->and($lot->refresh()->remaining)->toBe($trackedAtApproval ? $lot->quantity : 0);
+})->with(['counter', 'bill_and_hold'])->with([
+    'stopped' => [true, 'sale.sources_on_untracked_items'],
+    'started' => [false, 'sale.sources_incomplete'],
+]);
+
+it('confirms a progress billing sale as its items are that day, since no source is set before', function (bool $trackedAtApproval): void {
+    $flour = saleStockedVariant('Flour', $this->retail->id, isTracked: $trackedAtApproval);
+    $sale = approvedSaleWithSources('progress_billing', [[$flour, 5]]);
+    InventoryItem::query()->where('itemable_id', $flour->id)->update(['stock_tracking_enabled' => !$trackedAtApproval]);
+
+    $this->postJson("/v1/sale/sales/{$sale->id}/confirm")->assertNoContent();
+    expect(lineOf($sale, $flour)->is_stock_tracked)->toBe(!$trackedAtApproval);
+})->with(['stopped' => [true], 'started' => [false]]);
 
 it('changes where the undelivered goods of an active bill and hold sale are held, keeping what was delivered', function (): void {
     $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 7, [[$this->main, 4], [$this->spare, 3]]]]);

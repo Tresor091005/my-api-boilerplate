@@ -74,7 +74,13 @@ final readonly class SaleSourceService
             throw SaleException::preferredSourcesNotAccepted($mode->value, $withPreferred->pluck('label')->values()->all());
         }
 
-        $this->assertSourcesUsable($sourcedLines, $organizationId);
+        $located = $withSources->merge($withPreferred);
+        if ($located->isEmpty()) {
+            return;
+        }
+
+        $this->assertSourcesUsable($located, $this->catalogInterface->trackedInventoryItems($organizationId, $located->pluck('catalog_item_id')));
+        $this->assertWarehousesActive($located->flatMap(fn (array $line): Collection => $line['sources']->merge($line['preferred_sources'])->pluck('stockLocationId')), $organizationId);
 
         $overSourced = $withSources->filter(fn (array $line): bool => $line['sources']->sum('quantity') > $line['quantity']);
         if ($overSourced->isNotEmpty()) {
@@ -137,9 +143,9 @@ final readonly class SaleSourceService
             'sources'           => $newSources->get($line->id) ?? $this->noSources(),
             'preferred_sources' => $this->noSources(),
         ]);
-        $this->assertSourcesUsable($sourcedLines, $organizationId, checksWarehouses: false);
+        $tracked = $this->stockItems($changedLines, $organizationId);
+        $this->assertSourcesUsable($sourcedLines, $tracked);
 
-        $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $changedLines->pluck('catalog_item_id'));
         $incomplete = $sourcedLines->filter(fn (array $line): bool => $tracked->has($line['catalog_item_id']) && $line['sources']->sum('quantity') !== $line['quantity']);
         if ($incomplete->isNotEmpty()) {
             throw SaleException::sourcesIncomplete($sale->number, $incomplete->pluck('label')->values()->all());
@@ -170,17 +176,8 @@ final readonly class SaleSourceService
         }
 
         $lines = $this->linesWithSources($sale, $organizationId);
-        $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $lines->pluck('catalog_item_id'));
-
-        $untracked = $lines->filter(fn (SaleLine $line): bool => $line->sources->isNotEmpty() && !$tracked->has($line->catalog_item_id));
-        if ($untracked->isNotEmpty()) {
-            throw SaleException::sourcesOnUntrackedItems($this->labels($untracked));
-        }
-
-        $incomplete = $lines->filter(fn (SaleLine $line): bool => $tracked->has($line->catalog_item_id) && $line->sources->sum('quantity') !== $line->quantity);
-        if ($incomplete->isNotEmpty()) {
-            throw SaleException::sourcesIncomplete($sale->number, $this->labels($incomplete));
-        }
+        $tracked = $this->stockItems($lines, $organizationId);
+        $this->assertLinesSourced($sale, $lines, $tracked);
 
         $transaction = $this->transaction($sale, $lines, $tracked, $type, "sale:{$sale->id}:preview", $organizationId);
         if ($transaction === null) {
@@ -195,6 +192,63 @@ final readonly class SaleSourceService
     }
 
     /**
+     * At confirmation, each line keeps for good whether its item tracks its stock: the item may
+     * change later, the sale goes on as it was made. An item that changed since the approval leaves
+     * its line without the sources it needs, or with sources it cannot use.
+     *
+     * @throws SaleException If the mode's seller commits the sources and a line's no longer fit its item.
+     */
+    public function keepStockTracking(Sale $sale, string $organizationId): void
+    {
+        $lines = $this->linesWithSources($sale, $organizationId);
+        $tracked = $this->stockItems($lines, $organizationId);
+        if ($sale->mode->flow()->sellerWritesSources()) {
+            $this->assertLinesSourced($sale, $lines, $tracked);
+        }
+
+        foreach ($lines->groupBy(fn (SaleLine $line): int => (int) $tracked->has($line->catalog_item_id)) as $isStockTracked => $group) {
+            SaleLine::query()
+                ->where('organization_id', $organizationId)
+                ->whereIn('id', $group->pluck('id'))
+                ->update(['is_stock_tracked' => (bool) $isStockTracked]);
+        }
+    }
+
+    /**
+     * The items of the lines whose goods move stock: sold while tracking it, and still tracking it.
+     * Before confirmation, only the item as it is now counts.
+     *
+     * @param  Collection<array-key, SaleLine>  $lines
+     * @return Collection<string, string> inventory item ids keyed by catalog item id
+     */
+    public function stockItems(Collection $lines, string $organizationId): Collection
+    {
+        return $this->catalogInterface->trackedInventoryItems(
+            $organizationId,
+            $lines->reject(fn (SaleLine $line): bool => $line->is_stock_tracked === false)->pluck('catalog_item_id'),
+        );
+    }
+
+    /**
+     * @param  Collection<int, SaleLine>  $lines  with their sources
+     * @param  Collection<string, string>  $tracked
+     *
+     * @throws SaleException If a line that moves no stock has sources, or one that does is not wholly sourced.
+     */
+    private function assertLinesSourced(Sale $sale, Collection $lines, Collection $tracked): void
+    {
+        $untracked = $lines->filter(fn (SaleLine $line): bool => $line->sources->isNotEmpty() && !$tracked->has($line->catalog_item_id));
+        if ($untracked->isNotEmpty()) {
+            throw SaleException::sourcesOnUntrackedItems($this->labels($untracked));
+        }
+
+        $incomplete = $lines->filter(fn (SaleLine $line): bool => $tracked->has($line->catalog_item_id) && $line->sources->sum('quantity') !== $line->quantity);
+        if ($incomplete->isNotEmpty()) {
+            throw SaleException::sourcesIncomplete($sale->number, $this->labels($incomplete));
+        }
+    }
+
+    /**
      * Runs the transaction confirmation takes from the sources, under the sale's reference.
      *
      * @throws SaleException If a warehouse is unavailable or the stock is short.
@@ -202,7 +256,7 @@ final readonly class SaleSourceService
     public function recordConfirmation(Sale $sale, TransactionType $type, string $transitionId, string $organizationId): void
     {
         $lines = $this->linesWithSources($sale, $organizationId);
-        $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $lines->pluck('catalog_item_id'));
+        $tracked = $this->stockItems($lines, $organizationId);
 
         $this->record($sale, $this->transaction($sale, $lines, $tracked, $type, "sale:{$sale->id}:confirm", $organizationId, metadata: ['sale_transition_id' => $transitionId]));
     }
@@ -231,7 +285,7 @@ final readonly class SaleSourceService
         }
 
         // what ready fulfillments hold stays blocked as it is: only the free part moves
-        $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $lines->pluck('catalog_item_id'));
+        $tracked = $this->stockItems($lines, $organizationId);
         $release = $this->transaction($sale, $lines, $tracked, TransactionType::Release, "sale:{$sale->id}:sources:{$transitionId}:release", $organizationId, $held, ['sale_transition_id' => $transitionId]);
         if ($release !== null) {
             $this->record($sale, $release);
@@ -569,24 +623,17 @@ final readonly class SaleSourceService
 
     /**
      * @param  Collection<int, SourcedLine>  $sourcedLines
+     * @param  Collection<string, string>  $tracked
      *
-     * @throws SaleException If an item with sources does not track stock, or a warehouse is unavailable.
+     * @throws SaleException If a line that moves no stock has sources.
      */
-    private function assertSourcesUsable(Collection $sourcedLines, string $organizationId, bool $checksWarehouses = true): void
+    private function assertSourcesUsable(Collection $sourcedLines, Collection $tracked): void
     {
-        $sourcedLines = $sourcedLines->filter(fn (array $line): bool => $line['sources']->isNotEmpty() || $line['preferred_sources']->isNotEmpty());
-        if ($sourcedLines->isEmpty()) {
-            return;
-        }
-
-        $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $sourcedLines->pluck('catalog_item_id'));
-        $untracked = $sourcedLines->reject(fn (array $line): bool => $tracked->has($line['catalog_item_id']));
+        $untracked = $sourcedLines
+            ->filter(fn (array $line): bool => $line['sources']->isNotEmpty() || $line['preferred_sources']->isNotEmpty())
+            ->reject(fn (array $line): bool => $tracked->has($line['catalog_item_id']));
         if ($untracked->isNotEmpty()) {
             throw SaleException::sourcesOnUntrackedItems($untracked->pluck('label')->values()->all());
-        }
-
-        if ($checksWarehouses) {
-            $this->assertWarehousesActive($sourcedLines->flatMap(fn (array $line): Collection => $line['sources']->merge($line['preferred_sources'])->pluck('stockLocationId')), $organizationId);
         }
     }
 
