@@ -270,7 +270,10 @@ what moves instead of testing the mode.
   records one, completed.
 - **Losses on the way** are declared when completing: goods that left the
   stock and never reached the customer (`lost_quantity`, `lost_cost` on the
-  fulfillment line, `loss_reason` on the fulfillment). No more stock moves;
+  fulfillment line, `loss_reason` on the fulfillment). They come from the lot
+  the loss names (`stock_id`), when it is known, or else from the last units the
+  line took, at the exact cost of each lot, kept in
+  `sale_fulfillment_line_losses`. No more stock moves;
   the sale owes them again (`delivered_quantity` and the source's delivered
   part count only what arrived). A `bill_and_hold` sale holds again in the
   same warehouse what is there (`held_again_quantity`); what is not leaves the
@@ -557,6 +560,7 @@ and must be reopened to be changed.
 | Changing sources in a status that no longer allows it, in `progress_billing`, or dropping what a source delivered or a ready fulfillment holds. | Keep each of those warehouses with at least that quantity. |
 | A fulfillment on a sale not active, or on a `counter` sale; a gesture its status does not allow. | Confirm the sale first; a `counter` sale was handed over at confirmation. |
 | A fulfillment line without a warehouse for a tracked item, outside the line's sources (`bill_and_hold`), or over what is left to deliver. | Name the warehouse, take from the sources, lower the quantity. |
+| A loss over what its line hands over, or over what it took from the lot named. | Lower the quantity lost, name another lot, or leave the lot out. |
 | Cancelling a sale whose goods moved in the stock. | Waits for returns. |
 
 The tax engine may also refuse with a `TaxException` when the taxes of a line

@@ -228,11 +228,13 @@ and they do not come back. They are known at the handover, so `complete`
 declares them; what the customer finds wrong afterwards is a return.
 
 - `complete` takes optional `losses` (`fulfillment_line_id`, `quantity` in the
-  unit sold in, never more than the line) and a `loss_reason`, required with
-  them. No other permission than `complete_fulfillment`.
-- The fulfillment line keeps `lost_quantity`, `lost_cost` (its share of
-  `total_cost`) and `held_again_quantity`; the fulfillment keeps
-  `loss_reason`.
+  unit sold in, never more than the line, and since 2026-12-25 an optional
+  `stock_id`, one loss per lot) and a `loss_reason`, required with them. No other
+  permission than `complete_fulfillment`.
+- The fulfillment line keeps `lost_quantity`, `lost_cost` and
+  `held_again_quantity`; the fulfillment keeps `loss_reason`. The cost is the real
+  one of the lots lost: those named, or else the last units out
+  ([return spec](return.md), section 4).
 - The `out` still takes every good, since all left. The sale counts as
   delivered only what arrived, and owes the rest again; `is_fully_delivered`
   follows.

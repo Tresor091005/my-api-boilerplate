@@ -51,6 +51,7 @@ return [
     'sale_not_active'                         => 'The sale :number is :status: only a confirmed, active sale hands goods over.',
     'fulfillment_not_in_status'               => 'The fulfillment :number is :status, and this gesture needs it :expected.',
     'loss_exceeds_lines'                      => 'More is declared lost on the fulfillment :number than it hands over for :items. Lower the quantities lost.',
+    'loss_outside_lots'                       => 'The fulfillment :number did not take that much from the lots named as lost for :items. Name lots it took, up to what it took of each, or leave the lot out.',
     'fulfillment_warehouses_missing'          => 'These items track stock, so the fulfillment must say which warehouse they leave from: :items.',
     'fulfillment_outside_sources'             => 'These items are taken from a warehouse that is not one of their sources: :items. Take them from where the sale set them aside, or change the sale\'s sources.',
     'fulfillment_exceeds_left'                => 'The fulfillment asks for more than is left to deliver of these items: :items. Lower the quantities.',

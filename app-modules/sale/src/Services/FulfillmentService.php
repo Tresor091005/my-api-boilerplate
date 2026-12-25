@@ -17,20 +17,24 @@ use Lahatre\Inventory\Enums\TransactionType;
 use Lahatre\Inventory\Exceptions\InsufficientStockException;
 use Lahatre\Inventory\Models\InventoryMovement;
 use Lahatre\Inventory\Models\InventoryTransaction;
+use Lahatre\Inventory\Services\CostBreakdown;
 use Lahatre\Master\Contracts\MasterInterface;
 use Lahatre\Sale\Data\FulfillmentCompletionData;
 use Lahatre\Sale\Data\FulfillmentData;
 use Lahatre\Sale\Data\FulfillmentLineData;
+use Lahatre\Sale\Data\FulfillmentLossData;
 use Lahatre\Sale\Enums\FulfillmentStatus;
 use Lahatre\Sale\Enums\SaleStatus;
 use Lahatre\Sale\Exceptions\SaleException;
 use Lahatre\Sale\Models\Fulfillment;
 use Lahatre\Sale\Models\FulfillmentLine;
+use Lahatre\Sale\Models\FulfillmentLineLoss;
 use Lahatre\Sale\Models\Sale;
 use Lahatre\Sale\Models\SaleLine;
 use Lahatre\Sale\Models\SaleLineSource;
 use Lahatre\Sale\Services\Fulfillment\FulfillmentFlow;
 use Lahatre\Shared\Services\BusinessNumberService;
+use Lahatre\Shared\Support\ProportionalSplit;
 
 /**
  * Hands the goods of a sale over, whatever its mode: the mode's flow says what moves in the stock
@@ -181,7 +185,7 @@ final readonly class FulfillmentService
      * and the lines and sources of the sale count what they delivered. Goods lost on the way left
      * the stock too, but the sale owes them again: see `loseOnTheWay`. Never moves stock twice.
      *
-     * @throws SaleException If the sale is not active, the fulfillment is not ready, more is lost than a line hands over, or the goods blocked fall short.
+     * @throws SaleException If the sale is not active, the fulfillment is not ready, more is lost than a line hands over or took from a lot named, or the goods blocked fall short.
      */
     public function complete(Sale $sale, Fulfillment $fulfillment, FulfillmentCompletionData $data): Fulfillment
     {
@@ -191,9 +195,9 @@ final readonly class FulfillmentService
             $lines = $this->saleSourceService->linesWithSources($sale, $organizationId)->keyBy('id');
             $lost = $this->lostOnTheWay($fulfillment, $lines, $data, $organizationId);
 
-            $this->takeOut($sale, $flow, $fulfillment, $lines, $flow->outReference($sale, $fulfillment), isFromBlocked: true, idempotencyKey: "sale_fulfillment:{$fulfillment->id}:complete", organizationId: $organizationId);
+            $out = $this->takeOut($sale, $flow, $fulfillment, $lines, $flow->outReference($sale, $fulfillment), isFromBlocked: true, idempotencyKey: "sale_fulfillment:{$fulfillment->id}:complete", organizationId: $organizationId);
             if ($lost->isNotEmpty()) {
-                $this->loseOnTheWay($sale, $flow, $fulfillment, $lines, $lost, (string) $data->lossReason, $organizationId);
+                $this->loseOnTheWay($sale, $flow, $fulfillment, $lines, $lost, $data, $out, $organizationId);
             }
 
             return $fulfillment;
@@ -351,11 +355,9 @@ final readonly class FulfillmentService
      */
     private function lostOnTheWay(Fulfillment $fulfillment, Collection $lines, FulfillmentCompletionData $data, string $organizationId): Collection
     {
-        $fulfillmentLines = $this->fulfillmentLines($fulfillment, $organizationId)->toBase()->keyBy('id')->filter(fn (FulfillmentLine $line): bool => $data->losses->has($line->id));
-        $lost = $fulfillmentLines->map(fn (FulfillmentLine $line): int => (int) $this->masterInterface->convertUnitToBase(
-            (string) $data->losses->get($line->id),
-            $lines->get($line->sale_line_id)->display_unit_code,
-        )['amount']);
+        $losses = $data->losses->groupBy('fulfillmentLineId');
+        $fulfillmentLines = $this->fulfillmentLines($fulfillment, $organizationId)->toBase()->keyBy('id')->filter(fn (FulfillmentLine $line): bool => $losses->has($line->id));
+        $lost = $fulfillmentLines->map(fn (FulfillmentLine $line): int => $this->baseQuantity($lines->get($line->sale_line_id), $losses->get($line->id)->sum('quantity')));
 
         $exceeding = $fulfillmentLines->filter(fn (FulfillmentLine $line): bool => $lost->get($line->id) > $line->quantity);
         if ($exceeding->isNotEmpty()) {
@@ -368,17 +370,29 @@ final readonly class FulfillmentService
     }
 
     /**
-     * Goods that left the stock but never reached the customer: each line keeps what it lost and its
-     * share of the cost, and the sale owes the goods again. A sale that held its goods sets aside
+     * Goods that left the stock but never reached the customer: each line keeps what it lost, from
+     * which lots and at what cost, and the sale owes the goods again. A sale that held its goods sets aside
      * again in the same warehouse what is there; what is not leaves the line's sources, for the
      * seller to source again.
      *
      * @param  Collection<string, SaleLine>  $lines
      * @param  Collection<string, int>  $lost  keyed by fulfillment line id, in the base unit
+     *
+     * @throws SaleException If a loss names a lot its line did not take, or less of it than is lost.
      */
-    private function loseOnTheWay(Sale $sale, FulfillmentFlow $flow, Fulfillment $fulfillment, Collection $lines, Collection $lost, string $reason, string $organizationId): void
+    private function loseOnTheWay(Sale $sale, FulfillmentFlow $flow, Fulfillment $fulfillment, Collection $lines, Collection $lost, FulfillmentCompletionData $data, ?InventoryTransaction $out, string $organizationId): void
     {
         $fulfillmentLines = $this->fulfillmentLines($fulfillment, $organizationId)->toBase()->keyBy('id');
+        $lots = $this->lostLots($fulfillment, $lines, $fulfillmentLines, $lost, $data->losses, $out);
+        $costs = $lots->groupBy('fulfillment_line_id')->map(fn (Collection $lots): int => (int) $lots->sum('total_cost'));
+        FulfillmentLineLoss::query()->insert($lots->map(fn (array $lot): array => [
+            'id'              => (string) Str::uuid7(),
+            'organization_id' => $organizationId,
+            ...$lot,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ])->all());
+
         $heldAgain = $flow->blockReference($sale, $fulfillment) === null
             ? $this->holdAgain($sale, $fulfillment, $lines, $fulfillmentLines, $lost, $organizationId)
             : collect();
@@ -389,7 +403,7 @@ final readonly class FulfillmentService
                 ->whereKey($id)
                 ->update([
                     'lost_quantity'       => $quantity,
-                    'lost_cost'           => $this->lostCost($fulfillmentLines->get($id), $quantity),
+                    'lost_cost'           => $costs->get($id),
                     'held_again_quantity' => $heldAgain->get($id),
                 ]);
         }
@@ -402,7 +416,7 @@ final readonly class FulfillmentService
         ])->values()->all(), $organizationId);
         $this->refreshFullyDelivered($sale, $organizationId);
 
-        $fulfillment->loss_reason = $reason;
+        $fulfillment->loss_reason = $data->lossReason;
         $fulfillment->save();
     }
 
@@ -444,7 +458,7 @@ final readonly class FulfillmentService
                 foreach ($shortage->shortages() as $short) {
                     $line = $movementLines->get((int) $short['movement']);
                     $whole = (int) floor((float) $short['available']);
-                    $available = (int) $this->masterInterface->convertUnitToBase((string) $whole, $lines->get($line->sale_line_id)->display_unit_code)['amount'];
+                    $available = $this->baseQuantity($lines->get($line->sale_line_id), $whole);
                     $wanted->put($line->id, min($wanted->get($line->id), $available));
                 }
             }
@@ -453,14 +467,65 @@ final readonly class FulfillmentService
         return $wanted;
     }
 
-    /** The share of the fulfillment line's cost the goods lost carry. */
-    private function lostCost(FulfillmentLine $line, int $lost): ?int
+    /**
+     * The lots the goods lost came from: those the losses name, then the last units each line took
+     * out. Each keeps its exact share of the cost of its lot.
+     *
+     * @param  Collection<string, SaleLine>  $lines
+     * @param  Collection<string, FulfillmentLine>  $fulfillmentLines  keyed by id
+     * @param  Collection<string, int>  $lost  keyed by fulfillment line id, in the base unit
+     * @param  Collection<int, FulfillmentLossData>  $losses
+     *
+     * @throws SaleException If a loss names a lot its line did not take, or less of it than is lost.
+     *
+     * @return Collection<int, array{fulfillment_line_id: string, out_movement_id: string, quantity: int, total_cost: int}>
+     */
+    private function lostLots(Fulfillment $fulfillment, Collection $lines, Collection $fulfillmentLines, Collection $lost, Collection $losses, ?InventoryTransaction $out): Collection
     {
-        if ($line->total_cost === null) {
-            return null;
+        $movements = collect($out?->movements)->sortByDesc('id')->groupBy(fn (InventoryMovement $movement): string => (string) $movement->metadata['sale_fulfillment_line_id']);
+        $named = $losses->whereNotNull('stockId')->groupBy('fulfillmentLineId');
+        $lots = collect();
+        $outside = [];
+
+        foreach ($lost as $id => $quantity) {
+            $line = $lines->get($fulfillmentLines->get($id)->sale_line_id);
+            $taken = $movements->get($id, collect())->keyBy('stock_id');
+            $perLot = $named->get($id, collect())->mapWithKeys(fn (FulfillmentLossData $loss): array => [(string) $loss->stockId => $this->baseQuantity($line, $loss->quantity)]);
+            if ($perLot->contains(fn (int $quantity, string $stockId): bool => $quantity > ($taken->get($stockId)->quantity ?? 0))) {
+                $outside[] = SaleSourceService::label($line->item_sku, $line->display_unit_code);
+
+                continue;
+            }
+
+            $unnamed = $quantity - (int) $perLot->sum();
+            foreach ($taken as $stockId => $movement) {
+                $last = min($unnamed, $movement->quantity - $perLot->get($stockId, 0));
+                $unnamed -= $last;
+                $perLot->put($stockId, $perLot->get($stockId, 0) + $last);
+            }
+
+            foreach ($perLot->filter() as $stockId => $lostQuantity) {
+                /** @var InventoryMovement $movement */
+                $movement = $taken->get($stockId);
+                $lots->push([
+                    'fulfillment_line_id' => $id,
+                    'out_movement_id'     => $movement->id,
+                    'quantity'            => $lostQuantity,
+                    'total_cost'          => CostBreakdown::cost(ProportionalSplit::pieces((array) $movement->cost_breakdown, held: $movement->quantity, taken: 0, taking: $lostQuantity)),
+                ]);
+            }
         }
 
-        return (int) bcdiv(bcmul((string) $line->total_cost, (string) $lost), (string) $line->quantity, 0);
+        if ($outside !== []) {
+            throw SaleException::lossOutsideLots($fulfillment->number, array_values(array_unique($outside)));
+        }
+
+        return $lots;
+    }
+
+    private function baseQuantity(SaleLine $line, int $quantity): int
+    {
+        return (int) $this->masterInterface->convertUnitToBase((string) $quantity, $line->display_unit_code)['amount'];
     }
 
     /**
@@ -533,8 +598,10 @@ final readonly class FulfillmentService
      * @param  Collection<string, SaleLine>  $lines  keyed by id, with their sources
      *
      * @throws SaleException If the stock is short.
+     *
+     * @return InventoryTransaction|null null when no stock moved
      */
-    private function takeOut(Sale $sale, FulfillmentFlow $flow, Fulfillment $fulfillment, Collection $lines, Model $reference, bool $isFromBlocked, string $idempotencyKey, string $organizationId, bool $errorsOnSaleSources = false): void
+    private function takeOut(Sale $sale, FulfillmentFlow $flow, Fulfillment $fulfillment, Collection $lines, Model $reference, bool $isFromBlocked, string $idempotencyKey, string $organizationId, bool $errorsOnSaleSources = false): ?InventoryTransaction
     {
         $fulfillmentLines = $this->fulfillmentLines($fulfillment, $organizationId);
         $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $lines->pluck('catalog_item_id'));
@@ -552,6 +619,8 @@ final readonly class FulfillmentService
         $fulfillment->completed_at = now();
         $fulfillment->completed_by = $this->currentMemberRoleId();
         $fulfillment->save();
+
+        return $recorded;
     }
 
     /**
@@ -858,7 +927,7 @@ final readonly class FulfillmentService
         return $data->lines->map(fn (FulfillmentLineData $line): array => [
             'sale_line_id'      => $line->saleLineId,
             'stock_location_id' => $line->stockLocationId,
-            'quantity'          => (int) $this->masterInterface->convertUnitToBase((string) $line->quantity, $lines->get($line->saleLineId)->display_unit_code)['amount'],
+            'quantity'          => $this->baseQuantity($lines->get($line->saleLineId), $line->quantity),
             'stock_ids'         => $line->stockIds,
         ])->values()->all();
     }

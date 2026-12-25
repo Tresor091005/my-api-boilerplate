@@ -261,7 +261,7 @@ function saleStockedVariant(string $name, string $priceLevelId, int $amount = 10
 }
 
 /** A lot of the variant in the warehouse, the quantity in kg. */
-function saleStockLot(ProductVariant $variant, StockLocation $warehouse, int $kilograms): InventoryStock
+function saleStockLot(ProductVariant $variant, StockLocation $warehouse, int $kilograms, ?int $totalCost = null): InventoryStock
 {
     $item = InventoryItem::query()->where('itemable_id', $variant->id)->firstOrFail();
     $quantity = (int) app(MasterInterface::class)->convertUnit((string) $kilograms, 'kg', $item->base_unit_code);
@@ -274,6 +274,7 @@ function saleStockLot(ProductVariant $variant, StockLocation $warehouse, int $ki
         'quantity'        => $quantity,
         'remaining'       => $quantity,
         'unit_cost'       => 1,
+        'total_cost'      => $totalCost ?? $quantity,
         'currency_code'   => 'XOF',
     ]);
 }

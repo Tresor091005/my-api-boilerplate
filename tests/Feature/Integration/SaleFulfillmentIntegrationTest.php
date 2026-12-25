@@ -9,12 +9,15 @@ use Lahatre\Catalog\Models\PriceLevel;
 use Lahatre\Catalog\Models\ProductVariant;
 use Lahatre\Catalog\Models\StockLocation;
 use Lahatre\Customer\Models\Customer;
+use Lahatre\Inventory\Enums\MovementType;
 use Lahatre\Inventory\Models\InventoryLocation;
+use Lahatre\Inventory\Models\InventoryMovement;
 use Lahatre\Inventory\Models\InventoryStock;
 use Lahatre\Inventory\Models\InventoryTransaction;
 use Lahatre\Sale\Enums\FulfillmentStatus;
 use Lahatre\Sale\Models\Fulfillment;
 use Lahatre\Sale\Models\FulfillmentLine;
+use Lahatre\Sale\Models\FulfillmentLineLoss;
 use Lahatre\Sale\Models\Sale;
 use Lahatre\Sale\Models\SaleLine;
 use Lahatre\Sale\Models\SaleLineSource;
@@ -99,7 +102,7 @@ function fulfillmentGesture(Sale $sale, string $fulfillmentId, string $gesture, 
 /**
  * Readies a draft and hands it over, some goods lost on the way.
  *
- * @param  list<array{0: StockLocation|null, 1: int}>  $losses  kg lost per warehouse of the fulfillment
+ * @param  list<array{0: StockLocation|null, 1: int, 2?: InventoryStock}>  $losses  kg lost per warehouse of the fulfillment, of a lot when named
  */
 function completedWithLosses(Sale $sale, array $lines, array $losses, string $reason = 'Broken on the way'): TestResponse
 {
@@ -110,6 +113,7 @@ function completedWithLosses(Sale $sale, array $lines, array $losses, string $re
         'loss_reason' => $reason,
         'losses'      => array_map(fn (array $loss): array => [
             'fulfillment_line_id' => FulfillmentLine::query()->where('fulfillment_id', $fulfillmentId)->where('stock_location_id', $loss[0]?->id)->value('id'),
+            'stock_id'            => ($loss[2] ?? null)?->id,
             'quantity'            => $loss[1],
         ], $losses),
     ]);
@@ -587,6 +591,67 @@ it('hands a progress billing fulfillment over with goods lost on the way, moving
     expect(riceAt($this->main))->toBe(['remaining' => 6.0, 'blocked' => 0.0])
         ->and(sourceOf($line, $this->main)->only(['quantity', 'delivered_quantity']))->toBe(['quantity' => $line->quantity, 'delivered_quantity' => 0])
         ->and($line->refresh()->delivered_quantity)->toBe(0);
+});
+
+it('takes the goods lost from the lot named, or else from the last units out, at the real cost of their lots', function (array $losses, array $lostLots): void {
+    $beans = saleStockedVariant('Beans', $this->retail->id);
+    $lots = [
+        'old' => saleStockLot($beans, $this->main, 5, totalCost: 500),
+        'new' => saleStockLot($beans, $this->main, 5, totalCost: 1001),
+    ];
+    $sale = confirmedSaleWithSources('progress_billing', [[$beans, 8]]);
+    $line = lineOf($sale, $beans);
+
+    // 8 kg leave: 5 at 500 from the old lot, 3 at 600 from the new one
+    $response = completedWithLosses($sale, [[$line, $this->main, 8]], array_map(
+        fn (array $loss): array => [$this->main, $loss[0], isset($loss[1]) ? $lots[$loss[1]] : null],
+        $losses,
+    ))->assertOk()->assertJsonPath('data.lines.0.total_cost', 1100);
+
+    $kept = FulfillmentLineLoss::query()->where('fulfillment_line_id', $response->json('data.lines.0.id'))->get();
+    expect($kept)->toHaveCount(count($lostLots))
+        ->and($response->json('data.lines.0.lost_cost'))->toBe(array_sum(array_column($lostLots, 1)));
+    foreach ($lostLots as $lot => [$quantity, $cost]) {
+        $movement = InventoryMovement::query()->where('movement_type', MovementType::Out)->where('stock_id', $lots[$lot]->id)->sole();
+        expect($kept->where('out_movement_id', $movement->id)->sole()->only(['quantity', 'total_cost']))->toBe([
+            'quantity'   => (int) ($line->quantity / 8 * $quantity),
+            'total_cost' => $cost,
+        ]);
+    }
+})->with([
+    'no lot named'          => [[[4]], ['new' => [3, 600], 'old' => [1, 100]]],
+    'a lot named, not all'  => [[[2, 'old'], [1]], ['old' => [2, 200], 'new' => [1, 200]]],
+    'the whole lot, and on' => [[[3, 'new'], [1]], ['new' => [3, 600], 'old' => [1, 100]]],
+]);
+
+it('refuses a loss naming a lot the line did not take, or more than it took of it, and hands nothing over', function (): void {
+    $beans = saleStockedVariant('Beans', $this->retail->id);
+    $old = saleStockLot($beans, $this->main, 5);
+    $new = saleStockLot($beans, $this->main, 5);
+    $untouched = saleStockLot($beans, $this->main, 5);
+    $sale = confirmedSaleWithSources('progress_billing', [[$beans, 8]]);
+    $line = lineOf($sale, $beans);
+
+    $response = completedWithLosses($sale, [[$line, $this->main, 8]], [[$this->main, 1, $untouched]])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.loss_outside_lots');
+    expect($response->json('message'))->toContain($line->item_sku);
+
+    $fulfillmentLine = FulfillmentLine::query()->where('sale_line_id', $line->id)->sole();
+    $loss = fn (InventoryStock $lot, int $quantity): array => ['fulfillment_line_id' => $fulfillmentLine->id, 'stock_id' => $lot->id, 'quantity' => $quantity];
+    fulfillmentGesture($sale, $fulfillmentLine->fulfillment_id, 'complete', ['loss_reason' => 'Broken', 'losses' => [$loss($new, 4)]])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.loss_outside_lots');
+    fulfillmentGesture($sale, $fulfillmentLine->fulfillment_id, 'complete', ['loss_reason' => 'Broken', 'losses' => [$loss($new, 1), $loss($new, 2)]])
+        ->assertJsonValidationErrors(['losses.1.stock_id']);
+
+    expect(saleStockInKg($beans, $this->main, 'blocked'))->toBe(8.0)
+        ->and($line->refresh()->delivered_quantity)->toBe(0)
+        ->and(FulfillmentLineLoss::query()->count())->toBe(0);
+
+    fulfillmentGesture($sale, $fulfillmentLine->fulfillment_id, 'complete', ['loss_reason' => 'Broken', 'losses' => [$loss($new, 3), $loss($old, 5)]])->assertOk();
+    expect($line->refresh()->delivered_quantity)->toBe(0)
+        ->and($fulfillmentLine->refresh()->lost_cost)->toBe($fulfillmentLine->total_cost);
 });
 
 it('cancels a fulfillment with losses back to how the sale stood, sources changed since or not', function (): void {

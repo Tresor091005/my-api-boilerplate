@@ -374,6 +374,15 @@ final class SaleException extends AssertionException
         );
     }
 
+    /** @param list<string> $labels "SKU (unit)" of each line whose loss names a lot it did not take, or less of it than is lost */
+    public static function lossOutsideLots(string $number, array $labels): self
+    {
+        return new self(
+            __('sale::exceptions.loss_outside_lots', ['number' => $number, 'items' => self::listed($labels)]),
+            ['number' => $number, 'items' => $labels],
+        );
+    }
+
     public static function stockMoved(string $number): self
     {
         return new self(

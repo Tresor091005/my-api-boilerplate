@@ -220,6 +220,7 @@ return [
     'sale.line_amount_too_large',
     'sale.lines_duplicated',
     'sale.loss_exceeds_lines',
+    'sale.loss_outside_lots',
     'sale.not_draft',
     'sale.payment_due_date_missing',
     'sale.payment_due_date_passed',

@@ -124,7 +124,7 @@ exactly what left.
 the user names when they know it, otherwise the last units out. A loss names a lot
 with an optional `stock_id`, one entry per lot, among those its line takes. What was
 lost is kept lot by lot (`sale_fulfillment_line_losses`: movement, quantity, cost).
-This replaces the average `lost_cost` keeps today.
+This replaces the average `lost_cost` kept before.
 
 **When the tracking of the item changed since the delivery**, completion finds it out
 by itself:
@@ -134,10 +134,9 @@ by itself:
 | Tracked | Not tracked | Only the counters of the sale move |
 | Not tracked | Tracked | Only the counters move: nothing left the stock, so there is no cost to come back at. A stock adjustment brings the goods in |
 
-**What inventory lacks.** The sale reaches inventory only through
-`InventoryInterface`, which records and reverses transactions but reads none. It
-needs one read: the movements of a list of transactions, with their cost breakdown
-and the current expiration date of their lots, in a fixed number of queries.
+**Reading the lots.** The sale reaches inventory only through `InventoryInterface`:
+`movementsOf` reads the movements of its transactions, with their cost breakdown and
+their lots, whose expiration date may have been corrected since.
 
 ## 5. Completing
 
@@ -244,8 +243,8 @@ shows its origins: delivery, lot, quantity, cost.
 
 ## 11. Steps
 
-1. Inventory: read the movements of transactions.
-2. Losses on the way at the real cost of their lots.
+1. Inventory: read the movements of transactions. Built.
+2. Losses on the way at the real cost of their lots. Built.
 3. Returns in `progress_billing`: draft, completion, cancellation, and the guard on
    cancelling a fulfillment.
 4. Returns in `bill_and_hold`: blocking again, and the sources.
