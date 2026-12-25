@@ -141,6 +141,15 @@ class Sale extends Model
             ->orderBy('id');
     }
 
+    /** @return HasMany<SaleReturn, $this> */
+    public function returns(): HasMany
+    {
+        return $this->hasMany(SaleReturn::class)
+            ->where('sale_returns.organization_id', currentOrganizationId())
+            ->orderBy('created_at')
+            ->orderBy('id');
+    }
+
     /** @return HasMany<SaleTransition, $this> */
     public function transitions(): HasMany
     {

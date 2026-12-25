@@ -26,6 +26,9 @@ use Lahatre\Inventory\Models\InventoryItem;
 use Lahatre\Inventory\Models\InventoryStock;
 use Lahatre\Master\Contracts\MasterInterface;
 use Lahatre\Master\Models\Currency;
+use Lahatre\Sale\Models\FulfillmentLine;
+use Lahatre\Sale\Models\Sale;
+use Lahatre\Sale\Models\SaleLine;
 use Lahatre\Shared\Support\ModelFinder;
 use Pest\TestSuite;
 use Symfony\Component\Finder\SplFileInfo;
@@ -289,4 +292,85 @@ function saleStockInKg(ProductVariant $variant, StockLocation $warehouse, string
         ->sum($column);
 
     return (float) app(MasterInterface::class)->convertUnit($base, $item->base_unit_code, 'kg');
+}
+
+/**
+ * An approved sale to the test's customer at its retail level; each line is [variant, kg, [[warehouse, kg, chosen lot], ...]].
+ *
+ * @param  list<array{0: ProductVariant, 1: int, 2?: list<array{0: StockLocation, 1: int, 2?: InventoryStock}>}>  $lines
+ */
+function approvedSaleWithSources(string $mode, array $lines): Sale
+{
+    $saleId = (string) test()->postJson('/v1/sale/sales?response=resource', [
+        'customer_id' => test()->customer->id,
+        'mode'        => $mode,
+        'lines'       => pricedSaleLines(array_map(fn (array $line): array => array_filter([
+            'catalog_item_id' => $line[0]->id,
+            'unit_code'       => 'kg',
+            'quantity'        => $line[1],
+            'sources'         => isset($line[2]) ? array_map(fn (array $source): array => ['stock_location_id' => $source[0]->id, 'quantity' => $source[1], 'stock_ids' => isset($source[2]) ? [$source[2]->id] : null], $line[2]) : null,
+        ], fn (mixed $value): bool => $value !== null), $lines), test()->retail->id),
+    ])->assertCreated()->json('data.id');
+    test()->postJson("/v1/sale/sales/{$saleId}/validate", ['version' => 1])->assertNoContent();
+
+    return Sale::query()->findOrFail($saleId);
+}
+
+function confirmedSaleWithSources(string $mode, array $lines): Sale
+{
+    $sale = approvedSaleWithSources($mode, $lines);
+    test()->postJson("/v1/sale/sales/{$sale->id}/confirm")->assertNoContent();
+
+    return $sale->refresh();
+}
+
+function lineOf(Sale $sale, ProductVariant $variant): SaleLine
+{
+    return SaleLine::query()->where('sale_id', $sale->id)->where('catalog_item_id', $variant->id)->firstOrFail();
+}
+
+/** @param list<array{0: SaleLine, 1: StockLocation|null, 2: int}> $lines */
+function draftFulfillment(Sale $sale, array $lines): TestResponse
+{
+    return test()->postJson("/v1/sale/sales/{$sale->id}/fulfillments?response=resource&include=lines", [
+        'lines' => array_map(fn (array $line): array => array_filter([
+            'sale_line_id'      => $line[0]->id,
+            'stock_location_id' => $line[1]?->id,
+            'quantity'          => $line[2],
+        ], fn (mixed $value): bool => $value !== null), $lines),
+    ]);
+}
+
+function fulfillmentGesture(Sale $sale, string $fulfillmentId, string $gesture, array $body = []): TestResponse
+{
+    return test()->postJson("/v1/sale/sales/{$sale->id}/fulfillments/{$fulfillmentId}/{$gesture}?response=resource", $body);
+}
+
+/**
+ * Readies a draft and hands it over, some goods lost on the way.
+ *
+ * @param  list<array{0: StockLocation|null, 1: int, 2?: InventoryStock}>  $losses  kg lost per warehouse of the fulfillment, of a lot when named
+ */
+function completedWithLosses(Sale $sale, array $lines, array $losses, string $reason = 'Broken on the way'): TestResponse
+{
+    $fulfillmentId = (string) draftFulfillment($sale, $lines)->assertCreated()->json('data.id');
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertOk();
+
+    return test()->postJson("/v1/sale/sales/{$sale->id}/fulfillments/{$fulfillmentId}/complete?response=resource&include=lines", [
+        'loss_reason' => $reason,
+        'losses'      => array_map(fn (array $loss): array => [
+            'fulfillment_line_id' => FulfillmentLine::query()->where('fulfillment_id', $fulfillmentId)->where('stock_location_id', $loss[0]?->id)->value('id'),
+            'stock_id'            => ($loss[2] ?? null)?->id,
+            'quantity'            => $loss[1],
+        ], $losses),
+    ]);
+}
+
+function completedFulfillment(Sale $sale, array $lines): string
+{
+    $fulfillmentId = (string) draftFulfillment($sale, $lines)->assertCreated()->json('data.id');
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertOk();
+    fulfillmentGesture($sale, $fulfillmentId, 'complete')->assertOk();
+
+    return $fulfillmentId;
 }

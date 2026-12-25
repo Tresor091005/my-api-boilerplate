@@ -141,6 +141,27 @@ it('adds up after a piece was given back when what is left is split', function (
         ->and($second + $firstAgain)->toBe(17);
 });
 
+it('leaves the parts of a lot less the pieces that went, nested ones too, down to nothing', function (): void {
+    $lot = [
+        ['family' => 'base', 'amount' => 100],
+        ['item_id' => 'rice', 'parts' => [['family' => 'base', 'amount' => 50], ['family' => 'charge', 'code' => 'transport', 'amount' => -7]]],
+    ];
+
+    $first = ProportionalSplit::pieces($lot, held: 3, taken: 0, taking: 1);
+    $left = ProportionalSplit::without($lot, $first);
+    $rest = ProportionalSplit::pieces($left, held: 2, taken: 0, taking: 2);
+
+    expect($left)->toBe([
+        ['family' => 'base', 'amount' => 67],
+        ['item_id' => 'rice', 'parts' => [['family' => 'base', 'amount' => 34], ['family' => 'charge', 'code' => 'transport', 'amount' => -4]]],
+    ])
+        ->and($rest)->toBe($left)
+        ->and(ProportionalSplit::without($left, $rest))->toBe([
+            ['family' => 'base', 'amount' => 0],
+            ['item_id' => 'rice', 'parts' => [['family' => 'base', 'amount' => 0], ['family' => 'charge', 'code' => 'transport', 'amount' => 0]]],
+        ]);
+});
+
 it('splits by weights when the quantities stand for them', function (): void {
     expect(ProportionalSplit::piece(600, held: 696, taken: 0, taking: 660))->toBe(568)
         ->and(ProportionalSplit::piece(600, held: 696, taken: 660, taking: 36))->toBe(32);

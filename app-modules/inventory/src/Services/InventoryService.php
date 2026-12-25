@@ -248,7 +248,7 @@ class InventoryService implements InventoryInterface
         return InventoryMovement::query()
             ->where('organization_id', currentOrganizationId())
             ->whereIn('transaction_id', $transactionIds)
-            ->with('stock')
+            ->with(['stock', 'item'])
             ->orderBy('id')
             ->get();
     }

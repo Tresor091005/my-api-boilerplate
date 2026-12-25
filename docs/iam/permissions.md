@@ -199,14 +199,15 @@ The sale module declares `sale_sale.view`, `create`, `update`, `approve`
 (approve and reject), `confirm`, `cancel`, `keep_approved_prices` (selling
 at the approved prices when the catalog moved since; it alone does not grant
 `view`, it comes on top of `confirm`), `change_sources` (replacing
-where the goods of a validated sale leave from) and the fulfillment gestures, and `sale_setting.view` and
+where the goods of a validated sale leave from), the fulfillment gestures and the return gestures, and `sale_setting.view` and
 `update`. Writing a draft and validating, reopening or abandoning a sale need
 `sale_sale.update`. A sale is never deleted, so there is no
 `sale_sale.delete`. Fulfillments are gestures on the sale:
 `create_fulfillment`, `update_fulfillment`, `delete_fulfillment`,
 `prepare_fulfillment` (ready and back to draft), `complete_fulfillment` and
-`cancel_fulfillment` (erasing a completed one recorded by mistake); reading them is `sale_sale.view`, implied by any of these. Lines, their
-sources, fulfillments and transitions have no permission of their own.
+`cancel_fulfillment` (erasing a completed one recorded by mistake); reading them is `sale_sale.view`, implied by any of these. Returns are too:
+`create_return`, `update_return`, `delete_return`, `complete_return` and `cancel_return`. Lines, their
+sources, fulfillments, returns and transitions have no permission of their own.
 See the [sale module](../modules/sale.md#permissions).
 
 ## 5. Checking a permission

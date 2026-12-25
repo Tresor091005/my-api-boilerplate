@@ -86,6 +86,7 @@ it('creates exactly the permissions the policies declare', function (): void {
             'sale_sale.approve', 'sale_sale.confirm', 'sale_sale.cancel', 'sale_sale.keep_approved_prices', 'sale_sale.change_sources',
             'sale_sale.create_fulfillment', 'sale_sale.update_fulfillment', 'sale_sale.delete_fulfillment',
             'sale_sale.prepare_fulfillment', 'sale_sale.complete_fulfillment', 'sale_sale.cancel_fulfillment',
+            'sale_sale.create_return', 'sale_sale.update_return', 'sale_sale.delete_return', 'sale_sale.complete_return', 'sale_sale.cancel_return',
         ])
         ->and(Permission::query()->where('name', 'like', 'sale_line.%')->exists())->toBeFalse()
         ->and(Permission::query()->where('name', 'like', 'billing_checkout.%')->exists())->toBeFalse();

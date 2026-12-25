@@ -284,7 +284,35 @@ what moves instead of testing the mode.
   what their line still lacks, and the sale releases what it holds beyond
   what its sources still owe.
 - **Cancel** is refused once goods moved: blocked by the sale, or taken or
-  blocked by a ready or completed fulfillment.
+  blocked by a ready or completed fulfillment, even when they all came back.
+
+## Returns
+
+The full design is in [the return spec](../../app-modules/sale/docs/specs/return.md).
+Only a `progress_billing` sale takes returns for now; the two other modes follow.
+
+A return (`sale_returns`, `RT-{YEAR}-{SEQ}`) records goods that come back after a
+delivery done right. What comes back is owed again, and a new fulfillment serves
+it.
+
+- **Lines** (`sale_return_lines`): the sale line, the warehouse the goods come
+  back to, the quantity, and, when someone knows them, the delivery
+  (`fulfillment_id`) and the lot (`stock_id`, with its delivery) they came from.
+- **Statuses**: `draft` (moves and holds nothing, changed or deleted freely),
+  `completed`, `cancelled`. Quantities are checked when a draft is written and
+  again at completion.
+- **Which goods**: lines that name a lot are served first, then those that name a
+  delivery, then the others from the latest delivery, its last lot first. What was
+  lost on the way or already came back is left out (`DeliveredGoods`).
+- **Completing** brings the goods in free, each origin as a lot of its own: the
+  exact cost it left at, and the date its former lot has now. What each line took
+  back, delivery by delivery and lot by lot, is kept in
+  `sale_return_line_origins` and rendered with `include=lines.origins`. Line and
+  source stop counting the goods as delivered (`DeliveryCounterService`).
+- **An item whose tracking changed since the delivery** moves no stock: only the
+  counters of the sale follow.
+- **Cancelling** a return recorded by mistake, with a reason, takes the goods out
+  again and counts them as delivered; it is final.
 
 ## What a sale holds
 
@@ -353,9 +381,11 @@ sale, until a global audit trail exists. The sale keeps `created_by`, the
 member role that wrote the draft: only that member replaces it, under any of
 their roles. A fulfillment keeps `created_by`, `ready_by` (the last one to make
 it ready), `completed_by`, `cancelled_by` with its `cancellation_reason`, and
-the `loss_reason` given at completion. Every inventory transaction of the sale names its
+the `loss_reason` given at completion. A return keeps `created_by`,
+`completed_by`, and `cancelled_by` with its `cancellation_reason`. Every inventory transaction of the sale names its
 gesture in its `metadata`: `sale_transition_id` for confirmation and
-`change_sources`, `sale_fulfillment_id` for a fulfillment. It has no limit per
+`change_sources`, `sale_fulfillment_id` for a fulfillment, `sale_return_id` for a
+return. It has no limit per
 sale.
 
 ### On the customer
@@ -516,7 +546,9 @@ rejecting. A sale is never deleted, so there is no `sale_sale.delete`.
 `sale_sale` also carries the fulfillment gestures: `create_fulfillment`,
 `update_fulfillment`, `delete_fulfillment`, `prepare_fulfillment` (ready and
 back to draft), `complete_fulfillment` and `cancel_fulfillment`; reading fulfillments is
-`sale_sale.view`. `sale_line`, its sources, `sale_fulfillment` and
+`sale_sale.view`. It carries the return gestures too: `create_return`,
+`update_return`, `delete_return`, `complete_return` and `cancel_return`.
+`sale_line`, its sources, `sale_fulfillment`, `sale_return` and
 `sale_transition` have no policy and no permission. See
 [IAM permissions](../iam/permissions.md).
 
@@ -561,7 +593,13 @@ and must be reopened to be changed.
 | A fulfillment on a sale not active, or on a `counter` sale; a gesture its status does not allow. | Confirm the sale first; a `counter` sale was handed over at confirmation. |
 | A fulfillment line without a warehouse for a tracked item, outside the line's sources (`bill_and_hold`), or over what is left to deliver. | Name the warehouse, take from the sources, lower the quantity. |
 | A loss over what its line hands over, or over what it took from the lot named. | Lower the quantity lost, name another lot, or leave the lot out. |
-| Cancelling a sale whose goods moved in the stock. | Waits for returns. |
+| Cancelling a sale whose goods moved in the stock. | None yet, even once they all came back: waits for the correction of the sale. |
+| Cancelling a fulfillment some of whose goods came back. | Cancel the return first. |
+| A return on a sale not active, or not in `progress_billing`; a gesture its status does not allow. | None: a sale not active delivers nothing. |
+| A return taking back more than was delivered and has not come back, or than the delivery or lot it names has left. | Lower the quantity, name another one, or none. |
+| A return line without a warehouse for goods that enter the stock, with one for an item that tracks none, or with an inactive one. | Name an active warehouse, or leave it out. |
+| Cancelling a return whose goods left the stock since, or are blocked for something else. | Record a fulfillment of the same quantity: the sale owes them again. |
+| Cancelling a return whose goods were delivered again, or that a ready fulfillment holds. | Cancel that fulfillment, or take it back to draft, first. |
 
 The tax engine may also refuse with a `TaxException` when the taxes of a line
 cannot be calculated; see the [tax module](tax.md).
@@ -578,7 +616,8 @@ cannot be calculated; see the [tax module](tax.md).
 - Invoices, with document-level rounding (per invoice and rate) on top of the
   per-bracket rounding; then payments and their allocation; then fulfillment
   taking stock out, which needs both to check the paid share; then credit
-  notes, returns, refunds and adjustments.
+  notes, refunds and adjustments. Returns exist in `progress_billing` and create
+  no credit note yet.
 - A payment belongs to the customer who paid, not to a sale or an invoice.
   Allocations apply it to invoices: one payment may settle several invoices,
   one invoice may be settled by several payments, and what is left
@@ -589,8 +628,8 @@ cannot be calculated; see the [tax module](tax.md).
 - Completing a fulfillment will check the paid share once payments exist.
   Goods coming back after a delivery done right go through a return, never
   through an edit of a completed fulfillment; cancelling one only erases a
-  delivery that never happened, and a fulfillment with a return will no longer
-  be cancelled.
+  delivery that never happened, and one with a completed return is not
+  cancelled.
 - Corrections stay distinct: a credit note corrects an invoice, a return
   takes back delivered quantities, a refund is money actually given back,
   and reversing a payment voids a mistaken one without claiming a refund.

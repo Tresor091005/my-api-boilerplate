@@ -28,6 +28,11 @@ it('classifies every route with multiple implicit bindings', function (): void {
         'lahatre.sale.sales.fulfillments.unready'           => 'fulfillment',
         'lahatre.sale.sales.fulfillments.complete'          => 'fulfillment',
         'lahatre.sale.sales.fulfillments.cancel'            => 'fulfillment',
+        'lahatre.sale.sales.returns.show'                   => 'return',
+        'lahatre.sale.sales.returns.update'                 => 'return',
+        'lahatre.sale.sales.returns.destroy'                => 'return',
+        'lahatre.sale.sales.returns.complete'               => 'return',
+        'lahatre.sale.sales.returns.cancel'                 => 'return',
     ];
 
     /** Parameters resolved on their own, their relationship checked by a service instead of a child binding. */

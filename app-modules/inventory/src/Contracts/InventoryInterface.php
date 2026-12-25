@@ -105,7 +105,8 @@ interface InventoryInterface
 
     /**
      * The movements of transactions, one per lot touched, in the order they were recorded. Each has
-     * its `stock`, whose expiration date may have been corrected since the movement kept it.
+     * its `item`, and its `stock`, whose expiration date may have been corrected since the movement
+     * kept it.
      *
      * @param  list<string>  $transactionIds
      * @return Collection<int, InventoryMovement>

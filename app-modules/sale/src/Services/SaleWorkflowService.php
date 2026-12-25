@@ -172,7 +172,7 @@ final readonly class SaleWorkflowService
 
     /**
      * Moves an active or completed sale to `cancelling`; only the system makes it `cancelled`. Refused once
-     * its goods moved in the stock, until returns exist.
+     * its goods moved in the stock, even when a return brought them all back.
      *
      * @throws SaleException If the sale is neither active nor completed, or its goods moved in the stock.
      */

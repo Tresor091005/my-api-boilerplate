@@ -383,6 +383,66 @@ final class SaleException extends AssertionException
         );
     }
 
+    public static function returnsNotTaken(string $number, string $mode): self
+    {
+        return new self(
+            __('sale::exceptions.returns_not_taken', ['number' => $number, 'mode' => $mode]),
+            ['number' => $number, 'mode' => $mode],
+        );
+    }
+
+    public static function returnNotInStatus(string $number, string $status, string $expected): self
+    {
+        return new self(
+            __('sale::exceptions.return_not_in_status', ['number' => $number, 'status' => $status, 'expected' => $expected]),
+            ['number' => $number, 'status' => $status, 'expected' => $expected],
+        );
+    }
+
+    /** @param list<string> $labels "SKU (unit)" of each line whose item tracks stock but names no warehouse */
+    public static function returnWarehousesMissing(array $labels): self
+    {
+        return new self(
+            __('sale::exceptions.return_warehouses_missing', ['items' => self::listed($labels)]),
+            ['items' => $labels],
+        );
+    }
+
+    /** @param list<string> $labels "SKU (unit)" of each line taking back more than the customer still has, or than the delivery or lot it names gave */
+    public static function returnExceedsDelivered(array $labels): self
+    {
+        return new self(
+            __('sale::exceptions.return_exceeds_delivered', ['items' => self::listed($labels)]),
+            ['items' => $labels],
+        );
+    }
+
+    /** @param list<string> $labels "SKU (unit)" of each line that would count more than it sold */
+    public static function returnDeliveredAgain(string $number, array $labels): self
+    {
+        return new self(
+            __('sale::exceptions.return_delivered_again', ['number' => $number, 'items' => self::listed($labels)]),
+            ['number' => $number, 'items' => $labels],
+        );
+    }
+
+    public static function returnGoodsUsed(string $number): self
+    {
+        return new self(
+            __('sale::exceptions.return_goods_used', ['number' => $number]),
+            ['number' => $number],
+        );
+    }
+
+    /** @param list<string> $returnNumbers */
+    public static function fulfillmentReturned(string $number, array $returnNumbers): self
+    {
+        return new self(
+            __('sale::exceptions.fulfillment_returned', ['number' => $number, 'returns' => self::listed($returnNumbers)]),
+            ['number' => $number, 'returns' => $returnNumbers],
+        );
+    }
+
     public static function stockMoved(string $number): self
     {
         return new self(

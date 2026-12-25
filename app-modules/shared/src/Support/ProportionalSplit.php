@@ -56,6 +56,26 @@ final class ProportionalSplit
     }
 
     /**
+     * The parts left once a piece taken from them is gone.
+     *
+     * @param  array<array-key, array<string, mixed>>  $parts
+     * @param  array<array-key, array<string, mixed>>  $piece  as `pieces` returned it
+     * @return array<array-key, array<string, mixed>>
+     */
+    public static function without(array $parts, array $piece): array
+    {
+        foreach ($parts as $key => $part) {
+            if (array_key_exists('parts', $part)) {
+                $parts[$key]['parts'] = self::without($part['parts'], $piece[$key]['parts']);
+            } else {
+                $parts[$key]['amount'] -= $piece[$key]['amount'];
+            }
+        }
+
+        return $parts;
+    }
+
+    /**
      * @param  array<array-key, mixed>  $parts
      * @return array<array-key, array<string, mixed>>
      */

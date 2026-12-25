@@ -208,7 +208,7 @@ for `counter`.
 | A lot the delivery named did not take | Leave the lot out |
 | A warehouse that is inactive | Choose another one |
 | `bill_and_hold`: a warehouse that would be the line's 21st source (a line has 20 at most) | Choose one of the 20 |
-| Cancelling a return whose goods left the stock since | Record a fulfillment of the same quantity: the sale owes them again |
+| Cancelling a return whose goods left the stock since, or are blocked for something else | Record a fulfillment of the same quantity: the sale owes them again |
 | Cancelling a return when the sale would then have delivered more than it sold, its ready fulfillments included | Cancel that fulfillment, or take it back to draft, first |
 | Cancelling a fulfillment some of whose goods came back | Cancel the return first |
 
@@ -246,6 +246,7 @@ shows its origins: delivery, lot, quantity, cost.
 1. Inventory: read the movements of transactions. Built.
 2. Losses on the way at the real cost of their lots. Built.
 3. Returns in `progress_billing`: draft, completion, cancellation, and the guard on
-   cancelling a fulfillment.
+   cancelling a fulfillment. Built; the two other modes are refused until steps 4
+   and 5.
 4. Returns in `bill_and_hold`: blocking again, and the sources.
 5. `counter` becoming `bill_and_hold`.

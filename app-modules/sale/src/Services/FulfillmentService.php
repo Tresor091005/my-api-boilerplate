@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Lahatre\Sale\Services;
 
-use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +23,7 @@ use Lahatre\Sale\Data\FulfillmentData;
 use Lahatre\Sale\Data\FulfillmentLineData;
 use Lahatre\Sale\Data\FulfillmentLossData;
 use Lahatre\Sale\Enums\FulfillmentStatus;
+use Lahatre\Sale\Enums\SaleReturnStatus;
 use Lahatre\Sale\Enums\SaleStatus;
 use Lahatre\Sale\Exceptions\SaleException;
 use Lahatre\Sale\Models\Fulfillment;
@@ -32,6 +32,8 @@ use Lahatre\Sale\Models\FulfillmentLineLoss;
 use Lahatre\Sale\Models\Sale;
 use Lahatre\Sale\Models\SaleLine;
 use Lahatre\Sale\Models\SaleLineSource;
+use Lahatre\Sale\Models\SaleReturn;
+use Lahatre\Sale\Services\Concerns\LocksSale;
 use Lahatre\Sale\Services\Fulfillment\FulfillmentFlow;
 use Lahatre\Shared\Services\BusinessNumberService;
 use Lahatre\Shared\Support\ProportionalSplit;
@@ -44,8 +46,11 @@ use Lahatre\Shared\Support\ProportionalSplit;
  */
 final readonly class FulfillmentService
 {
+    use LocksSale;
+
     public function __construct(
         private SaleSourceService $saleSourceService,
+        private DeliveryCounterService $deliveryCounterService,
         private CatalogInterface $catalogInterface,
         private InventoryInterface $inventoryInterface,
         private MasterInterface $masterInterface,
@@ -210,7 +215,7 @@ final readonly class FulfillmentService
      * no longer count them. A mode that hands everything over at confirmation has no fulfillment to
      * cancel; the sale is cancelled instead.
      *
-     * @throws SaleException If the sale is not active or takes no fulfillment, the fulfillment is not completed, or one of its warehouses is closed.
+     * @throws SaleException If the sale is not active or takes no fulfillment, the fulfillment is not completed, some of its goods came back, or one of its warehouses is closed.
      */
     public function cancel(Sale $sale, Fulfillment $fulfillment, string $reason): Fulfillment
     {
@@ -218,6 +223,7 @@ final readonly class FulfillmentService
             $flow = $this->flowTakingFulfillments($sale);
             $fulfillment = $this->lockedFulfillment($sale, $fulfillment, FulfillmentStatus::Completed, $organizationId);
             $fulfillmentLines = $this->fulfillmentLines($fulfillment, $organizationId);
+            $this->assertNothingReturned($fulfillment, $fulfillmentLines, $organizationId);
             $lines = $this->saleSourceService->linesWithSources($sale, $organizationId)->keyBy('id');
             $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $lines->pluck('catalog_item_id'));
 
@@ -236,13 +242,12 @@ final readonly class FulfillmentService
             $this->record($sale, $this->transaction($sale, $fulfillment, $lines, $release->filter(fn (FulfillmentLine $line): bool => $line->quantity > 0)->values(), $tracked, TransactionType::Release, $reference ?? $sale, "sale_fulfillment:{$fulfillment->id}:cancel:release", $organizationId, keepsLots: false));
 
             $this->giveBackToSources($fulfillmentLines, $restored, $organizationId);
-            $this->uncountDeliveries($sale, $fulfillmentLines->map(fn (FulfillmentLine $line): array => [
+            $this->deliveryCounterService->uncount($sale, $fulfillmentLines->map(fn (FulfillmentLine $line): array => [
                 'sale_line_id'      => $line->sale_line_id,
                 'stock_location_id' => $line->stock_location_id,
                 'delivered'         => $line->quantity - $line->lost_quantity,
                 'source_quantity'   => $reference === null ? 0 : $line->quantity,
             ])->values()->all(), $organizationId);
-            $this->refreshFullyDelivered($sale, $organizationId);
 
             $fulfillment->status = FulfillmentStatus::Cancelled;
             $fulfillment->cancelled_at = now();
@@ -252,6 +257,28 @@ final readonly class FulfillmentService
 
             return $fulfillment;
         });
+    }
+
+    /**
+     * Goods that came back are in the stock already: erasing their delivery would bring them in twice.
+     *
+     * @param  Collection<int, FulfillmentLine>  $fulfillmentLines
+     *
+     * @throws SaleException If a completed return took goods of the fulfillment back.
+     */
+    private function assertNothingReturned(Fulfillment $fulfillment, Collection $fulfillmentLines, string $organizationId): void
+    {
+        $returnNumbers = SaleReturn::query()
+            ->where('organization_id', $organizationId)
+            ->where('sale_id', $fulfillment->sale_id)
+            ->where('status', SaleReturnStatus::Completed)
+            ->whereHas('lines.origins', fn ($query) => $query->whereIn('fulfillment_line_id', $fulfillmentLines->pluck('id')))
+            ->orderBy('number')
+            ->pluck('number');
+
+        if ($returnNumbers->isNotEmpty()) {
+            throw SaleException::fulfillmentReturned($fulfillment->number, $returnNumbers->all());
+        }
     }
 
     /**
@@ -357,7 +384,7 @@ final readonly class FulfillmentService
     {
         $losses = $data->losses->groupBy('fulfillmentLineId');
         $fulfillmentLines = $this->fulfillmentLines($fulfillment, $organizationId)->toBase()->keyBy('id')->filter(fn (FulfillmentLine $line): bool => $losses->has($line->id));
-        $lost = $fulfillmentLines->map(fn (FulfillmentLine $line): int => $this->baseQuantity($lines->get($line->sale_line_id), $losses->get($line->id)->sum('quantity')));
+        $lost = $fulfillmentLines->map(fn (FulfillmentLine $line): int => $this->saleSourceService->baseQuantity($lines->get($line->sale_line_id), $losses->get($line->id)->sum('quantity')));
 
         $exceeding = $fulfillmentLines->filter(fn (FulfillmentLine $line): bool => $lost->get($line->id) > $line->quantity);
         if ($exceeding->isNotEmpty()) {
@@ -408,13 +435,12 @@ final readonly class FulfillmentService
                 ]);
         }
 
-        $this->uncountDeliveries($sale, $lost->map(fn (int $quantity, string $id): array => [
+        $this->deliveryCounterService->uncount($sale, $lost->map(fn (int $quantity, string $id): array => [
             'sale_line_id'      => $fulfillmentLines->get($id)->sale_line_id,
             'stock_location_id' => $fulfillmentLines->get($id)->stock_location_id,
             'delivered'         => $quantity,
             'source_quantity'   => $heldAgain->has($id) ? $quantity - (int) $heldAgain->get($id) : 0,
         ])->values()->all(), $organizationId);
-        $this->refreshFullyDelivered($sale, $organizationId);
 
         $fulfillment->loss_reason = $data->lossReason;
         $fulfillment->save();
@@ -458,7 +484,7 @@ final readonly class FulfillmentService
                 foreach ($shortage->shortages() as $short) {
                     $line = $movementLines->get((int) $short['movement']);
                     $whole = (int) floor((float) $short['available']);
-                    $available = $this->baseQuantity($lines->get($line->sale_line_id), $whole);
+                    $available = $this->saleSourceService->baseQuantity($lines->get($line->sale_line_id), $whole);
                     $wanted->put($line->id, min($wanted->get($line->id), $available));
                 }
             }
@@ -490,7 +516,7 @@ final readonly class FulfillmentService
         foreach ($lost as $id => $quantity) {
             $line = $lines->get($fulfillmentLines->get($id)->sale_line_id);
             $taken = $movements->get($id, collect())->keyBy('stock_id');
-            $perLot = $named->get($id, collect())->mapWithKeys(fn (FulfillmentLossData $loss): array => [(string) $loss->stockId => $this->baseQuantity($line, $loss->quantity)]);
+            $perLot = $named->get($id, collect())->mapWithKeys(fn (FulfillmentLossData $loss): array => [(string) $loss->stockId => $this->saleSourceService->baseQuantity($line, $loss->quantity)]);
             if ($perLot->contains(fn (int $quantity, string $stockId): bool => $quantity > ($taken->get($stockId)->quantity ?? 0))) {
                 $outside[] = SaleSourceService::label($line->item_sku, $line->display_unit_code);
 
@@ -521,11 +547,6 @@ final readonly class FulfillmentService
         }
 
         return $lots;
-    }
-
-    private function baseQuantity(SaleLine $line, int $quantity): int
-    {
-        return (int) $this->masterInterface->convertUnitToBase((string) $quantity, $line->display_unit_code)['amount'];
     }
 
     /**
@@ -611,8 +632,11 @@ final readonly class FulfillmentService
         if ($recorded !== null) {
             $this->keepCosts($recorded, $organizationId);
         }
-        $this->countDeliveries($sale, $fulfillmentLines, recordsWhatLeft: !$flow->sellerWritesSources(), organizationId: $organizationId);
-        $this->refreshFullyDelivered($sale, $organizationId);
+        $this->deliveryCounterService->count($sale, $fulfillmentLines->map(fn (FulfillmentLine $line): array => [
+            'sale_line_id'      => $line->sale_line_id,
+            'stock_location_id' => $line->stock_location_id,
+            'quantity'          => $line->quantity,
+        ])->all(), raisesSources: !$flow->sellerWritesSources(), organizationId: $organizationId);
 
         $fulfillment->status = FulfillmentStatus::Completed;
         $fulfillment->out_transaction_id = $recorded?->id;
@@ -724,109 +748,6 @@ final readonly class FulfillmentService
         );
     }
 
-    private function refreshFullyDelivered(Sale $sale, string $organizationId): void
-    {
-        $sale->is_fully_delivered = !SaleLine::query()
-            ->where('organization_id', $organizationId)
-            ->where('sale_id', $sale->id)
-            ->whereColumn('delivered_quantity', '<', 'quantity')
-            ->exists();
-        $sale->save();
-    }
-
-    /**
-     * Lowers what each sale line and each of its sources delivered, and the quantity of each source
-     * by `source_quantity`; a source left with nothing goes.
-     *
-     * @param  list<array{sale_line_id: string, stock_location_id: string|null, delivered: int, source_quantity: int}>  $rows
-     */
-    private function uncountDeliveries(Sale $sale, array $rows, string $organizationId): void
-    {
-        $rows = collect($rows);
-        $byLine = $rows->groupBy('sale_line_id')->map(fn (Collection $rows): int => (int) $rows->sum('delivered'));
-        if ($byLine->isEmpty()) {
-            return;
-        }
-
-        $values = $byLine->map(fn (): string => '(?::uuid, ?::bigint)')->implode(', ');
-        DB::update(
-            "UPDATE sale_lines SET delivered_quantity = sale_lines.delivered_quantity - delivered.quantity, updated_at = ? FROM (VALUES {$values}) AS delivered(id, quantity) WHERE sale_lines.organization_id = ? AND sale_lines.sale_id = ? AND sale_lines.id = delivered.id",
-            [now(), ...$byLine->flatMap(fn (int $quantity, string $id): array => [$id, $quantity])->values()->all(), $organizationId, $sale->id],
-        );
-
-        $bySource = $rows
-            ->filter(fn (array $row): bool => $row['stock_location_id'] !== null)
-            ->groupBy(fn (array $row): string => "{$row['sale_line_id']}:{$row['stock_location_id']}")
-            ->map(fn (Collection $rows): array => [
-                (string) $rows->first()['sale_line_id'],
-                (string) $rows->first()['stock_location_id'],
-                (int) $rows->sum('delivered'),
-                (int) $rows->sum('source_quantity'),
-            ]);
-        if ($bySource->isEmpty()) {
-            return;
-        }
-
-        $values = $bySource->map(fn (): string => '(?::uuid, ?::uuid, ?::bigint, ?::bigint)')->implode(', ');
-        $bindings = $bySource->flatten()->all();
-
-        DB::delete(
-            "DELETE FROM sale_line_sources USING (VALUES {$values}) AS lowered(sale_line_id, stock_location_id, delivered, quantity) WHERE sale_line_sources.organization_id = ? AND sale_line_sources.sale_line_id = lowered.sale_line_id AND sale_line_sources.stock_location_id = lowered.stock_location_id AND sale_line_sources.quantity = lowered.quantity",
-            [...$bindings, $organizationId],
-        );
-        DB::update(
-            "UPDATE sale_line_sources SET delivered_quantity = sale_line_sources.delivered_quantity - lowered.delivered, quantity = sale_line_sources.quantity - lowered.quantity, updated_at = ? FROM (VALUES {$values}) AS lowered(sale_line_id, stock_location_id, delivered, quantity) WHERE sale_line_sources.organization_id = ? AND sale_line_sources.sale_line_id = lowered.sale_line_id AND sale_line_sources.stock_location_id = lowered.stock_location_id",
-            [now(), ...$bindings, $organizationId],
-        );
-    }
-
-    /**
-     * Raises what each sale line and each of its sources delivered. A mode whose sources record
-     * only what left creates the source of a new warehouse and raises its quantity too.
-     *
-     * @param  Collection<int, FulfillmentLine>  $fulfillmentLines
-     */
-    private function countDeliveries(Sale $sale, Collection $fulfillmentLines, bool $recordsWhatLeft, string $organizationId): void
-    {
-        $byLine = $fulfillmentLines->groupBy('sale_line_id')->map(fn (Collection $lines): int => (int) $lines->sum('quantity'));
-        if ($byLine->isEmpty()) {
-            return;
-        }
-
-        $values = $byLine->map(fn (): string => '(?::uuid, ?::bigint)')->implode(', ');
-        DB::update(
-            "UPDATE sale_lines SET delivered_quantity = sale_lines.delivered_quantity + delivered.quantity, updated_at = ? FROM (VALUES {$values}) AS delivered(id, quantity) WHERE sale_lines.organization_id = ? AND sale_lines.sale_id = ? AND sale_lines.id = delivered.id",
-            [now(), ...$byLine->flatMap(fn (int $quantity, string $id): array => [$id, $quantity])->values()->all(), $organizationId, $sale->id],
-        );
-
-        $bySource = $fulfillmentLines
-            ->filter(fn (FulfillmentLine $line): bool => $line->stock_location_id !== null)
-            ->groupBy(fn (FulfillmentLine $line): string => "{$line->sale_line_id}:{$line->stock_location_id}")
-            ->map(fn (Collection $lines): array => [
-                'sale_line_id'      => (string) $lines->first()?->sale_line_id,
-                'stock_location_id' => (string) $lines->first()?->stock_location_id,
-                'quantity'          => (int) $lines->sum('quantity'),
-            ]);
-        if ($bySource->isEmpty()) {
-            return;
-        }
-
-        $now = now();
-        $values = $bySource->map(fn (): string => '(?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::bigint, ?::bigint, ?::timestamp, ?::timestamp)')->implode(', ');
-        $bindings = $bySource->flatMap(fn (array $source): array => [
-            (string) Str::uuid7(), $organizationId, $source['sale_line_id'], $source['stock_location_id'], $source['quantity'], $source['quantity'], $now, $now,
-        ])->values()->all();
-
-        DB::insert(
-            "INSERT INTO sale_line_sources (id, organization_id, sale_line_id, stock_location_id, quantity, delivered_quantity, created_at, updated_at) VALUES {$values}
-            ON CONFLICT (organization_id, sale_line_id, stock_location_id) DO UPDATE SET
-                delivered_quantity = sale_line_sources.delivered_quantity + EXCLUDED.delivered_quantity,
-                quantity = sale_line_sources.quantity + CASE WHEN CAST(? AS boolean) THEN EXCLUDED.quantity ELSE 0 END,
-                updated_at = EXCLUDED.updated_at",
-            [...$bindings, $recordsWhatLeft],
-        );
-    }
-
     /**
      * Checks a fulfillment's lines against the sale now: a warehouse for each tracked item, an active
      * one, within the line's sources when the mode says so, and never more than is left to deliver
@@ -858,7 +779,7 @@ final readonly class FulfillmentService
         }
 
         $this->saleSourceService->assertWarehousesActive($rows->pluck('stock_location_id')->filter()->values(), $organizationId);
-        $held = $this->heldByReadyFulfillments($sale, $fulfillmentId, $organizationId);
+        $held = $this->saleSourceService->heldByReadyFulfillments($sale, $organizationId, exceptFulfillmentId: $fulfillmentId);
 
         if ($flow->fulfillmentsTakeFromSources()) {
             $outside = $rows->filter(fn (array $row): bool => $isTracked($row)
@@ -894,31 +815,6 @@ final readonly class FulfillmentService
     }
 
     /**
-     * What the other ready fulfillments of the sale hold, per line and per line and warehouse.
-     *
-     * @return array{by_line: array<string, int>, by_source: array<string, int>}
-     */
-    private function heldByReadyFulfillments(Sale $sale, ?string $exceptFulfillmentId, string $organizationId): array
-    {
-        $held = FulfillmentLine::query()
-            ->where('sale_fulfillment_lines.organization_id', $organizationId)
-            ->join('sale_fulfillments', function ($join) use ($organizationId): void {
-                $join->on('sale_fulfillments.id', '=', 'sale_fulfillment_lines.fulfillment_id')
-                    ->where('sale_fulfillments.organization_id', $organizationId);
-            })
-            ->where('sale_fulfillments.sale_id', $sale->id)
-            ->where('sale_fulfillments.status', FulfillmentStatus::Ready)
-            ->when($exceptFulfillmentId, fn ($query, string $id) => $query->where('sale_fulfillments.id', '!=', $id))
-            ->get(['sale_fulfillment_lines.sale_line_id', 'sale_fulfillment_lines.stock_location_id', 'sale_fulfillment_lines.quantity']);
-
-        return [
-            'by_line'   => $held->groupBy('sale_line_id')->map(fn (Collection $lines): int => (int) $lines->sum('quantity'))->all(),
-            'by_source' => $held->groupBy(fn (FulfillmentLine $line): string => "{$line->sale_line_id}:{$line->stock_location_id}")
-                ->map(fn (Collection $lines): int => (int) $lines->sum('quantity'))->all(),
-        ];
-    }
-
-    /**
      * @param  Collection<string, SaleLine>  $lines
      * @return list<FulfillmentRow>
      */
@@ -927,7 +823,7 @@ final readonly class FulfillmentService
         return $data->lines->map(fn (FulfillmentLineData $line): array => [
             'sale_line_id'      => $line->saleLineId,
             'stock_location_id' => $line->stockLocationId,
-            'quantity'          => $this->baseQuantity($lines->get($line->saleLineId), $line->quantity),
+            'quantity'          => $this->saleSourceService->baseQuantity($lines->get($line->saleLineId), $line->quantity),
             'stock_ids'         => $line->stockIds,
         ])->values()->all();
     }
@@ -992,34 +888,5 @@ final readonly class FulfillmentService
         }
 
         return $locked;
-    }
-
-    /**
-     * @template T
-     *
-     * @param  Closure(Sale, string): T  $apply
-     * @return T
-     */
-    private function withLockedSale(Sale $sale, Closure $apply): mixed
-    {
-        $organizationId = currentOrganizationId();
-
-        return DB::transaction(function () use ($sale, $apply, $organizationId): mixed {
-            /** @var Sale $lockedSale */
-            $lockedSale = Sale::query()
-                ->where('organization_id', $organizationId)
-                ->whereKey($sale->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            return $apply($lockedSale, $organizationId);
-        });
-    }
-
-    private function currentMemberRoleId(): ?string
-    {
-        $memberRoleId = authContext()->memberRole()?->getKey();
-
-        return $memberRoleId === null ? null : (string) $memberRoleId;
     }
 }

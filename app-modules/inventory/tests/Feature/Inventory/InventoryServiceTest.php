@@ -302,7 +302,7 @@ it('movementsOf reads the lots transactions took in order, with the date of each
     $movements = $this->service->movementsOf([$first->id, $second->id]);
     DB::disableQueryLog();
 
-    expect(DB::getQueryLog())->toHaveCount(2)
+    expect(DB::getQueryLog())->toHaveCount(3)
         ->and($movements->map(fn (InventoryMovement $movement): array => [$movement->transaction_id, $movement->stock_id, $movement->quantity])->all())->toBe([
             [$first->id, $january->id, 5],
             [$first->id, $march->id, 2],

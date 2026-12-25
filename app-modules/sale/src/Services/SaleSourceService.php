@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lahatre\Sale\Services;
 
+use Closure;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Lahatre\Catalog\Contracts\CatalogInterface;
@@ -215,7 +216,7 @@ final readonly class SaleSourceService
      */
     public function replaceHeldSources(Sale $sale, Collection $lines, Collection $newSources, string $transitionId, string $organizationId): void
     {
-        $held = $this->heldByReadyFulfillments($sale, $organizationId);
+        $held = $this->heldByReadyFulfillments($sale, $organizationId)['by_source'];
         $committed = fn (SaleLine $line, SaleLineSource $source): int => $source->delivered_quantity + ($held["{$line->id}:{$source->stock_location_id}"] ?? 0);
 
         $dropped = $lines->filter(fn (SaleLine $line): bool => $newSources->has($line->id) && $line->sources->contains(
@@ -246,24 +247,27 @@ final readonly class SaleSourceService
     }
 
     /**
-     * What the ready fulfillments of the sale hold, per line and warehouse.
+     * What the ready fulfillments of the sale hold, per line, and per line and warehouse.
      *
-     * @return array<string, int> keyed by "{line id}:{stock location id}"
+     * @return array{by_line: array<string, int>, by_source: array<string, int>} sources keyed by "{line id}:{stock location id}"
      */
-    private function heldByReadyFulfillments(Sale $sale, string $organizationId): array
+    public function heldByReadyFulfillments(Sale $sale, string $organizationId, ?string $exceptFulfillmentId = null): array
     {
-        return FulfillmentLine::query()
+        $held = FulfillmentLine::query()
             ->where('sale_fulfillment_lines.organization_id', $organizationId)
-            ->whereNotNull('sale_fulfillment_lines.stock_location_id')
             ->whereExists(fn ($query) => $query->from('sale_fulfillments')
                 ->where('sale_fulfillments.organization_id', $organizationId)
                 ->whereColumn('sale_fulfillments.id', 'sale_fulfillment_lines.fulfillment_id')
                 ->where('sale_fulfillments.sale_id', $sale->id)
                 ->where('sale_fulfillments.status', FulfillmentStatus::Ready->value))
-            ->get(['sale_line_id', 'stock_location_id', 'quantity'])
-            ->groupBy(fn (FulfillmentLine $line): string => "{$line->sale_line_id}:{$line->stock_location_id}")
-            ->map(fn (Collection $lines): int => (int) $lines->sum('quantity'))
-            ->all();
+            ->when($exceptFulfillmentId, fn ($query, string $id) => $query->where('fulfillment_id', '!=', $id))
+            ->get(['sale_line_id', 'stock_location_id', 'quantity']);
+        $sums = fn (Collection $held, Closure $key): array => $held->groupBy($key)->map(fn (Collection $lines): int => (int) $lines->sum('quantity'))->all();
+
+        return [
+            'by_line'   => $sums($held, fn (FulfillmentLine $line): string => $line->sale_line_id),
+            'by_source' => $sums($held->whereNotNull('stock_location_id'), fn (FulfillmentLine $line): string => "{$line->sale_line_id}:{$line->stock_location_id}"),
+        ];
     }
 
     /**
@@ -473,7 +477,7 @@ final readonly class SaleSourceService
         ];
     }
 
-    private function baseQuantity(SaleLine $line, int $soldQuantity): int
+    public function baseQuantity(SaleLine $line, int $soldQuantity): int
     {
         return (int) $this->masterInterface->convertUnitToBase((string) $soldQuantity, $line->display_unit_code)['amount'];
     }

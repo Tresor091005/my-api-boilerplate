@@ -10,7 +10,7 @@ use Lahatre\Shared\Policies\BasePolicy;
 use Lahatre\Shared\Policies\Permissions;
 
 /** A sale is never deleted, so there is no delete ability. */
-#[Permissions(['view', 'create', 'update', 'approve', 'confirm', 'cancel', 'keep_approved_prices', 'change_sources', 'create_fulfillment', 'update_fulfillment', 'delete_fulfillment', 'prepare_fulfillment', 'complete_fulfillment', 'cancel_fulfillment'], withoutView: ['keep_approved_prices'])]
+#[Permissions(['view', 'create', 'update', 'approve', 'confirm', 'cancel', 'keep_approved_prices', 'change_sources', 'create_fulfillment', 'update_fulfillment', 'delete_fulfillment', 'prepare_fulfillment', 'complete_fulfillment', 'cancel_fulfillment', 'create_return', 'update_return', 'delete_return', 'complete_return', 'cancel_return'], withoutView: ['keep_approved_prices'])]
 class SalePolicy extends BasePolicy
 {
     public function list(Authorizable $user): bool
@@ -91,6 +91,32 @@ class SalePolicy extends BasePolicy
     public function cancelFulfillment(Authorizable $user, Sale $model): bool
     {
         return $this->canOnModel('cancel_fulfillment', $model);
+    }
+
+    public function createReturn(Authorizable $user, Sale $model): bool
+    {
+        return $this->canOnModel('create_return', $model);
+    }
+
+    public function updateReturn(Authorizable $user, Sale $model): bool
+    {
+        return $this->canOnModel('update_return', $model);
+    }
+
+    public function deleteReturn(Authorizable $user, Sale $model): bool
+    {
+        return $this->canOnModel('delete_return', $model);
+    }
+
+    public function completeReturn(Authorizable $user, Sale $model): bool
+    {
+        return $this->canOnModel('complete_return', $model);
+    }
+
+    /** Erasing a completed return recorded by mistake. */
+    public function cancelReturn(Authorizable $user, Sale $model): bool
+    {
+        return $this->canOnModel('cancel_return', $model);
     }
 
     public function delete(Authorizable $user, Sale $model): bool

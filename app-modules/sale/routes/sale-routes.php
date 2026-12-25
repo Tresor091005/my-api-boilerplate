@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Lahatre\Sale\Http\Controllers\FulfillmentController;
 use Lahatre\Sale\Http\Controllers\SaleController;
+use Lahatre\Sale\Http\Controllers\SaleReturnController;
 use Lahatre\Sale\Http\Controllers\SaleSettingController;
 
 Route::group([
@@ -32,5 +33,8 @@ Route::group([
         Route::post('sales/{sale}/fulfillments/{fulfillment}/unready', [FulfillmentController::class, 'unready'])->scopeBindings()->name('sales.fulfillments.unready');
         Route::post('sales/{sale}/fulfillments/{fulfillment}/complete', [FulfillmentController::class, 'complete'])->scopeBindings()->name('sales.fulfillments.complete');
         Route::post('sales/{sale}/fulfillments/{fulfillment}/cancel', [FulfillmentController::class, 'cancel'])->scopeBindings()->name('sales.fulfillments.cancel');
+        Route::apiResource('sales.returns', SaleReturnController::class)->scoped();
+        Route::post('sales/{sale}/returns/{return}/complete', [SaleReturnController::class, 'complete'])->scopeBindings()->name('sales.returns.complete');
+        Route::post('sales/{sale}/returns/{return}/cancel', [SaleReturnController::class, 'cancel'])->scopeBindings()->name('sales.returns.cancel');
     });
 });

@@ -73,6 +73,9 @@ return [
     'sale_line_preferred_sources'  => ['sale_line_id' => 20, 'stock_location_id' => null],
     'sale_line_sources'            => ['sale_line_id' => 20, 'stock_location_id' => null],
     'sale_lines'                   => ['sale_id' => 250],
+    'sale_return_line_origins'     => ['return_line_id' => null, 'fulfillment_line_id' => null],
+    'sale_return_lines'            => ['return_id' => 250, 'sale_line_id' => null, 'stock_location_id' => null, 'fulfillment_id' => null],
+    'sale_returns'                 => ['sale_id' => null],
     'sale_transitions'             => ['sale_id' => null],
 
     'tax_brackets' => [
