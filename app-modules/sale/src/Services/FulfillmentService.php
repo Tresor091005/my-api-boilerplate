@@ -220,7 +220,8 @@ final readonly class FulfillmentService
             if ($fulfillment->out_transaction_id !== null) {
                 // the request names no line inventory's field errors could point at
                 $this->saleSourceService->assertWarehousesActive($fulfillmentLines->pluck('stock_location_id')->filter()->values(), $organizationId);
-                $this->inventoryInterface->reverseTransaction($fulfillment->out_transaction_id, ['sale_fulfillment_id' => $fulfillment->id], []);
+                $reversal = $this->inventoryInterface->reverseTransaction($fulfillment->out_transaction_id, ['sale_fulfillment_id' => $fulfillment->id]);
+                $this->nameNewLots($lines, $fulfillmentLines, $reversal, $organizationId);
             }
 
             $reference = $flow->blockReference($sale, $fulfillment);
@@ -230,11 +231,12 @@ final readonly class FulfillmentService
                 : $fulfillmentLines;
             $this->record($sale, $this->transaction($sale, $fulfillment, $lines, $release->filter(fn (FulfillmentLine $line): bool => $line->quantity > 0)->values(), $tracked, TransactionType::Release, $reference ?? $sale, "sale_fulfillment:{$fulfillment->id}:cancel:release", $organizationId, keepsLots: false));
 
+            $this->giveBackToSources($fulfillmentLines, $restored, $organizationId);
             $this->uncountDeliveries($sale, $fulfillmentLines->map(fn (FulfillmentLine $line): array => [
                 'sale_line_id'      => $line->sale_line_id,
                 'stock_location_id' => $line->stock_location_id,
                 'delivered'         => $line->quantity - $line->lost_quantity,
-                'source_quantity'   => $reference === null ? -($restored->get($line->id) ?? 0) : $line->quantity,
+                'source_quantity'   => $reference === null ? 0 : $line->quantity,
             ])->values()->all(), $organizationId);
             $this->refreshFullyDelivered($sale, $organizationId);
 
@@ -273,6 +275,69 @@ final readonly class FulfillmentService
         }
 
         return $restored;
+    }
+
+    /**
+     * Raises the source of each fulfillment line by what it is given back, writing again the one its
+     * losses had emptied.
+     *
+     * @param  \Illuminate\Database\Eloquent\Collection<int, FulfillmentLine>  $fulfillmentLines
+     * @param  Collection<string, int>  $restored  keyed by fulfillment line id
+     */
+    private function giveBackToSources(\Illuminate\Database\Eloquent\Collection $fulfillmentLines, Collection $restored, string $organizationId): void
+    {
+        $rows = $fulfillmentLines->toBase()
+            ->filter(fn (FulfillmentLine $line): bool => ($restored->get($line->id) ?? 0) > 0)
+            ->map(fn (FulfillmentLine $line): array => [
+                'id'                 => (string) Str::uuid7(),
+                'organization_id'    => $organizationId,
+                'sale_line_id'       => $line->sale_line_id,
+                'stock_location_id'  => $line->stock_location_id,
+                'quantity'           => $restored->get($line->id),
+                'delivered_quantity' => 0,
+            ]);
+
+        SaleLineSource::query()->upsert(
+            $rows->values()->all(),
+            ['organization_id', 'sale_line_id', 'stock_location_id'],
+            ['quantity' => DB::raw('sale_line_sources.quantity + excluded.quantity')],
+        );
+    }
+
+    /**
+     * Goods set aside again for the sale are in other lots than those the seller named: these join
+     * the lots of their source, so it still covers what the sale holds. A source naming none takes any.
+     *
+     * @param  Collection<string, SaleLine>  $lines  with their sources
+     * @param  Collection<array-key, FulfillmentLine>  $fulfillmentLines
+     */
+    private function nameNewLots(Collection $lines, Collection $fulfillmentLines, InventoryTransaction $transaction, string $organizationId): void
+    {
+        $fulfillmentLines = $fulfillmentLines->keyBy('id');
+        $stockIds = [];
+
+        foreach ($transaction->movements->groupBy(fn (InventoryMovement $movement): string => (string) $movement->metadata['sale_fulfillment_line_id']) as $id => $movements) {
+            /** @var FulfillmentLine $line */
+            $line = $fulfillmentLines->get($id);
+            $source = $lines->get($line->sale_line_id)?->sources->firstWhere('stock_location_id', $line->stock_location_id);
+            if ($source?->stock_ids === null) {
+                continue;
+            }
+
+            $stockIds[$source->id] = array_values(array_unique([...$source->stock_ids, ...$movements->pluck('stock_id')->all()]));
+        }
+
+        if ($stockIds === []) {
+            return;
+        }
+
+        $values = implode(', ', array_fill(0, count($stockIds), '(?::uuid, ?::jsonb)'));
+        $bindings = collect($stockIds)->flatMap(fn (array $ids, string $id): array => [$id, json_encode($ids, JSON_THROW_ON_ERROR)])->values()->all();
+
+        DB::update(
+            "UPDATE sale_line_sources SET stock_ids = named.stock_ids, updated_at = ? FROM (VALUES {$values}) AS named(id, stock_ids) WHERE sale_line_sources.organization_id = ? AND sale_line_sources.id = named.id",
+            [now(), ...$bindings, $organizationId],
+        );
     }
 
     /**
@@ -371,7 +436,8 @@ final readonly class FulfillmentService
             }
 
             try {
-                $this->inventoryInterface->recordTransaction($transaction['payload'], [], $transaction['error_key_map']);
+                $held = $this->inventoryInterface->recordTransaction($transaction['payload'], ['movements'], $transaction['error_key_map']);
+                $this->nameNewLots($lines, $fulfillmentLines, $held, $organizationId);
 
                 break;
             } catch (InsufficientStockException $shortage) {

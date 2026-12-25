@@ -45,9 +45,9 @@ beforeEach(function (): void {
 });
 
 /**
- * An approved sale; each line is [variant, kg, [[warehouse, kg], ...]].
+ * An approved sale; each line is [variant, kg, [[warehouse, kg, chosen lot], ...]].
  *
- * @param  list<array{0: ProductVariant, 1: int, 2?: list<array{0: StockLocation, 1: int}>}>  $lines
+ * @param  list<array{0: ProductVariant, 1: int, 2?: list<array{0: StockLocation, 1: int, 2?: InventoryStock}>}>  $lines
  */
 function approvedSaleWithSources(string $mode, array $lines): Sale
 {
@@ -58,7 +58,7 @@ function approvedSaleWithSources(string $mode, array $lines): Sale
             'catalog_item_id' => $line[0]->id,
             'unit_code'       => 'kg',
             'quantity'        => $line[1],
-            'sources'         => isset($line[2]) ? array_map(fn (array $source): array => ['stock_location_id' => $source[0]->id, 'quantity' => $source[1]], $line[2]) : null,
+            'sources'         => isset($line[2]) ? array_map(fn (array $source): array => ['stock_location_id' => $source[0]->id, 'quantity' => $source[1], 'stock_ids' => isset($source[2]) ? [$source[2]->id] : null], $line[2]) : null,
         ], fn (mixed $value): bool => $value !== null), $lines), test()->retail->id),
     ])->assertCreated()->json('data.id');
     test()->postJson("/v1/sale/sales/{$saleId}/validate", ['version' => 1])->assertNoContent();
@@ -614,6 +614,55 @@ it('cancels a fulfillment with losses back to how the sale stood, sources change
 
     expect(riceAt($this->spare))->toBe(['remaining' => 1.0, 'blocked' => 9.0])
         ->and(sourceOf($heldLine, $this->spare)->only(['quantity', 'delivered_quantity']))->toBe(['quantity' => $heldLine->quantity, 'delivered_quantity' => 0]);
+});
+
+it('keeps covering what the sale holds when goods come back to another lot than the one chosen', function (): void {
+    $beans = saleStockedVariant('Beans', $this->retail->id);
+    $chosen = saleStockLot($beans, $this->main, 5);
+    saleStockLot($beans, $this->spare, 5);
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$beans, 5, [[$this->main, 5, $chosen]]], [$this->rice, 4, [[$this->main, 4]]]]);
+    $line = lineOf($sale, $beans);
+
+    $fulfillmentId = completedFulfillment($sale, [[$line, $this->main, 5]]);
+    fulfillmentGesture($sale, $fulfillmentId, 'cancel', ['reason' => 'Never left'])->assertOk();
+    $back = InventoryStock::query()->where('item_id', $chosen->item_id)->where('blocked', '>', 0)->sole();
+    expect(sourceOf($line, $this->main)->stock_ids)->toBe([$chosen->id, $back->id]);
+
+    changeHeldSources($sale, lineOf($sale, $this->rice), [[$this->spare, 4]])->assertNoContent();
+    expect(saleStockInKg($beans, $this->main, 'blocked'))->toBe(5.0);
+
+    changeHeldSources($sale, $line, [[$this->spare, 5]])->assertNoContent();
+    expect(saleStockInKg($beans, $this->main))->toBe(5.0)
+        ->and(saleStockInKg($beans, $this->spare, 'blocked'))->toBe(5.0);
+});
+
+it('keeps covering what the sale holds again after a loss, in another lot than the one chosen', function (): void {
+    $chosen = InventoryStock::query()->where('location_id', $this->main->inventoryLocation()->firstOrFail()->id)->sole();
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 10, [[$this->main, 10, $chosen]]]]);
+    $line = lineOf($sale, $this->rice);
+    $other = saleStockLot($this->rice, $this->main, 10);
+
+    completedWithLosses($sale, [[$line, $this->main, 10]], [[$this->main, 10]])->assertOk();
+    expect(sourceOf($line, $this->main)->stock_ids)->toBe([$chosen->id, $other->id]);
+
+    changeHeldSources($sale, $line, [[$this->spare, 10]])->assertNoContent();
+    expect(riceAt($this->main))->toBe(['remaining' => 10.0, 'blocked' => 0.0])
+        ->and(riceAt($this->spare))->toBe(['remaining' => 0.0, 'blocked' => 10.0]);
+});
+
+it('writes again the source a loss had emptied when the fulfillment is cancelled, so the goods can leave', function (): void {
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 10, [[$this->main, 10]]]]);
+    $line = lineOf($sale, $this->rice);
+    $fulfillmentId = (string) completedWithLosses($sale, [[$line, $this->main, 10]], [[$this->main, 10]])->json('data.id');
+    expect(sourceOf($line, $this->main))->toBeNull();
+
+    fulfillmentGesture($sale, $fulfillmentId, 'cancel', ['reason' => 'The truck never left'])->assertOk();
+    expect(sourceOf($line, $this->main)->only(['quantity', 'delivered_quantity']))->toBe(['quantity' => $line->quantity, 'delivered_quantity' => 0])
+        ->and(riceAt($this->main))->toBe(['remaining' => 0.0, 'blocked' => 10.0]);
+
+    completedFulfillment($sale, [[$line, $this->main, 10]]);
+    expect(riceAt($this->main))->toBe(['remaining' => 0.0, 'blocked' => 0.0])
+        ->and($sale->refresh()->is_fully_delivered)->toBeTrue();
 });
 
 it('needs the fulfillment permission of each gesture', function (): void {

@@ -243,7 +243,8 @@ what moves instead of testing the mode.
   line and warehouse (`sale.stock_short`). In `progress_billing` they are
   never written by the seller: completed fulfillments create and raise them,
   so they record where the goods left from. `delivered_quantity` counts what
-  each source handed over.
+  each source handed over. When goods are set aside again in another lot, after a
+  cancelled fulfillment or a loss, that lot joins the ones the source names.
 - **Preferred sources** (`sale_line_preferred_sources`), `progress_billing`
   only: the seller's wish, optional, partial, binding nothing.
 - **Changing sources** (`PUT sales/{sale}/sources`, `change_sources`) while
