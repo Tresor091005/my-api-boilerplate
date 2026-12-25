@@ -71,6 +71,13 @@ class InventoryService implements InventoryInterface
      */
     protected array $lockedStocks = [];
 
+    /**
+     * Blocks touched by the transaction being recorded, one instance each, as for the lots.
+     *
+     * @var array<string, InventoryStockBlock>
+     */
+    protected array $lockedBlocks = [];
+
     public function __construct(
         protected MasterInterface $masterInterface,
         protected TransactionValidator $transactionValidator,
@@ -401,6 +408,7 @@ class InventoryService implements InventoryInterface
         $this->stockSelectionCache = [];
         $this->blockSelectionCache = [];
         $this->lockedStocks = [];
+        $this->lockedBlocks = [];
         $transferReversalBatches = $data['_transfer_reversal_batches'] ?? null;
         $reblockedMovements = $data['_reblocked_movements'] ?? [];
         $resolvedData = $this->resolveTransactionReferences($data);
@@ -867,15 +875,17 @@ class InventoryService implements InventoryInterface
     /**
      * Walks the blocks the transaction's reference holds on the movement's item and location, in the
      * order an outgoing movement takes the lots, handing each lot the quantity taken from its block.
+     * What the movement must leave blocked on a lot is not there for it.
      *
      * @param  Closure(InventoryStock, int): void  $take
      *
-     * @throws InsufficientStockException If the reference has blocked less than the movement asks.
+     * @throws InsufficientStockException If the reference has blocked less than the movement asks, what it must leave aside.
      */
     protected function consumeBlocks(InventoryTransaction $tx, MovementExecutionContextData $context, Closure $take): void
     {
         $blocks = $this->resolveBlocks($tx, $context);
-        $this->assertCovers($context, $context->quantityInBase, (string) $blocks->sum('quantity'), blocked: true);
+        $available = fn (InventoryStockBlock $block): int => max(0, $block->quantity - ($context->movement->leaveBlocked[$block->stock_id] ?? 0));
+        $this->assertCovers($context, $context->quantityInBase, (string) $blocks->sum($available), blocked: true);
 
         $toTake = (int) $context->quantityInBase;
         foreach ($blocks as $block) {
@@ -883,7 +893,7 @@ class InventoryService implements InventoryInterface
                 break;
             }
 
-            $quantity = min($toTake, $block->quantity);
+            $quantity = min($toTake, $available($block));
             if ($quantity <= 0) {
                 continue;
             }
@@ -1038,9 +1048,9 @@ class InventoryService implements InventoryInterface
         };
 
         $stocks = InventoryStock::query()->whereIn('id', $blocks->pluck('stock_id'))->get()->keyBy('id');
-        $blocks->each(fn (InventoryStockBlock $block): InventoryStockBlock => $block->setRelation('stock', $this->shareStock($stocks->get($block->stock_id))));
 
-        return $this->blockSelectionCache[$cacheKey] = $blocks;
+        return $this->blockSelectionCache[$cacheKey] = $blocks->map(fn (InventoryStockBlock $block): InventoryStockBlock => $this->lockedBlocks[$block->id]
+            ??= $block->setRelation('stock', $this->shareStock($stocks->get($block->stock_id))));
     }
 
     protected function shareStock(InventoryStock $stock): InventoryStock

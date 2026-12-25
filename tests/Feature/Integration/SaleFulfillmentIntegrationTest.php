@@ -4,17 +4,22 @@ declare(strict_types=1);
 
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Lahatre\Catalog\Models\CatalogItemPrice;
 use Lahatre\Catalog\Models\PriceLevel;
+use Lahatre\Catalog\Models\StockLocation;
 use Lahatre\Customer\Models\Customer;
 use Lahatre\Inventory\Enums\MovementType;
 use Lahatre\Inventory\Models\InventoryLocation;
 use Lahatre\Inventory\Models\InventoryMovement;
 use Lahatre\Inventory\Models\InventoryStock;
 use Lahatre\Inventory\Models\InventoryTransaction;
+use Lahatre\Master\Contracts\MasterInterface;
 use Lahatre\Sale\Enums\FulfillmentStatus;
 use Lahatre\Sale\Models\Fulfillment;
 use Lahatre\Sale\Models\FulfillmentLine;
 use Lahatre\Sale\Models\FulfillmentLineLoss;
+use Lahatre\Sale\Models\Sale;
+use Lahatre\Sale\Models\SaleLine;
 use Lahatre\Sale\Models\SaleLineSource;
 use Lahatre\Sale\Models\SaleTransition;
 use Lahatre\Tax\Tests\Concerns\InteractsWithTaxTenant;
@@ -605,6 +610,118 @@ it('keeps covering what the sale holds again after a loss, in another lot than t
     changeHeldSources($sale, $line, [[$this->spare, 10]])->assertNoContent();
     expect(riceAt($this->main))->toBe(['remaining' => 10.0, 'blocked' => 0.0])
         ->and(riceAt($this->spare))->toBe(['remaining' => 0.0, 'blocked' => 10.0]);
+});
+
+/**
+ * A bill and hold sale of 10 kg from a new warehouse holding two lots of 5, the older one named by a ready fulfillment.
+ *
+ * @return array{0: Sale, 1: SaleLine, 2: StockLocation, 3: InventoryStock, 4: InventoryStock, 5: string} the sale, its line, the warehouse, the older lot, the newer one, the fulfillment
+ */
+function heldSaleWithNamedLot(int $kilograms = 5): array
+{
+    $depot = saleWarehouse('Depot');
+    $older = saleStockLot(test()->rice, $depot, 5);
+    $older->forceFill(['created_at' => now()->subMonth()])->save();
+    $newer = saleStockLot(test()->rice, $depot, 5);
+    $sale = confirmedSaleWithSources('bill_and_hold', [[test()->rice, 10, [[$depot, 10]]]]);
+    $line = lineOf($sale, test()->rice);
+    $fulfillmentId = (string) draftFulfillment($sale, [[$line, $depot, $kilograms, [$older]]])->assertCreated()->json('data.id');
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertOk();
+
+    return [$sale, $line, $depot, $older, $newer, $fulfillmentId];
+}
+
+it('leaves the lot a ready fulfillment names to it when another one leaves first', function (): void {
+    [$sale, $line, $depot, $older, $newer, $naming] = heldSaleWithNamedLot(kilograms: 3);
+
+    completedFulfillment($sale, [[$line, $depot, 7]]);
+    expect($newer->refresh()->on_hand)->toBe(0)
+        ->and($older->refresh()->blocked)->toBe((int) ($older->quantity * 3 / 5));
+
+    fulfillmentGesture($sale, $naming, 'complete')->assertOk();
+    expect($older->refresh()->on_hand)->toBe(0)
+        ->and($sale->refresh()->is_fully_delivered)->toBeTrue();
+});
+
+it('refuses to make a fulfillment ready on a lot another ready one names, until it is a draft again', function (): void {
+    [$sale, $line, $depot, $older, $newer, $naming] = heldSaleWithNamedLot();
+    $second = (string) draftFulfillment($sale, [[$line, $depot, 1, [$older]]])->assertCreated()->json('data.id');
+
+    fulfillmentGesture($sale, $second, 'ready')
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.stock_short')
+        ->assertJsonPath('context.shortages.0.available', '0');
+    expect(Fulfillment::query()->findOrFail($second)->status)->toBe(FulfillmentStatus::Draft);
+
+    fulfillmentGesture($sale, $naming, 'unready')->assertOk();
+    fulfillmentGesture($sale, $second, 'ready')->assertOk();
+});
+
+it('refuses to make a fulfillment ready on a lot the sale does not hold', function (): void {
+    [$sale, $line, $depot] = heldSaleWithNamedLot();
+    $free = saleStockLot($this->rice, $depot, 5);
+    $fulfillmentId = (string) draftFulfillment($sale, [[$line, $depot, 5, [$free]]])->assertCreated()->json('data.id');
+
+    fulfillmentGesture($sale, $fulfillmentId, 'ready')->assertUnprocessable()->assertJsonPath('code', 'sale.stock_short');
+});
+
+it('lets each ready fulfillment leave with its lots when they name some in common, in any order', function (bool $firstLeavesFirst): void {
+    [$sale, $line, $depot, $older, $newer, $first] = heldSaleWithNamedLot();
+    $second = (string) draftFulfillment($sale, [[$line, $depot, 5, [$older, $newer]]])->assertCreated()->json('data.id');
+    fulfillmentGesture($sale, $second, 'ready')->assertOk();
+
+    foreach ($firstLeavesFirst ? [$first, $second] : [$second, $first] as $fulfillmentId) {
+        fulfillmentGesture($sale, $fulfillmentId, 'complete')->assertOk();
+    }
+
+    $lotsOf = fn (string $id): array => InventoryMovement::query()->where('transaction_id', Fulfillment::query()->findOrFail($id)->out_transaction_id)->pluck('stock_id')->all();
+    expect($lotsOf($first))->toBe([$older->id])
+        ->and($lotsOf($second))->toBe([$newer->id]);
+})->with(['the first ready leaves first' => [true], 'the second leaves first' => [false]]);
+
+it('serves the line that names its lot first when a fulfillment takes the same item in two units', function (): void {
+    CatalogItemPrice::factory()->create([
+        'organization_id' => $this->organization->id,
+        'catalog_item_id' => $this->rice->id,
+        'price_level_id'  => $this->retail->id,
+        'unit_id'         => app(MasterInterface::class)->unit('g')->id,
+        'amount'          => 1,
+    ]);
+    $depot = saleWarehouse('Depot');
+    $older = saleStockLot($this->rice, $depot, 5);
+    $older->forceFill(['created_at' => now()->subMonth()])->save();
+    saleStockLot($this->rice, $depot, 5);
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 5, [[$depot, 5]]], [$this->rice, 5000, [[$depot, 5000]], 'g']]);
+    [$inKilograms, $inGrams] = $sale->lines()->orderBy('position')->get()->all();
+
+    $fulfillmentId = completedFulfillment($sale, [[$inKilograms, $depot, 5], [$inGrams, $depot, 5000, [$older]]]);
+
+    $inGramsId = FulfillmentLine::query()->where('fulfillment_id', $fulfillmentId)->where('sale_line_id', $inGrams->id)->sole()->id;
+    expect($sale->refresh()->is_fully_delivered)->toBeTrue()
+        ->and(InventoryMovement::query()->where('metadata->sale_fulfillment_line_id', $inGramsId)->where('movement_type', 'out')->sole()->stock_id)->toBe($older->id);
+});
+
+it('leaves the lot a ready fulfillment names to it when another one is cancelled', function (): void {
+    [$sale, $line, $depot, $older, $newer, $naming] = heldSaleWithNamedLot();
+    completedWithLosses($sale, [[$line, $depot, 5]], [[$depot, 2]])->assertOk();
+    $lossy = (string) Fulfillment::query()->where('sale_id', $sale->id)->where('status', 'completed')->sole()->id;
+    changeHeldSources($sale, $line, [[$depot, 8], [$this->main, 2]])->assertNoContent();
+
+    fulfillmentGesture($sale, $lossy, 'cancel', ['reason' => 'Never left'])->assertOk();
+
+    expect($older->refresh()->blocked)->toBe($older->quantity)
+        ->and(saleStockInKg($this->rice, $depot, 'blocked'))->toBe(8.0);
+    fulfillmentGesture($sale, $naming, 'complete')->assertOk();
+});
+
+it('leaves the lot a ready fulfillment names to it when the sources change', function (): void {
+    [$sale, $line, $depot, $older, $newer, $naming] = heldSaleWithNamedLot();
+
+    changeHeldSources($sale, $line, [[$depot, 5], [$this->main, 5]])->assertNoContent();
+
+    expect($older->refresh()->blocked)->toBe($older->quantity)
+        ->and($newer->refresh()->blocked)->toBe(0);
+    fulfillmentGesture($sale, $naming, 'complete')->assertOk();
 });
 
 it('writes again the source a loss had emptied when the fulfillment is cancelled, so the goods can leave', function (): void {

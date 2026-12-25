@@ -116,6 +116,7 @@ final readonly class HeldReturnService
         $saleLines = $this->saleSourceService->linesWithSources($sale, $organizationId)->whereIn('id', $lines->pluck('sale_line_id'));
         $items = $this->catalogInterface->trackedInventoryItems($organizationId, $saleLines->pluck('catalog_item_id'));
         $locations = $this->saleSourceService->inventoryLocations($saleLines->flatMap(fn (SaleLine $line): Collection => $line->sources->pluck('stock_location_id')), $organizationId);
+        $leaveBlocked = $this->saleSourceService->lotsNamedByReadyFulfillments($sale, $organizationId);
         $freed = [];
         $movements = [];
 
@@ -139,6 +140,7 @@ final readonly class HeldReturnService
                     'quantity'    => (string) $quantity,
                     'unit_code'   => $this->masterInterface->baseUnit($this->masterInterface->unit($line->display_unit_code)->group_id)->code,
                     ...($source->stock_ids === null ? [] : ['strategy' => DeductionStrategy::Manual->value, 'stock_ids' => $source->stock_ids]),
+                    ...($leaveBlocked === [] ? [] : ['leave_blocked' => $leaveBlocked]),
                 ];
             }
         }
@@ -167,19 +169,20 @@ final readonly class HeldReturnService
      */
     private function assertHeldByNothingElse(Sale $sale, SaleReturn $return, Collection $freed, string $organizationId): void
     {
-        $held = $this->saleSourceService->heldByReadyFulfillments($sale, $organizationId);
+        $held = $this->saleSourceService->heldByReadyFulfillments($sale, $organizationId)['by_source'];
+        $namedByReady = array_keys($this->saleSourceService->lotsNamedByReadyFulfillments($sale, $organizationId));
         $saleLines = $this->saleSourceService->linesWithSources($sale, $organizationId);
         $sources = $saleLines->flatMap(fn (SaleLine $line): Collection => $line->sources);
 
         $stuck = $freed
             ->groupBy(fn (array $row): string => "{$row['sale_line_id']}:{$row['stock_location_id']}")
-            ->filter(function (Collection $rows) use ($sources, $held): bool {
+            ->filter(function (Collection $rows) use ($sources, $held, $namedByReady): bool {
                 ['sale_line_id' => $lineId, 'stock_location_id' => $warehouseId] = $rows->first();
                 $source = $sources->where('sale_line_id', $lineId)->firstWhere('stock_location_id', $warehouseId);
-                $named = $sources->where('sale_line_id', '!=', $lineId)->flatMap(fn (SaleLineSource $source): array => $source->stock_ids ?? [])->merge($held['stock_ids']);
+                $named = $sources->where('sale_line_id', '!=', $lineId)->flatMap(fn (SaleLineSource $source): array => $source->stock_ids ?? [])->merge($namedByReady);
 
                 return $source === null
-                    || $rows->sum('source_quantity') > $this->freeOf($source, $held['by_source'])
+                    || $rows->sum('source_quantity') > $this->freeOf($source, $held)
                     || $rows->pluck('stock_id')->intersect($named)->isNotEmpty();
             })
             ->flatten(1)

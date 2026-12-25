@@ -658,6 +658,28 @@ it('refuses to cancel a return whose lot a ready fulfillment names, whatever els
     returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertOk();
 });
 
+it('spares the lot a ready fulfillment names when it frees goods the seller moved', function (): void {
+    saleStockLot($this->rice, $this->main, 10);
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 10, [[$this->main, 10]]]]);
+    $line = lineOf($sale, $this->rice);
+    completedFulfillment($sale, [[$line, $this->main, 10]]);
+    $returnId = completedReturn($sale, [[$line, $this->spare, 5]]);
+    $older = saleStockLot($this->rice, $this->depot, 2);
+    $older->forceFill(['created_at' => now()->subYear()])->save();
+    $newer = saleStockLot($this->rice, $this->depot, 5);
+    $second = completedReturn($sale, [[$line, $this->spare, 2]]);
+    changeHeldSources($sale, $line, [[$this->main, 3], [$this->depot, 7]])->assertNoContent();
+    $naming = (string) draftFulfillment($sale, [[$line, $this->depot, 2, [$older]]])->assertCreated()->json('data.id');
+    fulfillmentGesture($sale, $naming, 'ready')->assertOk();
+
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertOk();
+
+    expect($older->refresh()->blocked)->toBe($older->quantity)
+        ->and($newer->refresh()->blocked)->toBe(0)
+        ->and(SaleReturn::query()->findOrFail($second)->status)->toBe(SaleReturnStatus::Completed);
+    fulfillmentGesture($sale, $naming, 'complete')->assertOk();
+});
+
 it('frees goods that are not whole in the unit sold in', function (): void {
     $water = saleStockedVariant('Water', $this->retail->id, unitCode: 'b-6');
     saleStockLot($water, $this->main, 6, unitCode: 'b');

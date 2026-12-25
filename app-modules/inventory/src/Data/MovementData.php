@@ -17,6 +17,7 @@ final readonly class MovementData
      * @param  array<string, mixed>|null  $metadata
      * @param  array<string, mixed>|null  $stockMetadata
      * @param  array<array-key, array<string, mixed>>|null  $costBreakdown
+     * @param  array<string, int>  $leaveBlocked  in base units, keyed by stock id
      */
     private function __construct(
         public string $itemId,
@@ -37,6 +38,7 @@ final readonly class MovementData
         public bool $expirationUnknown = false,
         public ?array $costBreakdown = null,
         public ?string $expectedQuantity = null,
+        public array $leaveBlocked = [],
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -73,6 +75,7 @@ final readonly class MovementData
             expirationUnknown: (bool) ($data['expiration_unknown'] ?? false),
             costBreakdown: $data['cost_breakdown'] ?? null,
             expectedQuantity: isset($data['expected_quantity']) ? (string) $data['expected_quantity'] : null,
+            leaveBlocked: array_map(intval(...), $data['leave_blocked'] ?? []),
         );
     }
 
@@ -105,6 +108,7 @@ final readonly class MovementData
             expirationUnknown: $this->expirationUnknown,
             costBreakdown: $costBreakdown,
             expectedQuantity: $this->expectedQuantity,
+            leaveBlocked: $this->leaveBlocked,
         );
     }
 }

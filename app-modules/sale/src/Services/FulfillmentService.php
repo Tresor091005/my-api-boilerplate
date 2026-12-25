@@ -128,7 +128,8 @@ final readonly class FulfillmentService
 
     /**
      * The goods are picked: checked again, then blocked for the fulfillment when the mode has not
-     * blocked them for the sale already. A shortage refuses and nothing moves.
+     * blocked them for the sale already; the lots it names must then be held by the sale, and named
+     * by no other ready fulfillment. A shortage refuses and nothing moves.
      *
      * @throws SaleException If the sale is not active, the fulfillment is not a draft, a line is refused, or the stock is short.
      */
@@ -150,6 +151,8 @@ final readonly class FulfillmentService
             if ($reference !== null) {
                 $transaction = $this->transaction($sale, $fulfillment, $lines, $fulfillmentLines, $tracked, TransactionType::Block, $reference, "sale_fulfillment:{$fulfillment->id}:ready:".Str::uuid7(), $organizationId);
                 $fulfillment->block_transaction_id = $this->record($sale, $transaction)?->id;
+            } else {
+                $this->assertStillHeld($sale, $this->transaction($sale, $fulfillment, $lines, $fulfillmentLines, $tracked, TransactionType::Release, $sale, "sale_fulfillment:{$fulfillment->id}:ready:preview", $organizationId));
             }
 
             $fulfillment->status = FulfillmentStatus::Ready;
@@ -159,6 +162,26 @@ final readonly class FulfillmentService
 
             return $fulfillment;
         });
+    }
+
+    /**
+     * Whether the sale holds what a fulfillment hands over, tried on the stock without moving any.
+     *
+     * @param  array{payload: array<string, mixed>, error_key_map: array<string, string>, movements: list<array{line: SaleLine, stock_location_id: string}>}|null  $release
+     *
+     * @throws SaleException If the sale holds less, or other ready fulfillments name these lots.
+     */
+    private function assertStillHeld(Sale $sale, ?array $release): void
+    {
+        if ($release === null) {
+            return;
+        }
+
+        try {
+            $this->inventoryInterface->previewTransaction($release['payload'], $release['error_key_map']);
+        } catch (InsufficientStockException $shortage) {
+            throw $this->saleSourceService->stockShort($sale, $release, $shortage);
+        }
     }
 
     /**
@@ -631,8 +654,9 @@ final readonly class FulfillmentService
 
     /**
      * One movement per line with a warehouse; inventory's field errors point at the fulfillment's
-     * `lines.*`, or at the sale's `lines.*.sources.*` when the sale's own request hands it over. The transaction names its fulfillment, whatever reference it is under, and each
-     * movement its line, so its cost can be kept.
+     * `lines.*`, or at the sale's `lines.*.sources.*` when the sale's own request hands it over. The
+     * transaction names its fulfillment, whatever reference it is under, and each movement its line,
+     * so its cost can be kept. Of what the sale blocked, the lots other ready fulfillments name stay.
      *
      * @param  Collection<string, SaleLine>  $lines
      * @param  Collection<int, FulfillmentLine>  $fulfillmentLines
@@ -642,8 +666,15 @@ final readonly class FulfillmentService
     private function transaction(Sale $sale, Fulfillment $fulfillment, Collection $lines, Collection $fulfillmentLines, Collection $tracked, TransactionType $type, Model $reference, string $idempotencyKey, string $organizationId, bool $isFromBlocked = false, bool $errorsOnSaleSources = false, bool $keepsLots = true, array $metadata = []): ?array
     {
         $stocked = $fulfillmentLines->values()->filter(fn (FulfillmentLine $line): bool => $line->stock_location_id !== null);
+        if ($keepsLots) {
+            // a line that names its lots can take nothing else
+            $stocked = $stocked->sortBy(fn (FulfillmentLine $line): bool => $line->stock_ids === null);
+        }
         $locations = $this->saleSourceService->inventoryLocations($stocked->pluck('stock_location_id'), $organizationId);
         $linePositions = $lines->keys()->flip();
+        $leaveBlocked = $isFromBlocked || $type === TransactionType::Release
+            ? $this->saleSourceService->lotsNamedByReadyFulfillments($sale, $organizationId, exceptFulfillmentId: $fulfillment->id)
+            : [];
         $movements = [];
         $sources = [];
         $errorKeyMap = [];
@@ -660,6 +691,7 @@ final readonly class FulfillmentService
                 'metadata'    => ['sale_fulfillment_line_id' => $fulfillmentLine->id],
                 ...($type === TransactionType::Out ? ['type' => MovementType::Out->value, 'is_from_blocked' => $isFromBlocked] : []),
                 ...($fulfillmentLine->stock_ids === null || !$keepsLots ? [] : ['strategy' => DeductionStrategy::Manual->value, 'stock_ids' => $fulfillmentLine->stock_ids]),
+                ...($leaveBlocked === [] ? [] : ['leave_blocked' => $leaveBlocked]),
             ];
             $sources[] = ['line' => $line, 'stock_location_id' => (string) $fulfillmentLine->stock_location_id];
 

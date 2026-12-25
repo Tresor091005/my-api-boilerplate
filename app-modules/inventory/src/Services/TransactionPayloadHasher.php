@@ -21,6 +21,7 @@ final class TransactionPayloadHasher
             'movements'        => $transaction->movements
                 ->map(fn (MovementData $movement): array => ($movement->isFromBlocked ? ['is_from_blocked' => true] : [])
                     + ($movement->expirationUnknown ? ['expiration_unknown' => true] : [])
+                    + ($movement->leaveBlocked === [] ? [] : ['leave_blocked' => $movement->leaveBlocked])
                     + ($movement->costBreakdown === null ? [] : ['cost_breakdown' => $movement->costBreakdown])
                     + ($movement->expectedQuantity === null ? [] : ['expected_quantity' => $movement->expectedQuantity]) + [
                         'item_id'         => $movement->itemId,

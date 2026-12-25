@@ -179,7 +179,7 @@ matter.
 | Blocked by the sale | Never | From confirmation to delivery | Never |
 | Fulfillment sources | No manual fulfillment | A source of the line (warehouse, its lots) | Any active warehouse, optional lots |
 | Fulfillment `draft` | — | Nothing moves | Nothing moves |
-| Fulfillment `ready` | — | Nothing moves: the sale already blocks it | `block`, reference the fulfillment |
+| Fulfillment `ready` | — | Nothing moves: the sale already blocks it, and the lots named are checked | `block`, reference the fulfillment |
 | `ready` back to `draft` | — | Nothing | `release`, reference the fulfillment |
 | Fulfillment `completed` | Done at confirmation | `out` with `is_from_blocked`, reference the sale; source's `delivered_quantity` raised | `out` with `is_from_blocked`, reference the fulfillment; source created or raised |
 | Cap of a fulfillment line | — | Source's `quantity - delivered_quantity`, less what ready fulfillments hold on it | What is left to deliver on the line |
@@ -196,6 +196,13 @@ Settled:
   itself. Two `ready` fulfillments aiming at the same blocked goods are kept
   apart by the cap on each source, and in the worst case inventory refuses the
   second `completed`, since the sale's block is short: no goods leave twice.
+- Since 2026-12-25, a lot a `ready` fulfillment names in `bill_and_hold` is left
+  to it: another fulfillment, `change_sources` or the cancellation of a return
+  takes other goods of the warehouse. A fulfillment is not made `ready` on a lot
+  the sale does not hold, or that another `ready` one already counts on
+  (`stock_short`). Lots named in common are shared out in the order the
+  fulfillments were made `ready`, each taking its own in the order it names them.
+  In `progress_billing` nothing was needed: each fulfillment blocks its own goods.
 - In `progress_billing`, the seller's proposal is a preferred source, never a
   source; sources only record what left.
 

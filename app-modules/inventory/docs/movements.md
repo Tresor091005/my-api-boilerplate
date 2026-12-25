@@ -142,5 +142,5 @@ $inventory->recordTransaction([
 ]);
 ```
 
-A release or a blocked deduction walks the reference's blocks in the movement's deduction order, or only the lots of `stock_ids` for a manual one; asking for more than the reference has blocked is a stock shortage marked `blocked`. The caller does not provide `type`, costs, currency, expiration, or `stock_metadata` for a block or a release. Their movements, of type `block` and `release`, record the lot and its cost at `unit_cost`; the lot keeps its value and its breakdown.
+A release or a blocked deduction walks the reference's blocks in the movement's deduction order, or only the lots of `stock_ids` for a manual one; asking for more than the reference has blocked is a stock shortage marked `blocked`. `leave_blocked`, quantities in base units keyed by stock id, tells either one what it must leave blocked on some lots, such as those the reference has promised elsewhere: they count as not there. The caller does not provide `type`, costs, currency, expiration, or `stock_metadata` for a block or a release. Their movements, of type `block` and `release`, record the lot and its cost at `unit_cost`; the lot keeps its value and its breakdown.
 

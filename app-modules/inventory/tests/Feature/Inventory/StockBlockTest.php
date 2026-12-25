@@ -159,6 +159,51 @@ it('takes blocked goods out for their reference only, at their share of the cost
         ->and(($this->blocksOf)())->toBe([[$newer->id, 1]]);
 });
 
+it('leaves blocked what a release or a blocked deduction is told to, whatever the order of the lots', function (TransactionType $type, array $fields): void {
+    $older = ($this->lot)(5, 2);
+    $newer = ($this->lot)(5, 1);
+    ($this->record)(TransactionType::Block, [['quantity' => 10]]);
+
+    ($this->record)($type, [['quantity' => 6, 'leave_blocked' => [$older->id => 3]] + $fields]);
+    expect(($this->blocksOf)())->toEqualCanonicalizing([[$older->id, 3], [$newer->id, 1]]);
+
+    try {
+        ($this->record)($type, [['quantity' => 2, 'leave_blocked' => [$older->id => 3]] + $fields]);
+        $this->fail('The movement should have been refused.');
+    } catch (InsufficientStockException $exception) {
+        expect($exception->shortages()[0])->toMatchArray(['requested' => '2', 'available' => '1', 'blocked' => true]);
+    }
+
+    ($this->record)($type, [['quantity' => 4] + $fields]);
+    expect(($this->blocksOf)())->toBe([]);
+})->with([
+    'a release'           => [TransactionType::Release, []],
+    'a blocked deduction' => [TransactionType::Out, ['type' => 'out', 'is_from_blocked' => true]],
+]);
+
+it('sees what the movements before took of a block, whether they named its lot or not', function (): void {
+    $older = ($this->lot)(9, 2);
+    $newer = ($this->lot)(3, 1);
+    ($this->record)(TransactionType::Block, [['quantity' => 12]]);
+
+    ($this->record)(TransactionType::Release, [
+        ['quantity' => 3],
+        ['quantity' => 3, 'strategy' => 'manual', 'stock_ids' => [$older->id]],
+        ['quantity' => 6],
+    ]);
+
+    expect(($this->blocksOf)())->toBe([])
+        ->and(($this->stockOf)($older))->toBe(['remaining' => 9, 'blocked' => 0, 'on_hand' => 9])
+        ->and(($this->stockOf)($newer))->toBe(['remaining' => 3, 'blocked' => 0, 'on_hand' => 3]);
+});
+
+it('takes leave_blocked on a release or an outgoing transaction only', function (): void {
+    $lot = ($this->lot)(5, 1);
+
+    expect(fn (): InventoryTransaction => ($this->record)(TransactionType::Block, [['quantity' => 1, 'leave_blocked' => [$lot->id => 1]]]))
+        ->toThrow(ValidationException::class);
+});
+
 it('previews a blocked deduction without keeping anything', function (): void {
     $lot = ($this->lot)(10, 1);
     ($this->record)(TransactionType::Block, [['quantity' => 4]]);

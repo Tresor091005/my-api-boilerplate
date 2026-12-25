@@ -243,11 +243,11 @@ purchasing requirements are clear.
 
 ## Already identified in the code
 
-- [ ] A sale blocks goods per lot, not per line. When a ready fulfillment, or one of
-  two lines selling the same item in different units, names its lots, another
-  gesture of the sale in that warehouse may take or free them first, and the one
-  that named them runs short. Such gestures should leave the lots named elsewhere
-  for last. Until then, deliver first what names its lots.
+- [ ] A sale blocks goods per lot, not per line. When two lines sell the same item in
+  different units from one warehouse and the sources of only one name their lots,
+  the other line may be served from them, and the one that named them runs short.
+  The lots named by a ready fulfillment are already left to it. Until then, deliver
+  first the line that names its lots.
 - [ ] A line delivered while its item tracked no stock has no source. Once the item
   tracks its stock and goods are owed again, `change_sources` asks to cover the
   whole line, and blocks as much, instead of only what is still owed.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lahatre\Sale\Services;
 
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -327,29 +328,73 @@ final readonly class SaleSourceService
     }
 
     /**
-     * What the ready fulfillments of the sale hold, per line, and per line and warehouse, and the
-     * lots they name.
+     * What the ready fulfillments of the sale hold, per line, and per line and warehouse.
      *
-     * @return array{by_line: array<string, int>, by_source: array<string, int>, stock_ids: list<string>} sources keyed by "{line id}:{stock location id}"
+     * @return array{by_line: array<string, int>, by_source: array<string, int>} sources keyed by "{line id}:{stock location id}"
      */
     public function heldByReadyFulfillments(Sale $sale, string $organizationId, ?string $exceptFulfillmentId = null): array
     {
-        $held = FulfillmentLine::query()
-            ->where('sale_fulfillment_lines.organization_id', $organizationId)
-            ->whereExists(fn ($query) => $query->from('sale_fulfillments')
-                ->where('sale_fulfillments.organization_id', $organizationId)
-                ->whereColumn('sale_fulfillments.id', 'sale_fulfillment_lines.fulfillment_id')
-                ->where('sale_fulfillments.sale_id', $sale->id)
-                ->where('sale_fulfillments.status', FulfillmentStatus::Ready->value))
+        $held = $this->readyFulfillmentLines($sale, $organizationId)
             ->when($exceptFulfillmentId, fn ($query, string $id) => $query->where('fulfillment_id', '!=', $id))
-            ->get(['sale_line_id', 'stock_location_id', 'quantity', 'stock_ids']);
+            ->get(['sale_line_id', 'stock_location_id', 'quantity']);
         $sums = fn (Collection $held, Closure $key): array => $held->groupBy($key)->map(fn (Collection $lines): int => (int) $lines->sum('quantity'))->all();
 
         return [
             'by_line'   => $sums($held, fn (FulfillmentLine $line): string => $line->sale_line_id),
             'by_source' => $sums($held->whereNotNull('stock_location_id'), fn (FulfillmentLine $line): string => "{$line->sale_line_id}:{$line->stock_location_id}"),
-            'stock_ids' => $held->flatMap(fn (FulfillmentLine $line): array => $line->stock_ids ?? [])->values()->all(),
         ];
+    }
+
+    /**
+     * What the ready fulfillments of the sale count on in the lots they name, of what the sale has
+     * blocked there: no other gesture of the sale may take it. Each takes its lots in the order it
+     * names them, the first made ready first.
+     *
+     * @return array<string, int> in the base unit, keyed by stock id
+     */
+    public function lotsNamedByReadyFulfillments(Sale $sale, string $organizationId, ?string $exceptFulfillmentId = null): array
+    {
+        $lines = $this->readyFulfillmentLines($sale, $organizationId)
+            ->whereNotNull('stock_ids')
+            ->with('fulfillment')
+            ->get()
+            ->sortBy(fn (FulfillmentLine $line): array => [$line->fulfillment?->ready_at, $line->id]);
+        if ($lines->isEmpty()) {
+            return [];
+        }
+
+        $left = $this->inventoryInterface->blockedQuantities($sale->getMorphClass(), $sale->id, $lines->flatMap(fn (FulfillmentLine $line): array => $line->stock_ids ?? [])->unique()->values()->all())->all();
+        $named = [];
+        foreach ($lines as $line) {
+            $wanted = $line->quantity;
+            foreach ($line->stock_ids ?? [] as $stockId) {
+                $taken = min($wanted, $left[$stockId] ?? 0);
+                if ($taken === 0) {
+                    continue;
+                }
+
+                $wanted -= $taken;
+                $left[$stockId] -= $taken;
+                // the one left out still takes its turn, or the next ones would seem to need its lots
+                if ($line->fulfillment_id !== $exceptFulfillmentId) {
+                    $named[$stockId] = ($named[$stockId] ?? 0) + $taken;
+                }
+            }
+        }
+
+        return $named;
+    }
+
+    /** @return Builder<FulfillmentLine> */
+    private function readyFulfillmentLines(Sale $sale, string $organizationId): Builder
+    {
+        return FulfillmentLine::query()
+            ->where('sale_fulfillment_lines.organization_id', $organizationId)
+            ->whereExists(fn ($query) => $query->from('sale_fulfillments')
+                ->where('sale_fulfillments.organization_id', $organizationId)
+                ->whereColumn('sale_fulfillments.id', 'sale_fulfillment_lines.fulfillment_id')
+                ->where('sale_fulfillments.sale_id', $sale->id)
+                ->where('sale_fulfillments.status', FulfillmentStatus::Ready->value));
     }
 
     /**
@@ -387,7 +432,8 @@ final readonly class SaleSourceService
 
     /**
      * One movement per source with something left to deliver, its quantity in the unit the line is
-     * sold in; inventory's field errors are pointed at `lines.*.sources.*`.
+     * sold in; inventory's field errors are pointed at `lines.*.sources.*`. A release leaves the lots
+     * ready fulfillments name.
      *
      * @param  Collection<int, SaleLine>  $lines  with their sources
      * @param  Collection<string, string>  $tracked  inventory item ids keyed by catalog item id
@@ -401,6 +447,7 @@ final readonly class SaleSourceService
     public function transaction(Sale $sale, Collection $lines, Collection $tracked, TransactionType $type, string $idempotencyKey, string $organizationId, array $kept = [], array $metadata = []): ?array
     {
         $locations = $this->inventoryLocations($lines->flatMap(fn (SaleLine $line): Collection => $line->sources->pluck('stock_location_id')), $organizationId);
+        $leaveBlocked = $type === TransactionType::Release ? $this->lotsNamedByReadyFulfillments($sale, $organizationId) : [];
         $movements = [];
         $sources = [];
         $errorKeyMap = [];
@@ -420,6 +467,7 @@ final readonly class SaleSourceService
                     'unit_code'   => $line->display_unit_code,
                     ...($type === TransactionType::Out ? ['type' => MovementType::Out->value] : []),
                     ...($source->stock_ids === null ? [] : ['strategy' => DeductionStrategy::Manual->value, 'stock_ids' => $source->stock_ids]),
+                    ...($leaveBlocked === [] ? [] : ['leave_blocked' => $leaveBlocked]),
                 ];
                 $sources[] = ['line' => $line, 'stock_location_id' => $source->stock_location_id];
 

@@ -29,6 +29,7 @@ The complete operation examples live in [Movements](movements.md). This page rec
 | `stock_metadata` | initializes the new lot | forbidden | initializes an increase lot; ignored for decrease | forbidden; copied from source lot | forbidden |
 | `strategy`, `stock_ids` | forbidden | optional / manual selection | optional / manual selection for decrease | optional / manual selection | optional / manual selection |
 | `is_from_blocked` | forbidden | optional; takes the reference's blocked goods | forbidden | forbidden | forbidden |
+| `leave_blocked` | forbidden | optional; read only with `is_from_blocked` | forbidden | forbidden | release only, optional |
 | `link_id` | caller must not send | caller must not send | caller must not send | generated internally | caller must not send |
 
 For `IN`, `currency_code` identifies the transaction currency. The service validates that the organization has enabled it, converts the cost to the organization's functional currency using the configured exchange rate, and stores the conversion snapshot in `exchange_metadata`.

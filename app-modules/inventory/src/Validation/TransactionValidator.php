@@ -127,6 +127,12 @@ class TransactionValidator
                 'boolean',
                 'prohibited_unless:transaction_type,'.TransactionType::Out->value,
             ],
+            'movements.*.leave_blocked' => [
+                'nullable',
+                'array',
+                'prohibited_unless:transaction_type,'.TransactionType::Release->value.','.TransactionType::Out->value,
+            ],
+            'movements.*.leave_blocked.*' => ['integer', 'min:1'],
             // an adjustment says how much there is, which may be nothing
             'movements.*.quantity'          => ['required', 'numeric', $isAdjustment ? 'min:0' : 'gt:0'],
             'movements.*.expected_quantity' => [

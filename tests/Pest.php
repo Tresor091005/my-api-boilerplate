@@ -330,7 +330,7 @@ function lineOf(Sale $sale, ProductVariant $variant): SaleLine
     return SaleLine::query()->where('sale_id', $sale->id)->where('catalog_item_id', $variant->id)->firstOrFail();
 }
 
-/** @param list<array{0: SaleLine, 1: StockLocation|null, 2: int}> $lines */
+/** @param list<array{0: SaleLine, 1: StockLocation|null, 2: int, 3?: list<InventoryStock>}> $lines [sale line, warehouse, kg, chosen lots] */
 function draftFulfillment(Sale $sale, array $lines): TestResponse
 {
     return test()->postJson("/v1/sale/sales/{$sale->id}/fulfillments?response=resource&include=lines", [
@@ -338,6 +338,7 @@ function draftFulfillment(Sale $sale, array $lines): TestResponse
             'sale_line_id'      => $line[0]->id,
             'stock_location_id' => $line[1]?->id,
             'quantity'          => $line[2],
+            'stock_ids'         => isset($line[3]) ? array_map(fn (InventoryStock $lot): string => $lot->id, $line[3]) : null,
         ], fn (mixed $value): bool => $value !== null), $lines),
     ]);
 }

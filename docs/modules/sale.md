@@ -259,7 +259,9 @@ what moves instead of testing the mode.
 - **Fulfillments** (`sale_fulfillments`, `FL-{YEAR}-{SEQ}`): `draft` (nothing
   moves), `ready` (picked: a `progress_billing` fulfillment blocks its goods
   under its own reference; a `bill_and_hold` one moves nothing, the sale
-  already blocks them), `completed` (an `out` taking the blocked goods; each
+  already blocks them, but the lots it names are left to it by every other gesture
+  of the sale, and it is refused on lots the sale does not hold or another ready
+  one counts on), `completed` (an `out` taking the blocked goods; each
   line keeps its `total_cost`), `cancelled` (a completed fulfillment recorded
   by mistake, erased with a reason: its `out` is reversed, so the goods come
   back at their cost, in a new lot of the same warehouse, blocked again for a
