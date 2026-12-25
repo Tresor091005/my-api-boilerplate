@@ -234,6 +234,7 @@ final class CustomerImporter implements ImporterInterface
                 fn (Builder $query): Builder => $query->whereIn('id', $this->ownersOfPhones($keys)),
                 fn (Builder $query): Builder => $query->whereRaw("lower({$this->context->matchOn}) IN (".$this->placeholders($keys).')', $keys),
             )
+            ->when($this->context->writes, fn (Builder $query): Builder => $query->orderBy('id')->lockForUpdate())
             ->with(['contacts', 'addresses'])
             ->get();
         $found = [];

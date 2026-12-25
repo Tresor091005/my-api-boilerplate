@@ -11,10 +11,12 @@ final readonly class ImportContext
 {
     /**
      * @param  string|null  $matchOn  Field the user recognizes records by, among those of the definition; null creates one per row.
+     * @param  bool  $writes  Whether the rows are about to be written, not only checked.
      * @param  Closure(string, string): bool  $holds
      */
     public function __construct(
         public ?string $matchOn,
+        public bool $writes,
         private Closure $holds,
     ) {}
 

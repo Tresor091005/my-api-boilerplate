@@ -19,4 +19,13 @@ final readonly class RowResult
         public ?array $record = null,
         public array $changes = [],
     ) {}
+
+    /** @return list<string> One by change; it differs as soon as the record, the value replaced or the value written does. */
+    public function fingerprints(): array
+    {
+        return array_map(
+            fn (array $change): string => hash('xxh3', serialize([$this->record['id'] ?? null, $change['field'], $change['from'], $change['to']])),
+            $this->changes,
+        );
+    }
 }

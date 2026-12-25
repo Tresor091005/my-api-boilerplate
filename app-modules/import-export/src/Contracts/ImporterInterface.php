@@ -21,6 +21,7 @@ interface ImporterInterface
     /**
      * Loads in bulk what the rows of one chunk need: their records and their references.
      * It replaces what the previous chunk loaded; the other methods must not query per row to find them.
+     * When the context writes, it locks these records, so nobody changes them between this reading and the writes.
      *
      * @param  list<ImportRow>  $rows
      */

@@ -13,6 +13,7 @@ use Lahatre\ImportExport\Enums\ImportEvent;
 use Lahatre\ImportExport\Enums\ImportStatus;
 use Lahatre\ImportExport\Enums\RowOutcome;
 use Lahatre\ImportExport\Enums\RunFailure;
+use Lahatre\ImportExport\Models\ExpectedWrite;
 use Lahatre\ImportExport\Models\Import;
 use Lahatre\ImportExport\Models\Rejection;
 use Lahatre\ImportExport\Registries\DatasetRegistry;
@@ -195,7 +196,7 @@ final readonly class ImportRunner
                 return null;
             }
 
-            $results = $processor->process($rows);
+            $results = $processor->process($rows, $locked->status === ImportStatus::Importing ? $this->expectedChanges($locked, $rows) : []);
             $counts = array_count_values(array_map(fn (RowResult $result): string => $result->outcome->value, $results));
 
             foreach (RowOutcome::cases() as $outcome) {
@@ -205,6 +206,7 @@ final readonly class ImportRunner
             $this->keepRejections($locked, $results);
 
             if ($locked->status === ImportStatus::Checking) {
+                $this->keepExpectedWrites($locked, $results);
                 $this->keepPreview($locked, $results);
             }
 
@@ -237,6 +239,45 @@ final readonly class ImportRunner
 
         if ($rejections !== []) {
             Rejection::query()->insert($rejections);
+        }
+    }
+
+    /**
+     * @param  array<int, array<int, string|null>>  $rows
+     * @return array<int, list<string>> By row number.
+     */
+    private function expectedChanges(Import $import, array $rows): array
+    {
+        return ExpectedWrite::query()
+            ->where('organization_id', $import->organization_id)
+            ->where('import_id', $import->id)
+            ->whereBetween('row_number', [array_key_first($rows), array_key_last($rows)])
+            ->pluck('changes', 'row_number')
+            ->all();
+    }
+
+    /** @param array<int, RowResult> $results */
+    private function keepExpectedWrites(Import $import, array $results): void
+    {
+        $now = now();
+        $expected = [];
+
+        foreach ($results as $number => $result) {
+            if ($result->changes !== []) {
+                $expected[] = [
+                    'id'              => (string) Str::uuid7(),
+                    'organization_id' => $import->organization_id,
+                    'import_id'       => $import->id,
+                    'row_number'      => $number,
+                    'changes'         => json_encode($result->fingerprints(), JSON_THROW_ON_ERROR),
+                    'created_at'      => $now,
+                    'updated_at'      => $now,
+                ];
+            }
+        }
+
+        if ($expected !== []) {
+            ExpectedWrite::query()->insert($expected);
         }
     }
 
@@ -291,7 +332,15 @@ final readonly class ImportRunner
 
             $this->importTransitions->apply($locked, ImportEvent::Finish);
             $locked->rejections_path = $rejectionsPath;
-            $locked->completed_at = $locked->status === ImportStatus::Checked ? null : now();
+
+            if ($locked->status !== ImportStatus::Checked) {
+                $locked->completed_at = now();
+                ExpectedWrite::query()
+                    ->where('organization_id', $locked->organization_id)
+                    ->where('import_id', $locked->id)
+                    ->delete();
+            }
+
             $locked->save();
         });
 

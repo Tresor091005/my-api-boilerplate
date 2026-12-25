@@ -7,6 +7,7 @@ namespace Lahatre\ImportExport\Services;
 use Illuminate\Support\Facades\Storage;
 use Lahatre\ImportExport\Enums\ExportStatus;
 use Lahatre\ImportExport\Enums\ImportStatus;
+use Lahatre\ImportExport\Models\ExpectedWrite;
 use Lahatre\ImportExport\Models\Export;
 use Lahatre\ImportExport\Models\Import;
 use Lahatre\ImportExport\Models\Rejection;
@@ -35,10 +36,13 @@ final readonly class PurgeService
 
         foreach ($expired as $import) {
             $this->deleteDirectory((string) $import->file_path);
-            Rejection::query()
-                ->where('organization_id', $import->organization_id)
-                ->where('import_id', $import->id)
-                ->delete();
+
+            foreach ([Rejection::class, ExpectedWrite::class] as $model) {
+                $model::query()
+                    ->where('organization_id', $import->organization_id)
+                    ->where('import_id', $import->id)
+                    ->delete();
+            }
 
             if (in_array($import->status, [ImportStatus::Draft, ImportStatus::Checked, ImportStatus::Failed], true)) {
                 $import->status = ImportStatus::Cancelled;

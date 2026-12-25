@@ -17,6 +17,7 @@ return [
         'required_to_create'    => 'Choose a column or a value for ":field": it is required to create records.',
     ],
     'row' => [
+        'changed_since_check' => 'This row was not imported: someone, or another row of the file, changed this data after the check. Import it again to see what it would do now.',
         'key_ambiguous'       => 'Several records have this ":field", so nothing tells which one to update.',
         'key_missing'         => '":field" is empty, so nothing tells which record this row is about.',
         'key_repeated'        => 'Several rows of the file have the same ":field".',

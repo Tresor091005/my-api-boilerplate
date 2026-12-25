@@ -16,6 +16,7 @@ use Lahatre\Iam\Models\MemberRole;
 use Lahatre\ImportExport\Enums\ImportStatus;
 use Lahatre\ImportExport\Enums\RunFailure;
 use Lahatre\ImportExport\Jobs\RunImport;
+use Lahatre\ImportExport\Models\ExpectedWrite;
 use Lahatre\ImportExport\Models\Import;
 use Lahatre\ImportExport\Models\Rejection;
 use Lahatre\ImportExport\Services\ImportRunner;
@@ -208,17 +209,96 @@ it('shows what each row would create or change before anything is written', func
         ->and($known->fresh()?->name)->toBe('Awa Bio');
 });
 
+it('writes nothing the check did not announce when the data changed before the confirmation', function (): void {
+    $customer = function (string $reference, string $name): Customer {
+        $customer = Customer::factory()->create(['organization_id' => $this->organization->id, 'reference' => $reference, 'name' => $name, 'type' => 'individual']);
+        $customer->addContacts([ContactCreateData::fromArray(['type' => 'phone', 'value' => '9700000'.$reference[1]])]);
+
+        return $customer;
+    };
+    $known = array_map(fn (int $number): Customer => $customer("C{$number}", 'Ancien'), [1 => 1, 2 => 2, 3 => 3, 4 => 4, 5 => 5, 6 => 6]);
+    $id = ($this->upload)($this->csv(
+        "Code;Nom;Tel;Tarif\n"
+        ."C1;Du fichier;;\n"
+        ."C2;Ancien;;\n"
+        ."C3;Du fichier;;\n"
+        ."C4;Ancien;96000004;\n"
+        ."C5;Du fichier;;\n"
+        ."C6;Du fichier;96000006;\n"
+        ."C7;Du fichier;;\n"
+        ."C8;Du fichier;;gros\n"
+        ."C9;Du fichier;;\n",
+    ));
+    ($this->check)($id, [...CUSTOMER_MAPPING, 'phone' => ['columns' => [3]], 'price_level' => ['columns' => [4]]])->assertNoContent();
+    expect(Import::query()->findOrFail($id)->only(['updated_count', 'unchanged_count', 'created_count', 'rejected_count']))
+        ->toBe(['updated_count' => 5, 'unchanged_count' => 1, 'created_count' => 2, 'rejected_count' => 1]);
+
+    $known[1]->update(['name' => 'Du collègue']);
+    $known[2]->update(['name' => 'Du collègue']);
+    $known[3]->delete();
+    $known[4]->contacts()->sole()->update(['value' => '95000004']);
+    $known[5]->update(['identification_number' => 'Du collègue']);
+    $known[6]->update(['name' => 'Du fichier']);
+    $customer('C7', 'Du collègue');
+    PriceLevel::factory()->create(['organization_id' => $this->organization->id, 'name' => 'gros', 'currency_code' => 'XOF']);
+    $this->postJson("/v1/import-export/imports/{$id}/confirm")->assertNoContent();
+    $import = Import::query()->findOrFail($id);
+    $changed = fn (int $row): array => [$row, 'This row was not imported: someone, or another row of the file, changed this data after the check. Import it again to see what it would do now.'];
+
+    expect(($this->customers)())->toBe([
+        'C1' => 'Du collègue', 'C2' => 'Du collègue', 'C4' => 'Ancien', 'C5' => 'Du fichier', 'C6' => 'Du fichier', 'C7' => 'Du collègue', 'C9' => 'Du fichier',
+    ])
+        ->and($known[4]->contacts()->pluck('value')->all())->toBe(['95000004'])
+        ->and($known[5]->fresh()?->identification_number)->toBe('Du collègue')
+        ->and($known[6]->contacts()->pluck('value')->all())->toBe(['96000006'])
+        ->and($import->only(['updated_count', 'unchanged_count', 'created_count', 'rejected_count']))
+        ->toBe(['updated_count' => 2, 'unchanged_count' => 0, 'created_count' => 1, 'rejected_count' => 6])
+        ->and(Rejection::query()->where('import_id', $id)->orderBy('row_number')->get()->map(fn (Rejection $rejection): array => [$rejection->row_number, $rejection->errors[0]['message']])->all())
+        ->toBe(array_map($changed, [2, 3, 4, 5, 8, 9]))
+        ->and(ExpectedWrite::query()->where('import_id', $id)->exists())->toBeFalse();
+});
+
+it('announces again what it would write at each check', function (): void {
+    $customer = Customer::factory()->create(['organization_id' => $this->organization->id, 'reference' => 'C1', 'name' => 'Ancien']);
+    $id = ($this->upload)($this->csv("Code;Nom\nC1;Du fichier\n"));
+    ($this->check)($id)->assertNoContent();
+    $customer->update(['name' => 'Du collègue']);
+    ($this->check)($id)->assertNoContent();
+    $this->postJson("/v1/import-export/imports/{$id}/confirm")->assertNoContent();
+
+    expect($customer->fresh()?->name)->toBe('Du fichier');
+});
+
+it('locks the customers it is about to write, not those it only checks', function (): void {
+    $customer = Customer::factory()->create(['organization_id' => $this->organization->id, 'reference' => 'C1', 'name' => 'Akpro']);
+    $id = ($this->upload)($this->csv("Code;Nom\nC1;Akpro SARL\n"));
+    $locks = function (Closure $gesture): array {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $gesture()->assertNoContent();
+        DB::disableQueryLog();
+
+        return array_values(array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $query): bool => str_contains($query, 'lower(reference) IN') && str_ends_with($query, 'for update')));
+    };
+
+    expect($locks(fn (): TestResponse => ($this->check)($id)))->toBe([])
+        ->and($locks(fn (): TestResponse => $this->postJson("/v1/import-export/imports/{$id}/confirm")))->toHaveCount(1)
+        ->and($customer->fresh()?->name)->toBe('Akpro SARL');
+});
+
 it('previews the first rows of a large file, and forgets them with it', function (): void {
     $id = ($this->upload)($this->csv("Code;Nom\n".implode('', array_map(fn (int $row): string => "C{$row};Client {$row}\n", range(1, 260)))));
     ($this->check)($id)->assertNoContent();
     $import = Import::query()->findOrFail($id);
 
     expect($import->created_count)->toBe(260)
-        ->and(array_column($import->result_preview ?? [], 'row_number'))->toBe(range(2, 51));
+        ->and(array_column($import->result_preview ?? [], 'row_number'))->toBe(range(2, 51))
+        ->and(ExpectedWrite::query()->where('import_id', $id)->count())->toBe(260);
 
     $this->travel(31)->days();
     $this->artisan('import-export:purge')->assertSuccessful();
-    expect($import->fresh()?->result_preview)->toBeNull();
+    expect($import->fresh()?->result_preview)->toBeNull()
+        ->and(ExpectedWrite::query()->where('import_id', $id)->exists())->toBeFalse();
 });
 
 it('changes nothing when the same file is imported again', function (): void {
@@ -623,18 +703,20 @@ it('judges a known customer on what the row writes, not on the values meant for 
         ->and(array_column(Rejection::query()->where('import_id', $id)->sole()->errors, 'field'))->toBe(['identification_number']);
 });
 
-it('applies in order two rows about the same customer, recognized by two phones', function (): void {
+it('keeps the first of two rows that contradict each other about one customer, recognized by two phones', function (): void {
     $customer = Customer::factory()->create(['organization_id' => $this->organization->id, 'reference' => 'C1', 'name' => 'Akpro']);
     $customer->addContacts([ContactCreateData::fromArray(['type' => 'phone', 'value' => '97000001']), ContactCreateData::fromArray(['type' => 'phone', 'value' => '97000002'])]);
-    ($this->import)(
-        $this->csv("Tel;Nom;Email\n97000001;Akpro SARL;un@example.com\n97000002;Akpro;deux@example.com\n97000003;Bio;\n"),
-        ['phone' => ['columns' => [1]], 'name' => ['columns' => [2]], 'email' => ['columns' => [3]], 'is_company' => ['value' => 'no']],
-        matchOn: 'phone',
-    );
+    $mapping = ['phone' => ['columns' => [1]], 'name' => ['columns' => [2]], 'email' => ['columns' => [3]], 'is_company' => ['value' => 'no']];
+    $import = ($this->import)($this->csv("Tel;Nom;Email\n97000001;Akpro SARL;un@example.com\n97000002;Akpro;deux@example.com\n97000003;Bio;\n"), $mapping, matchOn: 'phone');
 
-    expect($customer->fresh()?->name)->toBe('Akpro')
-        ->and($customer->contacts()->where('type', 'email')->pluck('value')->all())->toBe(['deux@example.com'])
-        ->and(($this->customers)())->toBe(['C1' => 'Akpro', 'CLI-000001' => 'Bio']);
+    expect($customer->fresh()?->name)->toBe('Akpro SARL')
+        ->and($customer->contacts()->where('type', 'email')->pluck('value')->all())->toBe(['un@example.com'])
+        ->and(($this->customers)())->toBe(['C1' => 'Akpro SARL', 'CLI-000001' => 'Bio'])
+        ->and(Rejection::query()->where('import_id', $import->id)->pluck('row_number')->all())->toBe([3]);
+
+    $agreeing = ($this->import)($this->csv("Tel;Nom;Email\n97000001;Akpro SA;\n97000002;Akpro SA;trois@example.com\n"), $mapping, matchOn: 'phone');
+    expect([$agreeing->updated_count, $agreeing->rejected_count])->toBe([2, 0])
+        ->and($customer->contacts()->where('type', 'email')->pluck('value')->all())->toBe(['trois@example.com']);
 });
 
 it('creates customers nobody can recognize and gives each a free code', function (): void {

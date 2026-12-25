@@ -42,15 +42,16 @@ final readonly class ImportRowProcessor
         $this->definition = $importer->definition();
         $this->mode = $import->mode;
         $this->matchOn = $import->match_on;
-        $this->context = new ImportContext($import->match_on, $reader->holds(...));
+        $this->context = new ImportContext($import->match_on, $writes, $reader->holds(...));
         $this->labels = $this->definition->labels();
     }
 
     /**
      * @param  array<int, array<int, string|null>>  $rows  Cells by position, by row number.
+     * @param  array<int, list<string>>  $expected  By row number, the fingerprints of the changes the check announced.
      * @return array<int, RowResult> By row number.
      */
-    public function process(array $rows): array
+    public function process(array $rows, array $expected = []): array
     {
         $results = [];
         $converted = [];
@@ -78,7 +79,7 @@ final readonly class ImportRowProcessor
                 $writtenIds = [];
             }
 
-            $results[$number] = $this->settle($row, $matches, $errors);
+            $results[$number] = $this->settle($row, $matches, $errors, $expected[$number] ?? []);
 
             if ($this->writes && $results[$number]->outcome === RowOutcome::Updated) {
                 $writtenIds[$matches[0]->getKey()] = true;
@@ -91,8 +92,9 @@ final readonly class ImportRowProcessor
     /**
      * @param  list<Model>  $matches
      * @param  list<array{field: string|null, message: string}>  $errors  Conversion errors.
+     * @param  list<string>  $expected
      */
-    private function settle(ImportRow $row, array $matches, array $errors): RowResult
+    private function settle(ImportRow $row, array $matches, array $errors, array $expected): RowResult
     {
         if ($matches !== [] && !$this->mode->updates()) {
             return new RowResult(RowOutcome::Skipped);
@@ -124,26 +126,7 @@ final readonly class ImportRowProcessor
             return new RowResult(RowOutcome::Unchanged);
         }
 
-        if ($this->writes) {
-            try {
-                DB::transaction(fn () => $existing === null
-                    ? $this->importer->create($row)
-                    : $this->importer->update($existing, $row));
-            } catch (AssertionException $refusal) {
-                return new RowResult(RowOutcome::Rejected, [['field' => null, 'message' => $refusal->getMessage()]]);
-            } catch (QueryException $exception) {
-                // classes 22 and 23: this row's data; anything else concerns the whole run
-                if (!in_array(substr((string) $exception->getCode(), 0, 2), ['22', '23'], true)) {
-                    throw $exception;
-                }
-
-                report($exception);
-
-                return new RowResult(RowOutcome::Rejected, [['field' => null, 'message' => __('import-export::validation.row.refused_by_database')]]);
-            }
-        }
-
-        return new RowResult(
+        $result = new RowResult(
             $existing === null ? RowOutcome::Created : RowOutcome::Updated,
             record: $existing === null ? null : ['id' => (string) $existing->getKey(), 'name' => (string) $existing->getAttribute($this->definition->nameAttribute)],
             changes: array_map(
@@ -152,6 +135,38 @@ final readonly class ImportRowProcessor
                 $replaced,
             ),
         );
+
+        if (!$this->writes) {
+            return $result;
+        }
+
+        if (array_diff($result->fingerprints(), $expected) !== []) {
+            return $this->refused(__('import-export::validation.row.changed_since_check'));
+        }
+
+        try {
+            DB::transaction(fn () => $existing === null
+                ? $this->importer->create($row)
+                : $this->importer->update($existing, $row));
+        } catch (AssertionException $refusal) {
+            return $this->refused($refusal->getMessage());
+        } catch (QueryException $exception) {
+            // classes 22 and 23: this row's data; anything else concerns the whole run
+            if (!in_array(substr((string) $exception->getCode(), 0, 2), ['22', '23'], true)) {
+                throw $exception;
+            }
+
+            report($exception);
+
+            return $this->refused(__('import-export::validation.row.refused_by_database'));
+        }
+
+        return $result;
+    }
+
+    private function refused(string $message): RowResult
+    {
+        return new RowResult(RowOutcome::Rejected, [['field' => null, 'message' => $message]]);
     }
 
     /** @return array{field: string|null, message: string} */

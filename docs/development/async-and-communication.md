@@ -79,5 +79,6 @@ the later pruning schedule.
 
 `import-export:fail-stalled` runs every hour: it fails the imports and exports
 that have not moved for two hours, so an import whose job was lost can be
-resumed. `import-export:purge` runs daily: it deletes the files and rejected rows of
-imports untouched for 30 days and the files of exports after 7 days.
+resumed. `import-export:purge` runs daily: it deletes the files, rejected rows
+and expected writes of imports untouched for 30 days and the files of exports
+after 7 days.

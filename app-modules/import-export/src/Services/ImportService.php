@@ -20,6 +20,7 @@ use Lahatre\ImportExport\Data\RejectionFilterData;
 use Lahatre\ImportExport\Enums\ImportEvent;
 use Lahatre\ImportExport\Exceptions\ImportException;
 use Lahatre\ImportExport\Jobs\RunImport;
+use Lahatre\ImportExport\Models\ExpectedWrite;
 use Lahatre\ImportExport\Models\Import;
 use Lahatre\ImportExport\Models\Rejection;
 use Lahatre\ImportExport\Support\RunStopped;
@@ -123,6 +124,7 @@ final readonly class ImportService
             $import->date_order = null;
             $import->startOver();
             $this->forgetRejections($import);
+            $this->forgetExpectedWrites($import);
         });
     }
 
@@ -141,12 +143,14 @@ final readonly class ImportService
             $import->date_order = $data->dateOrder;
             $import->startOver();
             $this->forgetRejections($import);
+            $this->forgetExpectedWrites($import);
             $this->queueRun($import);
         });
     }
 
     /**
-     * Queues the import of a checked file. Every row is checked again as it is written.
+     * Queues the import of a checked file. Every row is checked again as it is written, and refused
+     * if it would write anything the check did not announce.
      *
      * @throws ImportException If the import is not checked, or its check found nothing to write.
      */
@@ -243,6 +247,14 @@ final readonly class ImportService
     private function forgetRejections(Import $import): void
     {
         Rejection::query()
+            ->where('organization_id', $import->organization_id)
+            ->where('import_id', $import->id)
+            ->delete();
+    }
+
+    private function forgetExpectedWrites(Import $import): void
+    {
+        ExpectedWrite::query()
             ->where('organization_id', $import->organization_id)
             ->where('import_id', $import->id)
             ->delete();

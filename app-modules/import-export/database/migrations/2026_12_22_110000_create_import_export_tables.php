@@ -86,6 +86,24 @@ return new class extends Migration
                 ->cascadeOnDelete();
         });
 
+        // what the last check announced, until its import is over
+        Schema::create('import_export_expected_writes', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->foreignUuid('organization_id')
+                ->constrained('organization_organizations')
+                ->restrictOnDelete();
+            $table->uuid('import_id');
+            $table->unsignedInteger('row_number');
+            $table->jsonb('changes');
+            $table->timestamps();
+
+            $table->unique(['organization_id', 'import_id', 'row_number'], 'import_export_expected_writes_row_unique');
+            $table->foreign(['organization_id', 'import_id'], 'import_export_expected_writes_import_foreign')
+                ->references(['organization_id', 'id'])
+                ->on('import_export_imports')
+                ->cascadeOnDelete();
+        });
+
         Schema::create('import_export_exports', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->foreignUuid('organization_id')
@@ -119,6 +137,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('import_export_exports');
+        Schema::dropIfExists('import_export_expected_writes');
         Schema::dropIfExists('import_export_rejections');
         Schema::dropIfExists('import_export_imports');
     }

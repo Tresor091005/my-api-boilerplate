@@ -42,6 +42,8 @@ Date: 2026-12-22
 - **Imported and exported files stay out of Library.** Whoever may browse
   Library would otherwise read a customer list they have no permission on, and
   its quota and trash do not suit temporary files.
+- **An import writes nothing its check did not announce.** When someone changed
+  the data in between, the row is given back and their change stays.
 - First dataset: customers, import and export. Products, then opening stock,
   are separate slices.
 
@@ -77,7 +79,7 @@ public function boot(DatasetRegistry $datasets): void
 | Method | Role |
 | --- | --- |
 | `definition()` | Label, model, fields, and those a record may be recognized by, the surest first. |
-| `prepare(rows, context)` | Called once per chunk before any row is read, and again if two of its rows reach the same record: loads existing records and references in bulk. Never one query per row. |
+| `prepare(rows, context)` | Called once per chunk before any row is read, and again if two of its rows reach the same record: loads existing records and references in bulk. Never one query per row. When the context writes, it locks the records. |
 | `matches(row)` | The existing records of a row, from what `prepare` loaded. Several mean the row is rejected. |
 | `rules(row, existing)` | Laravel rules of the row's values. |
 | `create(row)` | Creates through the module's service. |
@@ -122,12 +124,14 @@ written stays written.
    **preview of the result**: the first 50 rows to create and the first 50 to
    update, with the record each one updates and every value before and after.
    This is where a user sees a wrong mapping, or a customer they already have
-   about to be created.
+   about to be created. It also keeps a fingerprint of every change of every
+   row: the record, the field, the value replaced and the value written.
 4. **Confirmation.** An explicit gesture; a second click finds the import no
    longer `checked` and is refused. The counters, rejections and preview of the
    check are cleared: the import counts what it really does.
-5. **Import**, queued. Every row is identified and validated again: the data
-   may have changed since the check.
+5. **Import**, queued. Every row is identified and validated again, since the
+   data may have changed since the check, days ago perhaps. A row that would now
+   write a change the check did not announce is rejected.
 6. **Report.** Total, created, updated, unchanged, skipped, rejected, and the
    reject file.
 
@@ -186,8 +190,25 @@ classify, write.
 | A reference is unknown or matches several records | Rejected |
 | The owning service refuses the write | Rejected with its message; the other rows go on |
 
+### When the data changed after the check
+
+The import compares what each row would write now with what its check announced,
+change by change:
+
+| Meanwhile, someone | The row |
+| --- | --- |
+| Changed a field the row writes, or announced as already the same | Rejected; their value stays |
+| Changed a field the row does not give | Written |
+| Already made some of the changes of the row | The others are written |
+| Deleted the record | Rejected, not created again |
+| Created a record with the same key | Rejected; their record stays |
+| Added the price level the row was rejected for | Still rejected: its write was never announced |
+
+The reason says the data changed, and the row comes back in the reject file: to
+import it again shows what it would do now. Records are locked as they are read
+to be written, so a change made while the import runs is seen as well.
 PostgreSQL unique constraints remain the last barrier against a record created
-between the check and the write.
+at that very moment.
 
 ### Conversions
 
@@ -296,11 +317,12 @@ of an hour for the largest file.
 | --- | --- |
 | `import_export_imports` | One import: dataset, file, layout, columns, previews of the file and of the result, mapping, recognition, mode, status, position, counters, failure, who created, confirmed and cancelled it. |
 | `import_export_rejections` | One rejected row: its number in the file and its errors by field. |
+| `import_export_expected_writes` | One row the check announced as created or updated: its number in the file and the fingerprints of its changes, never the values. Deleted when the import is over, or by a new check. |
 | `import_export_exports` | One export: dataset, format, columns, filters, status, row count, file, who asked for it. |
 
 Files are private, under `organizations/{organization}/import-export/` on the
-configured disk. A daily command deletes the files, previews and rejections of
-an import 30 days after its last change, and the file of an export after 7
+configured disk. A daily command deletes the files, previews, rejections and
+expected writes of an import 30 days after its last change, and the file of an export after 7
 days. The row with its counters stays as history; an import still waiting for a
 gesture (`draft`, `checked`, `failed`) becomes `cancelled`, since its file is
 gone.
@@ -357,9 +379,9 @@ readable and writable in the API.
   email the customer already has changes nothing.
 - **An address is taken only from the file.** A city or a country chosen for
   every row completes the first address of a customer; alone, it creates none.
-- Two rows that reach the same customer through two of its phones are applied in
-  their order. The check compares both with the stored customer, so its counters
-  may differ from the import's by these rows.
+- Two rows may reach the same customer through two of its phones. The check
+  compares both with the stored customer. The import writes the first; the second
+  is written too when they agree, and rejected when it would undo the first.
 - A code held by another customer is refused, even when a row above gives that
   customer a new one: import the rejected row again.
 - The field that recognizes a customer is never rewritten; the others are, the
