@@ -22,6 +22,7 @@ use Lahatre\Inventory\Models\InventoryLocation;
 use Lahatre\Inventory\Models\InventoryMovement;
 use Lahatre\Inventory\Models\InventoryStock;
 use Lahatre\Inventory\Models\InventoryTransaction;
+use Lahatre\Inventory\Services\CostBreakdown;
 use Lahatre\Inventory\Services\InventoryService;
 use Lahatre\Inventory\Services\Stock\ManageInventoryStockService;
 use Lahatre\Inventory\Tests\Concerns\InteractsWithInventoryTestFixtures;
@@ -276,6 +277,44 @@ it('deleteItem and deleteLocation perform a soft delete and preserve stock histo
         ->and(InventoryLocation::withTrashed()->find($location->id)?->trashed())->toBeTrue()
         ->and(InventoryStock::query()->find($stock->id)?->item_id)->toBe($item->id)
         ->and(InventoryStock::query()->find($stock->id)?->location_id)->toBe($location->id);
+});
+
+it('movementsOf reads the lots transactions took in order, with the date of each lot now and its share of the cost', function (): void {
+    $item = InventoryItem::factory()->create(['base_unit_code' => $this->unit->code, 'is_expirable' => true]);
+    $location = InventoryLocation::factory()->create();
+    [$january, $march] = array_map(fn (string $date): InventoryStock => InventoryStock::factory()->for($item, 'item')->for($location, 'location')->create([
+        'quantity' => 5, 'remaining' => 5, 'expiration_date' => $date, 'currency_code' => $this->currency->code,
+    ]), ['2027-01-31', '2027-03-31']);
+    $takeOut = fn (int $quantity): InventoryTransaction => $this->service->recordTransaction([
+        'idempotency_key'  => (string) Str::uuid7(),
+        'reference_type'   => 'sale_order',
+        'reference_id'     => (string) Str::uuid7(),
+        'transaction_type' => TransactionType::Out,
+        'movements'        => [['item_id' => $item->id, 'location_id' => $location->id, 'type' => MovementType::Out->value, 'quantity' => $quantity, 'unit_code' => $this->unit->code]],
+    ]);
+    $first = $takeOut(7);
+    $second = $takeOut(2);
+    $takeOut(1);
+    $january->update(['expiration_date' => '2027-02-28']);
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $movements = $this->service->movementsOf([$first->id, $second->id]);
+    DB::disableQueryLog();
+
+    expect(DB::getQueryLog())->toHaveCount(2)
+        ->and($movements->map(fn (InventoryMovement $movement): array => [$movement->transaction_id, $movement->stock_id, $movement->quantity])->all())->toBe([
+            [$first->id, $january->id, 5],
+            [$first->id, $march->id, 2],
+            [$second->id, $march->id, 2],
+        ])
+        ->and($movements[0]->expiration_date?->toDateString())->toBe('2027-01-31')
+        ->and($movements[0]->stock->expiration_date?->toDateString())->toBe('2027-02-28')
+        ->and(CostBreakdown::cost($movements[0]->cost_breakdown))->toBe($movements[0]->total_cost)
+        ->and($this->service->movementsOf([]))->toBeEmpty();
+
+    Sentinel::setTeam($this->otherOrganizationId);
+    expect($this->service->movementsOf([$first->id]))->toBeEmpty();
 });
 
 it('deleteManyItems soft deletes every item with as many queries for many models as for a few', function (): void {

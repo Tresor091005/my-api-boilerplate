@@ -6,6 +6,7 @@ namespace Lahatre\Sale\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 use Lahatre\Sale\Models\Fulfillment;
 use Lahatre\Shared\Rules\BulkExists;
 
@@ -29,10 +30,34 @@ final class FulfillmentCompleteRequest extends FormRequest
                 ]),
             ],
             'losses.*'                     => ['required', 'array'],
-            'losses.*.fulfillment_line_id' => ['required', 'uuid', 'distinct'],
+            'losses.*.fulfillment_line_id' => ['required', 'uuid'],
+            // the lot the goods lost came from, when it is known
+            'losses.*.stock_id' => ['nullable', 'uuid'],
             // in the unit the line is sold in
             'losses.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000000'],
             'loss_reason'       => ['exclude_without:losses', 'required_with:losses', 'string', 'max:500'],
+        ];
+    }
+
+    /** @return list<callable(Validator): void> */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+
+                $seen = [];
+
+                foreach ($this->input('losses', []) as $index => $loss) {
+                    $key = $loss['fulfillment_line_id'].':'.($loss['stock_id'] ?? '');
+                    if (isset($seen[$key])) {
+                        $validator->errors()->add("losses.{$index}.stock_id", __('sale::validation.loss_duplicate'));
+                    }
+                    $seen[$key] = true;
+                }
+            },
         ];
     }
 }

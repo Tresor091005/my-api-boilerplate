@@ -243,6 +243,16 @@ class InventoryService implements InventoryInterface
         }
     }
 
+    public function movementsOf(array $transactionIds): Collection
+    {
+        return InventoryMovement::query()
+            ->where('organization_id', currentOrganizationId())
+            ->whereIn('transaction_id', $transactionIds)
+            ->with('stock')
+            ->orderBy('id')
+            ->get();
+    }
+
     public function averageCosts(string $locationId, string $currencyCode, array $quantities): array
     {
         if ($quantities === []) {

@@ -10,6 +10,7 @@ use Lahatre\Inventory\Data\InventoryLocationConfigurationData;
 use Lahatre\Inventory\Enums\TransactionType;
 use Lahatre\Inventory\Models\InventoryItem;
 use Lahatre\Inventory\Models\InventoryLocation;
+use Lahatre\Inventory\Models\InventoryMovement;
 use Lahatre\Inventory\Models\InventoryTransaction;
 
 interface InventoryInterface
@@ -101,6 +102,15 @@ interface InventoryInterface
      * @param  array<string, string>|null  $errorKeyMap
      */
     public function previewReversal(string $originalTransactionId, ?array $metadata = null, ?array $errorKeyMap = null): void;
+
+    /**
+     * The movements of transactions, one per lot touched, in the order they were recorded. Each has
+     * its `stock`, whose expiration date may have been corrected since the movement kept it.
+     *
+     * @param  list<string>  $transactionIds
+     * @return Collection<int, InventoryMovement>
+     */
+    public function movementsOf(array $transactionIds): Collection;
 
     /**
      * What quantities of items are worth at the average cost of their goods on hand in a location,

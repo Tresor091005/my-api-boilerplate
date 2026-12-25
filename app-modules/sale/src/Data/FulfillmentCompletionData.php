@@ -8,7 +8,7 @@ use Illuminate\Support\Collection;
 
 final readonly class FulfillmentCompletionData
 {
-    /** @param Collection<string, int> $losses in the unit the line is sold in, keyed by fulfillment line id */
+    /** @param Collection<int, FulfillmentLossData> $losses */
     private function __construct(
         public Collection $losses,
         public ?string $lossReason,
@@ -18,8 +18,7 @@ final readonly class FulfillmentCompletionData
     public static function fromArray(array $data): self
     {
         return new self(
-            losses: collect($data['losses'] ?? [])
-                ->mapWithKeys(fn (array $loss): array => [(string) $loss['fulfillment_line_id'] => (int) $loss['quantity']]),
+            losses: collect($data['losses'] ?? [])->values()->map(FulfillmentLossData::fromArray(...)),
             lossReason: isset($data['loss_reason']) ? (string) $data['loss_reason'] : null,
         );
     }

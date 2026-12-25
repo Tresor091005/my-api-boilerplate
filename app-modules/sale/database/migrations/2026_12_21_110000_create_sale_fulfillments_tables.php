@@ -94,6 +94,7 @@ return new class extends Migration
             $table->bigInteger('held_again_quantity')->nullable();
             $table->timestamps();
 
+            $table->unique(['organization_id', 'id'], 'sale_fulfillment_lines_organization_id_id_unique');
             $table->index(['organization_id', 'fulfillment_id'], 'sale_fulfillment_lines_fulfillment_index');
             $table->index(['organization_id', 'sale_line_id'], 'sale_fulfillment_lines_sale_line_index');
             $table->index(['organization_id', 'stock_location_id'], 'sale_fulfillment_lines_stock_location_index');
@@ -115,10 +116,34 @@ return new class extends Migration
         DB::statement('ALTER TABLE sale_fulfillment_lines ADD CONSTRAINT sale_fulfillment_lines_total_cost_check CHECK (total_cost IS NULL OR total_cost >= 0)');
         DB::statement('ALTER TABLE sale_fulfillment_lines ADD CONSTRAINT sale_fulfillment_lines_lost_check CHECK (lost_quantity >= 0 AND lost_quantity <= quantity AND (lost_cost IS NULL OR lost_cost >= 0) AND (held_again_quantity IS NULL OR (held_again_quantity >= 0 AND held_again_quantity <= lost_quantity)))');
         DB::statement('CREATE UNIQUE INDEX sale_fulfillment_lines_line_location_unique ON sale_fulfillment_lines (organization_id, fulfillment_id, sale_line_id, stock_location_id) NULLS NOT DISTINCT');
+
+        // the lots the goods lost on the way came from, each with its exact share of the cost
+        Schema::create('sale_fulfillment_line_losses', function (Blueprint $table): void {
+            $table->uuid('id')->primary();
+            $table->foreignUuid('organization_id')
+                ->constrained('organization_organizations')
+                ->restrictOnDelete();
+            $table->uuid('fulfillment_line_id');
+            // the inventory movement that took the lot out
+            $table->uuid('out_movement_id');
+            $table->bigInteger('quantity');
+            $table->bigInteger('total_cost');
+            $table->timestamps();
+
+            $table->unique(['organization_id', 'fulfillment_line_id', 'out_movement_id'], 'sale_fulfillment_line_losses_movement_unique');
+            $table->foreign(['organization_id', 'fulfillment_line_id'], 'sale_fulfillment_line_losses_line_foreign')
+                ->references(['organization_id', 'id'])
+                ->on('sale_fulfillment_lines')
+                ->cascadeOnDelete();
+        });
+
+        DB::statement('ALTER TABLE sale_fulfillment_line_losses ADD CONSTRAINT sale_fulfillment_line_losses_quantity_check CHECK (quantity > 0 AND quantity <= 999999999999999999)');
+        DB::statement('ALTER TABLE sale_fulfillment_line_losses ADD CONSTRAINT sale_fulfillment_line_losses_total_cost_check CHECK (total_cost >= 0)');
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('sale_fulfillment_line_losses');
         Schema::dropIfExists('sale_fulfillment_lines');
         Schema::dropIfExists('sale_fulfillments');
 

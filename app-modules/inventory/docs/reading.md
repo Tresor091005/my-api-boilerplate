@@ -38,6 +38,8 @@ normalized at the inbound boundary.
 
 Movement filters support date ranges, type (`in`, `out`, `block`, `release`), business reference, transaction (`transaction_id`), and stock lot (`stock_id`). An included `movements` list renders at most 100 movements per stock or transaction; these two filters page through all of them. Transaction filters support IDs, reference type/IDs, transaction type, sorting, and cursors.
 
+`InventoryInterface::movementsOf($transactionIds)` gives another module the movements of its own transactions, one per lot touched and in the order they were recorded, with the cost breakdown each took. The lot (`stock`) comes with it: its expiration date may have been corrected since the movement kept it.
+
 ## HTTP endpoints
 
 All package routes use the `/v1/inventory` prefix. Stocks, movements and transactions answer through [response selection](../../../docs/api/response-selection.md) (`?fields=`, `?include=`); the summary read returns computed rows. The two stock reads give the state of the stock: lots, and totals per item and location:
