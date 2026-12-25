@@ -63,7 +63,7 @@ final readonly class HeldReturnService
      */
     public function hold(Sale $sale, SaleReturn $return, Collection $lines, InventoryTransaction $in, string $organizationId): void
     {
-        $this->moveLots($sale, $return, TransactionType::Block, 'complete:hold', $in->movements, $in->movements->pluck('quantity', 'stock_id'));
+        $this->saleSourceService->moveLots($sale, TransactionType::Block, "sale_return:{$return->id}:complete:hold", $in->movements, $in->movements->pluck('quantity', 'stock_id'), ['sale_return_id' => $return->id]);
         $this->saleSourceService->addToSources($in->movements->toBase()->map(fn (InventoryMovement $movement): array => [
             ...$this->sourceOf($movement, $lines),
             'quantity' => $movement->quantity,
@@ -100,7 +100,7 @@ final readonly class HeldReturnService
         ])->values();
         $this->assertHeldByNothingElse($sale, $return, $freed, $organizationId);
 
-        $this->moveLots($sale, $return, TransactionType::Release, 'cancel:release_lots', $entered, $blocked);
+        $this->saleSourceService->moveLots($sale, TransactionType::Release, "sale_return:{$return->id}:cancel:release_lots", $entered, $blocked, ['sale_return_id' => $return->id]);
         $this->deliveryCounterService->uncount($sale, $freed->all(), $organizationId);
     }
 
@@ -132,6 +132,7 @@ final readonly class HeldReturnService
 
                 $surplus -= $quantity;
                 $freed[] = ['sale_line_id' => $line->id, 'stock_location_id' => $source->stock_location_id, 'delivered' => 0, 'source_quantity' => $quantity];
+                // in the base unit: what is held of a lot may not be whole in the unit sold in
                 $movements[] = [
                     'item_id'     => $items->get($line->catalog_item_id),
                     'location_id' => $locations->get($source->stock_location_id),
@@ -146,7 +147,14 @@ final readonly class HeldReturnService
             return;
         }
 
-        $this->record($sale, $return, TransactionType::Release, 'cancel:release_surplus', $movements);
+        $this->inventoryInterface->recordTransaction([
+            'idempotency_key'  => "sale_return:{$return->id}:cancel:release_surplus",
+            'reference_type'   => $sale->getMorphClass(),
+            'reference_id'     => $sale->id,
+            'transaction_type' => TransactionType::Release,
+            'metadata'         => ['sale_return_id' => $return->id],
+            'movements'        => $movements,
+        ], []);
         $this->deliveryCounterService->uncount($sale, $freed, $organizationId);
     }
 
@@ -180,42 +188,6 @@ final readonly class HeldReturnService
         if ($stuck->isNotEmpty()) {
             throw SaleException::returnDeliveredAgain($return->number, $this->labels($saleLines->whereIn('id', $stuck)));
         }
-    }
-
-    /**
-     * Blocks or frees, for the sale, the lots the movements brought in and no other.
-     *
-     * @param  Collection<int, InventoryMovement>  $entered
-     * @param  Collection<string, int>  $quantities  in the base unit, keyed by stock id
-     */
-    private function moveLots(Sale $sale, SaleReturn $return, TransactionType $type, string $key, Collection $entered, Collection $quantities): void
-    {
-        $this->record($sale, $return, $type, $key, $entered->toBase()->map(fn (InventoryMovement $movement): array => [
-            'item_id'     => $movement->item_id,
-            'location_id' => $movement->location_id,
-            'quantity'    => (string) $quantities->get($movement->stock_id),
-            'unit_code'   => $movement->base_unit_code,
-            'strategy'    => DeductionStrategy::Manual->value,
-            'stock_ids'   => [$movement->stock_id],
-            'metadata'    => $movement->metadata,
-        ])->values()->all());
-    }
-
-    /**
-     * Quantities are in the base unit: what is held of a lot may not be whole in the unit sold in.
-     *
-     * @param  list<array<string, mixed>>  $movements
-     */
-    private function record(Sale $sale, SaleReturn $return, TransactionType $type, string $key, array $movements): void
-    {
-        $this->inventoryInterface->recordTransaction([
-            'idempotency_key'  => "sale_return:{$return->id}:{$key}",
-            'reference_type'   => $sale->getMorphClass(),
-            'reference_id'     => $sale->id,
-            'transaction_type' => $type,
-            'metadata'         => ['sale_return_id' => $return->id],
-            'movements'        => $movements,
-        ], []);
     }
 
     /**

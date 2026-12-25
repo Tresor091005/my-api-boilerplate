@@ -243,10 +243,14 @@ purchasing requirements are clear.
 
 ## Already identified in the code
 
-- [ ] A sale blocks goods per lot, not per line. When two lines sell the same item
-  in different units from one warehouse and only one names its lots, the other may
-  be served from them: `change_sources` or that line's fulfillment then runs short.
-  Delivering the line that names its lots first avoids it.
+- [ ] A sale blocks goods per lot, not per line. When a ready fulfillment, or one of
+  two lines selling the same item in different units, names its lots, another
+  gesture of the sale in that warehouse may take or free them first, and the one
+  that named them runs short. Such gestures should leave the lots named elsewhere
+  for last. Until then, deliver first what names its lots.
+- [ ] A line delivered while its item tracked no stock has no source. Once the item
+  tracks its stock and goods are owed again, `change_sources` asks to cover the
+  whole line, and blocks as much, instead of only what is still owed.
 - [ ] `product`: add category filtering.
 - [ ] `product variant`: define the sales/order integration that will trigger
   Inventory movements.

@@ -215,8 +215,10 @@ Settled:
     blocked (`progress_billing`), they are released right after.
   - Lines and sources stop counting them; a `progress_billing` source left
     with nothing goes. `is_fully_delivered` is set again.
-  - A `counter` sale has no fulfillment to cancel: its sale is cancelled
-    instead.
+  - The fulfillment a `counter` sale records at confirmation is not cancelled:
+    what comes back is a return. Once a return made the sale `bill_and_hold`,
+    that fulfillment is cancelled like any other: its goods were never blocked, so
+    they are blocked then.
   - A warehouse closed since refuses the goods back, and the sale says so
     before inventory, since the request names no line: reactivate it to
     cancel.
@@ -250,8 +252,8 @@ declares them; what the customer finds wrong afterwards is a return.
   what the loss took from them, but only what their line still lacks, since
   `change_sources` may have covered it since; the sale then releases, per
   warehouse, what it holds beyond what its sources still owe.
-- Roadmap: returns, then the sale's correction (reducing, raising, exchanging
-  a line) and moving a `counter` sale to `bill_and_hold` to replace goods.
+- Roadmap: the sale's correction (reducing, raising, exchanging a line).
+  Returns are in their [own spec](return.md).
 - Roadmap: cancelling and correcting a sale that moved stock, with returns and
   replacements, once invoicing exists.
 

@@ -46,6 +46,7 @@ final readonly class SaleReturnService
         private SaleSourceService $saleSourceService,
         private DeliveryCounterService $deliveryCounterService,
         private HeldReturnService $heldReturnService,
+        private SaleWorkflowService $saleWorkflowService,
         private CatalogInterface $catalogInterface,
         private InventoryInterface $inventoryInterface,
         private MasterInterface $masterInterface,
@@ -65,12 +66,12 @@ final readonly class SaleReturnService
     /**
      * Writes a draft return of an active sale; nothing moves and nothing is held.
      *
-     * @throws SaleException If the sale is not active, its mode takes no return, or a line is refused.
+     * @throws SaleException If the sale is not active or a line is refused.
      */
     public function create(Sale $sale, SaleReturnData $data): SaleReturn
     {
         return $this->withLockedSale($sale, function (Sale $sale, string $organizationId) use ($data): SaleReturn {
-            $this->assertTakesReturns($sale);
+            $this->assertActive($sale);
             $lines = $this->draftLines($sale, $data, $organizationId);
 
             $return = SaleReturn::query()->create([
@@ -95,7 +96,7 @@ final readonly class SaleReturnService
     public function replace(Sale $sale, SaleReturn $return, SaleReturnData $data): SaleReturn
     {
         return $this->withLockedSale($sale, function (Sale $sale, string $organizationId) use ($return, $data): SaleReturn {
-            $this->assertTakesReturns($sale);
+            $this->assertActive($sale);
             $return = $this->lockedReturn($sale, $return, SaleReturnStatus::Draft, $organizationId);
             $lines = $this->draftLines($sale, $data, $organizationId);
 
@@ -121,15 +122,17 @@ final readonly class SaleReturnService
 
     /**
      * The goods are back: they enter the stock at the cost they left at, in the warehouse each line
-     * names, and the sale owes them again, blocked for it when it keeps what it owes blocked.
+     * names, and the sale owes them again, blocked for it when it keeps what it owes blocked. A sale
+     * handed over at confirmation goes on as one that holds its goods.
      *
      * @throws SaleException If the sale is not active, the return is not a draft, more comes back than the customer still has, or a warehouse is missing, closed or one too many for its line.
      */
     public function complete(Sale $sale, SaleReturn $return): SaleReturn
     {
         return $this->withLockedSale($sale, function (Sale $sale, string $organizationId) use ($return): SaleReturn {
-            $this->assertTakesReturns($sale);
+            $this->assertActive($sale);
             $return = $this->lockedReturn($sale, $return, SaleReturnStatus::Draft, $organizationId);
+            $this->saleWorkflowService->changeModeOnReturn($sale);
             $saleLines = $this->saleLines($sale, $organizationId);
             $lines = $this->returnLines($return, $organizationId);
             $origins = $this->origins($sale, $lines, $saleLines, $organizationId);
@@ -165,7 +168,7 @@ final readonly class SaleReturnService
     public function cancel(Sale $sale, SaleReturn $return, string $reason): SaleReturn
     {
         return $this->withLockedSale($sale, function (Sale $sale, string $organizationId) use ($return, $reason): SaleReturn {
-            $this->assertTakesReturns($sale);
+            $this->assertActive($sale);
             $return = $this->lockedReturn($sale, $return, SaleReturnStatus::Completed, $organizationId);
             $lines = $this->returnLines($return, $organizationId);
             $entered = $this->inventoryInterface->movementsOf(array_filter([$return->in_transaction_id]));
@@ -360,7 +363,7 @@ final readonly class SaleReturnService
         if ($missing->isNotEmpty()) {
             throw SaleException::returnWarehousesMissing($this->labels($missing, $saleLines));
         }
-        if ($sale->mode->flow()->holdsGoods()) {
+        if ($sale->mode->onceReturned()->flow()->holdsGoods()) {
             $this->heldReturnService->assertSourcesFit($sale, $entering->pluck('line'), $organizationId);
         }
 
@@ -495,12 +498,9 @@ final readonly class SaleReturnService
         }
     }
 
-    /** @throws SaleException If the sale is not active or its mode takes no return. */
-    private function assertTakesReturns(Sale $sale): void
+    /** @throws SaleException If the sale is not active. */
+    private function assertActive(Sale $sale): void
     {
-        if (!$sale->mode->flow()->takesFulfillments()) {
-            throw SaleException::returnsNotTaken($sale->number, $sale->mode->value);
-        }
         if ($sale->status !== SaleStatus::Active) {
             throw SaleException::saleNotActive($sale->number, $sale->status->value);
         }

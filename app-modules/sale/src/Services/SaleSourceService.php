@@ -14,6 +14,7 @@ use Lahatre\Inventory\Enums\DeductionStrategy;
 use Lahatre\Inventory\Enums\MovementType;
 use Lahatre\Inventory\Enums\TransactionType;
 use Lahatre\Inventory\Exceptions\InsufficientStockException;
+use Lahatre\Inventory\Models\InventoryMovement;
 use Lahatre\Master\Contracts\MasterInterface;
 use Lahatre\Sale\Data\SaleLineData;
 use Lahatre\Sale\Data\SaleLineSourceData;
@@ -296,6 +297,33 @@ final readonly class SaleSourceService
             "UPDATE sale_line_sources SET stock_ids = named.stock_ids, updated_at = ? FROM (VALUES {$values}) AS named(id, stock_ids) WHERE sale_line_sources.organization_id = ? AND sale_line_sources.id = named.id",
             [now(), ...$bindings, $organizationId],
         );
+    }
+
+    /**
+     * Blocks or frees, for the sale, the lots of these movements and no other.
+     *
+     * @param  Collection<int, InventoryMovement>  $movements  one per lot
+     * @param  Collection<string, int>  $quantities  in the base unit, keyed by stock id
+     * @param  array<string, string>  $metadata  the gesture the transaction comes from
+     */
+    public function moveLots(Sale $sale, TransactionType $type, string $idempotencyKey, Collection $movements, Collection $quantities, array $metadata): void
+    {
+        $this->inventoryInterface->recordTransaction([
+            'idempotency_key'  => $idempotencyKey,
+            'reference_type'   => $sale->getMorphClass(),
+            'reference_id'     => $sale->id,
+            'transaction_type' => $type,
+            'metadata'         => $metadata,
+            'movements'        => $movements->toBase()->map(fn (InventoryMovement $movement): array => [
+                'item_id'     => $movement->item_id,
+                'location_id' => $movement->location_id,
+                'quantity'    => (string) $quantities->get($movement->stock_id),
+                'unit_code'   => $movement->base_unit_code,
+                'strategy'    => DeductionStrategy::Manual->value,
+                'stock_ids'   => [$movement->stock_id],
+                'metadata'    => $movement->metadata,
+            ])->values()->all(),
+        ], []);
     }
 
     /**

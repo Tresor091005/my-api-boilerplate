@@ -56,7 +56,6 @@ return [
     'fulfillment_outside_sources'             => 'These items are taken from a warehouse that is not one of their sources: :items. Take them from where the sale set them aside, or change the sale\'s sources.',
     'fulfillment_exceeds_left'                => 'The fulfillment asks for more than is left to deliver of these items: :items. Lower the quantities.',
     'fulfillment_returned'                    => 'Goods of the fulfillment :number came back with :returns. Cancel that return first.',
-    'returns_not_taken'                       => 'The sale :number is a :mode sale, which takes no return for now.',
     'return_not_in_status'                    => 'The return :number is :status, and this gesture needs it :expected.',
     'return_warehouses_missing'               => 'These items track stock, so the return must say which warehouse they come back to: :items.',
     'return_exceeds_delivered'                => 'The return takes back more of these items than was delivered and has not come back yet: :items. Lower the quantities, or name another delivery or lot, or none.',

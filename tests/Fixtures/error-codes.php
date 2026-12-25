@@ -240,7 +240,6 @@ return [
     'sale.return_not_in_status',
     'sale.return_sources_full',
     'sale.return_warehouses_missing',
-    'sale.returns_not_taken',
     'sale.sale_not_active',
     'sale.services_not_sold',
     'sale.sources_decided_by_fulfillments',

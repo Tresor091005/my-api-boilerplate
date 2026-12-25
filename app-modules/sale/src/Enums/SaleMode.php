@@ -32,6 +32,12 @@ enum SaleMode: string
         };
     }
 
+    /** The mode a sale goes on in once goods came back: handed over at once, it had no way to owe them again. */
+    public function onceReturned(): self
+    {
+        return $this === self::Counter ? self::BillAndHold : $this;
+    }
+
     /** How the goods of a sale in this mode leave the stock. */
     public function flow(): FulfillmentFlow
     {

@@ -212,8 +212,8 @@ final readonly class FulfillmentService
     /**
      * Erases a completed fulfillment recorded by mistake: its goods come back to the stock at their
      * cost, blocked again for the sale when the sale held them, and the lines and sources of the sale
-     * no longer count them. A mode that hands everything over at confirmation has no fulfillment to
-     * cancel; the sale is cancelled instead.
+     * no longer count them. A mode that hands everything over at confirmation takes no such gesture;
+     * a return records what comes back, and changes the mode.
      *
      * @throws SaleException If the sale is not active or takes no fulfillment, the fulfillment is not completed, some of its goods came back, or one of its warehouses is closed.
      */
@@ -232,6 +232,9 @@ final readonly class FulfillmentService
                 $this->saleSourceService->assertWarehousesActive($fulfillmentLines->pluck('stock_location_id')->filter()->values(), $organizationId);
                 $reversal = $this->inventoryInterface->reverseTransaction($fulfillment->out_transaction_id, ['sale_fulfillment_id' => $fulfillment->id]);
                 $this->nameNewLots($lines, $fulfillmentLines, $reversal, $organizationId);
+                if ($flow->holdsGoods()) {
+                    $this->holdFreeLots($sale, $fulfillment, $reversal);
+                }
             }
 
             $reference = $flow->blockReference($sale, $fulfillment);
@@ -263,6 +266,21 @@ final readonly class FulfillmentService
 
             return $fulfillment;
         });
+    }
+
+    /**
+     * Goods handed over at confirmation were never blocked, so they come back free. A return changed
+     * the mode of the sale since: it now holds what it owes.
+     */
+    private function holdFreeLots(Sale $sale, Fulfillment $fulfillment, InventoryTransaction $reversal): void
+    {
+        $entered = $reversal->movements->where('movement_type', MovementType::In);
+        $blocked = $this->inventoryInterface->blockedQuantities($sale->getMorphClass(), $sale->id, $entered->pluck('stock_id')->values()->all());
+        $free = $entered->reject(fn (InventoryMovement $movement): bool => $blocked->has($movement->stock_id));
+
+        if ($free->isNotEmpty()) {
+            $this->saleSourceService->moveLots($sale, TransactionType::Block, "sale_fulfillment:{$fulfillment->id}:cancel:hold", $free, $free->pluck('quantity', 'stock_id'), ['sale_fulfillment_id' => $fulfillment->id]);
+        }
     }
 
     /**

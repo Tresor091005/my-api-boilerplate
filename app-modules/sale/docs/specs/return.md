@@ -198,7 +198,8 @@ for `counter`.
   delivered: sources written by the seller, one `completed` fulfillment, one invoice
   due at confirmation.
 - The mode changes when its first return is completed, in the same operation, and
-  `sale_transitions` keeps the trace. A draft changes nothing.
+  `sale_transitions` keeps the trace (`change_mode`, from `active` to `active`). A
+  draft changes nothing.
 - Cancelling that return leaves it `bill_and_hold`, wholly delivered again.
 - Its first fulfillment took goods that were not blocked, so reversing it leaves them
   free. Cancelling that fulfillment once the sale is `bill_and_hold` must block them.
@@ -211,7 +212,7 @@ for `counter`.
 | More than the line delivered, or than the delivery or lot named has left to give back | Lower the quantity, or name another one |
 | A lot the delivery named did not take | Leave the lot out |
 | A warehouse that is inactive | Choose another one |
-| `bill_and_hold`: a warehouse that would be the line's 21st source (a line has 20 at most) | Choose one of the 20 |
+| `bill_and_hold` or `counter`: a warehouse that would be the line's 21st source (a line has 20 at most) | Choose one of the 20 |
 | Cancelling a return whose goods left the stock since, or are blocked for something else | Record a fulfillment of the same quantity: the sale owes them again |
 | Cancelling a return when the sale would then have delivered more than it sold, its ready fulfillments included | Cancel that fulfillment, or take it back to draft, first |
 | Cancelling a return when a ready fulfillment, or another line of the sale, holds the lots that came back | Take that fulfillment back to draft, or change the sources of that line, first |
@@ -252,6 +253,5 @@ shows its origins: delivery, lot, quantity, cost.
 2. Losses on the way at the real cost of their lots. Built.
 3. Returns in `progress_billing`: draft, completion, cancellation, and the guard on
    cancelling a fulfillment. Built.
-4. Returns in `bill_and_hold`: blocking again, and the sources. Built; `counter` is
-   refused until step 5.
-5. `counter` becoming `bill_and_hold`.
+4. Returns in `bill_and_hold`: blocking again, and the sources. Built.
+5. `counter` becoming `bill_and_hold`. Built.

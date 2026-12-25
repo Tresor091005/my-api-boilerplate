@@ -165,9 +165,12 @@ the data.
 | `abandon` | `draft`, `waiting_approval`, `rejected`, `approved` | `abandoned` |
 | `cancel` | `active`, `completed` | `cancelling` |
 | `resume` | `cancelling` | `active` |
+| `change_sources` | `waiting_approval`, `approved`, `active` | the same status |
 
-`create` is the ninth event of `SaleEvent`: it is kept in the first transition
-of a sale but is not part of the graph.
+Two events of `SaleEvent` are kept in the transitions but are not part of the
+graph: `create`, the first transition of a sale, and `change_mode`, written by the
+system when a return turns a `counter` sale into a `bill_and_hold` one (see
+[Returns](#returns)).
 
 ## Approval
 
@@ -267,7 +270,7 @@ what moves instead of testing the mode.
   `bill_and_hold`, per source. A line renders `delivered_quantity` and
   `left_to_deliver`; the sale keeps `is_fully_delivered`, set when a
   fulfillment completes the last of its lines, and lists filter on it. A `counter` sale takes no fulfillment: confirmation
-  records one, completed.
+  records one, completed, until a return changes its mode.
 - **Losses on the way** are declared when completing: goods that left the
   stock and never reached the customer (`lost_quantity`, `lost_cost` on the
   fulfillment line, `loss_reason` on the fulfillment). They come from the lot
@@ -289,7 +292,11 @@ what moves instead of testing the mode.
 ## Returns
 
 The full design is in [the return spec](../../app-modules/sale/docs/specs/return.md).
-A `counter` sale takes none for now.
+Every mode takes returns. A `counter` sale has no way to owe goods again, so the
+completion of its first return turns it into a `bill_and_hold` one, for good, even
+if that return is cancelled; its transitions keep a `change_mode`. Its goods were
+never blocked, so cancelling the fulfillment of its confirmation afterwards blocks
+them for the sale.
 
 A return (`sale_returns`, `RT-{YEAR}-{SEQ}`) records goods that come back after a
 delivery done right. What comes back is owed again, and a new fulfillment serves
@@ -602,10 +609,10 @@ and must be reopened to be changed.
 | A loss over what its line hands over, or over what it took from the lot named. | Lower the quantity lost, name another lot, or leave the lot out. |
 | Cancelling a sale whose goods moved in the stock. | None yet, even once they all came back: waits for the correction of the sale. |
 | Cancelling a fulfillment some of whose goods came back. | Cancel the return first. |
-| A return on a sale not active, or in `counter`; a gesture its status does not allow. | None: a sale not active delivers nothing. |
+| A return on a sale not active; a gesture its status does not allow. | None: a sale not active delivers nothing. |
 | A return taking back more than was delivered and has not come back, or than the delivery or lot it names has left. | Lower the quantity, name another one, or none. |
 | A return line without a warehouse for goods that enter the stock, with one for an item that tracks none, or with an inactive one. | Name an active warehouse, or leave it out. |
-| In `bill_and_hold`, a return to a warehouse that would be the line's 21st. | Name one of its 20 warehouses. |
+| In `bill_and_hold` or `counter`, a return to a warehouse that would be the line's 21st. | Name one of its 20 warehouses. |
 | Cancelling a return whose goods left the stock since, or are blocked for something else. | Record a fulfillment of the same quantity: the sale owes them again. |
 | Cancelling a return whose goods were delivered again, or that a ready fulfillment or another line of the sale holds. | Cancel that fulfillment, take it back to draft, or change the sources of that line, first. |
 

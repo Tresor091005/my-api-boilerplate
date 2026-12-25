@@ -383,14 +383,6 @@ final class SaleException extends AssertionException
         );
     }
 
-    public static function returnsNotTaken(string $number, string $mode): self
-    {
-        return new self(
-            __('sale::exceptions.returns_not_taken', ['number' => $number, 'mode' => $mode]),
-            ['number' => $number, 'mode' => $mode],
-        );
-    }
-
     public static function returnNotInStatus(string $number, string $status, string $expected): self
     {
         return new self(

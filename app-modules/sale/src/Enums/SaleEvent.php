@@ -16,4 +16,5 @@ enum SaleEvent: string
     case Cancel = 'cancel';
     case Resume = 'resume';
     case ChangeSources = 'change_sources';
+    case ChangeMode = 'change_mode';
 }

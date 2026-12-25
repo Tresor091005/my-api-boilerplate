@@ -171,6 +171,22 @@ final readonly class SaleWorkflowService
     }
 
     /**
+     * Goods of the sale came back: it goes on in the mode that can owe them, for good, at the same
+     * status. Nobody asks for it, so it is not a gesture of the state machine. Assumes the caller's
+     * transaction and its lock on the sale.
+     */
+    public function changeModeOnReturn(Sale $sale): void
+    {
+        if ($sale->mode === $sale->mode->onceReturned()) {
+            return;
+        }
+
+        $sale->mode = $sale->mode->onceReturned();
+        $sale->save();
+        $this->recordTransition($sale, SaleEvent::ChangeMode, $sale->status);
+    }
+
+    /**
      * Moves an active or completed sale to `cancelling`; only the system makes it `cancelled`. Refused once
      * its goods moved in the stock, even when a return brought them all back.
      *
@@ -387,15 +403,22 @@ final readonly class SaleWorkflowService
             ->actor($sale->status, $context)
             ->trigger($event, $this->refusal($sale));
 
+        $from = $sale->status;
         $sale->status = SaleStatus::from(StateMachineValue::normalize($result->to));
         $sale->save();
+        $this->recordTransition($sale, $event, $from, $reason, $transitionId);
+    }
+
+    /** Writes the trace of a gesture, the sale being at its status after it. */
+    private function recordTransition(Sale $sale, SaleEvent $event, SaleStatus $from, ?string $reason = null, ?string $transitionId = null): void
+    {
         SaleTransition::query()->forceCreate([
             'id'              => $transitionId ?? (string) Str::uuid7(),
             'organization_id' => $sale->organization_id,
             'sale_id'         => $sale->id,
-            'event'           => $result->event,
-            'from_status'     => $result->from,
-            'to_status'       => $result->to,
+            'event'           => $event,
+            'from_status'     => $from,
+            'to_status'       => $sale->status,
             'created_by'      => $this->currentMemberRoleId(),
             'reason'          => $reason,
         ]);
