@@ -289,7 +289,7 @@ what moves instead of testing the mode.
 ## Returns
 
 The full design is in [the return spec](../../app-modules/sale/docs/specs/return.md).
-Only a `progress_billing` sale takes returns for now; the two other modes follow.
+A `counter` sale takes none for now.
 
 A return (`sale_returns`, `RT-{YEAR}-{SEQ}`) records goods that come back after a
 delivery done right. What comes back is owed again, and a new fulfillment serves
@@ -304,15 +304,22 @@ it.
 - **Which goods**: lines that name a lot are served first, then those that name a
   delivery, then the others from the latest delivery, its last lot first. What was
   lost on the way or already came back is left out (`DeliveredGoods`).
-- **Completing** brings the goods in free, each origin as a lot of its own: the
-  exact cost it left at, and the date its former lot has now. What each line took
+- **Completing** brings the goods in, each origin as a lot of its own: the exact
+  cost it left at, and the date its former lot has now. What each line took
   back, delivery by delivery and lot by lot, is kept in
   `sale_return_line_origins` and rendered with `include=lines.origins`. Line and
   source stop counting the goods as delivered (`DeliveryCounterService`).
+- **In `bill_and_hold`** the goods that come back are blocked for the sale at once
+  (`HeldReturnService`): the source of the warehouse they come back to grows, or is
+  created, by what the source they left from loses, and gets the new lots when it
+  names its lots. In `progress_billing` they come back free.
 - **An item whose tracking changed since the delivery** moves no stock: only the
   counters of the sale follow.
 - **Cancelling** a return recorded by mistake, with a reason, takes the goods out
-  again and counts them as delivered; it is final.
+  again and counts them as delivered; it is final. A `bill_and_hold` sale frees the
+  lots that came back, then, if the seller moved them since, what its sources hold
+  beyond what it still owes: in the warehouse of the return first, then where the
+  line holds the most, never what a ready fulfillment holds.
 
 ## What a sale holds
 
@@ -595,11 +602,12 @@ and must be reopened to be changed.
 | A loss over what its line hands over, or over what it took from the lot named. | Lower the quantity lost, name another lot, or leave the lot out. |
 | Cancelling a sale whose goods moved in the stock. | None yet, even once they all came back: waits for the correction of the sale. |
 | Cancelling a fulfillment some of whose goods came back. | Cancel the return first. |
-| A return on a sale not active, or not in `progress_billing`; a gesture its status does not allow. | None: a sale not active delivers nothing. |
+| A return on a sale not active, or in `counter`; a gesture its status does not allow. | None: a sale not active delivers nothing. |
 | A return taking back more than was delivered and has not come back, or than the delivery or lot it names has left. | Lower the quantity, name another one, or none. |
 | A return line without a warehouse for goods that enter the stock, with one for an item that tracks none, or with an inactive one. | Name an active warehouse, or leave it out. |
+| In `bill_and_hold`, a return to a warehouse that would be the line's 21st. | Name one of its 20 warehouses. |
 | Cancelling a return whose goods left the stock since, or are blocked for something else. | Record a fulfillment of the same quantity: the sale owes them again. |
-| Cancelling a return whose goods were delivered again, or that a ready fulfillment holds. | Cancel that fulfillment, or take it back to draft, first. |
+| Cancelling a return whose goods were delivered again, or that a ready fulfillment or another line of the sale holds. | Cancel that fulfillment, take it back to draft, or change the sources of that line, first. |
 
 The tax engine may also refuse with a `TaxException` when the taxes of a line
 cannot be calculated; see the [tax module](tax.md).
@@ -616,8 +624,7 @@ cannot be calculated; see the [tax module](tax.md).
 - Invoices, with document-level rounding (per invoice and rate) on top of the
   per-bracket rounding; then payments and their allocation; then fulfillment
   taking stock out, which needs both to check the paid share; then credit
-  notes, refunds and adjustments. Returns exist in `progress_billing` and create
-  no credit note yet.
+  notes, refunds and adjustments. Returns create no credit note yet.
 - A payment belongs to the customer who paid, not to a sale or an invoice.
   Allocations apply it to invoices: one payment may settle several invoices,
   one invoice may be settled by several payments, and what is left

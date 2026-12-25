@@ -6,6 +6,7 @@ namespace Lahatre\Sale\Services;
 
 use Closure;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Lahatre\Catalog\Contracts\CatalogInterface;
 use Lahatre\Inventory\Contracts\InventoryInterface;
@@ -247,9 +248,61 @@ final readonly class SaleSourceService
     }
 
     /**
-     * What the ready fulfillments of the sale hold, per line, and per line and warehouse.
+     * Raises the quantity of the sources given, writing those the lines do not have yet.
      *
-     * @return array{by_line: array<string, int>, by_source: array<string, int>} sources keyed by "{line id}:{stock location id}"
+     * @param  Collection<array-key, array{sale_line_id: string, stock_location_id: string, quantity: int}>  $rows
+     */
+    public function addToSources(Collection $rows, string $organizationId): void
+    {
+        SaleLineSource::query()->upsert(
+            $rows->groupBy(fn (array $row): string => "{$row['sale_line_id']}:{$row['stock_location_id']}")
+                ->map(fn (Collection $rows): array => [
+                    ...$rows->first(),
+                    'id'                 => (string) Str::uuid7(),
+                    'organization_id'    => $organizationId,
+                    'quantity'           => (int) $rows->sum('quantity'),
+                    'delivered_quantity' => 0,
+                ])->values()->all(),
+            ['organization_id', 'sale_line_id', 'stock_location_id'],
+            ['quantity' => DB::raw('sale_line_sources.quantity + excluded.quantity')],
+        );
+    }
+
+    /**
+     * Goods set aside again for the sale are in other lots than those the seller named: these join
+     * the lots of their source, so it still covers what the sale holds. A source naming none takes any.
+     *
+     * @param  Collection<array-key, SaleLine>  $lines  with their sources
+     * @param  array<string, list<string>>  $newLots  stock ids keyed by "{line id}:{stock location id}"
+     */
+    public function nameNewLots(Collection $lines, array $newLots, string $organizationId): void
+    {
+        $bindings = [];
+        foreach ($lines->flatMap(fn (SaleLine $line): Collection => $line->sources) as $source) {
+            $added = $newLots["{$source->sale_line_id}:{$source->stock_location_id}"] ?? [];
+            if ($source->stock_ids !== null && $added !== []) {
+                $bindings[] = $source->id;
+                $bindings[] = json_encode(array_values(array_unique([...$source->stock_ids, ...$added])), JSON_THROW_ON_ERROR);
+            }
+        }
+
+        if ($bindings === []) {
+            return;
+        }
+
+        $values = implode(', ', array_fill(0, intdiv(count($bindings), 2), '(?::uuid, ?::jsonb)'));
+
+        DB::update(
+            "UPDATE sale_line_sources SET stock_ids = named.stock_ids, updated_at = ? FROM (VALUES {$values}) AS named(id, stock_ids) WHERE sale_line_sources.organization_id = ? AND sale_line_sources.id = named.id",
+            [now(), ...$bindings, $organizationId],
+        );
+    }
+
+    /**
+     * What the ready fulfillments of the sale hold, per line, and per line and warehouse, and the
+     * lots they name.
+     *
+     * @return array{by_line: array<string, int>, by_source: array<string, int>, stock_ids: list<string>} sources keyed by "{line id}:{stock location id}"
      */
     public function heldByReadyFulfillments(Sale $sale, string $organizationId, ?string $exceptFulfillmentId = null): array
     {
@@ -261,12 +314,13 @@ final readonly class SaleSourceService
                 ->where('sale_fulfillments.sale_id', $sale->id)
                 ->where('sale_fulfillments.status', FulfillmentStatus::Ready->value))
             ->when($exceptFulfillmentId, fn ($query, string $id) => $query->where('fulfillment_id', '!=', $id))
-            ->get(['sale_line_id', 'stock_location_id', 'quantity']);
+            ->get(['sale_line_id', 'stock_location_id', 'quantity', 'stock_ids']);
         $sums = fn (Collection $held, Closure $key): array => $held->groupBy($key)->map(fn (Collection $lines): int => (int) $lines->sum('quantity'))->all();
 
         return [
             'by_line'   => $sums($held, fn (FulfillmentLine $line): string => $line->sale_line_id),
             'by_source' => $sums($held->whereNotNull('stock_location_id'), fn (FulfillmentLine $line): string => "{$line->sale_line_id}:{$line->stock_location_id}"),
+            'stock_ids' => $held->flatMap(fn (FulfillmentLine $line): array => $line->stock_ids ?? [])->values()->all(),
         ];
     }
 

@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Routing\Middleware\ThrottleRequests;
-use Illuminate\Testing\TestResponse;
 use Lahatre\Catalog\Models\PriceLevel;
-use Lahatre\Catalog\Models\StockLocation;
 use Lahatre\Customer\Models\Customer;
 use Lahatre\Inventory\Enums\MovementType;
 use Lahatre\Inventory\Models\InventoryLocation;
@@ -17,8 +15,6 @@ use Lahatre\Sale\Enums\FulfillmentStatus;
 use Lahatre\Sale\Models\Fulfillment;
 use Lahatre\Sale\Models\FulfillmentLine;
 use Lahatre\Sale\Models\FulfillmentLineLoss;
-use Lahatre\Sale\Models\Sale;
-use Lahatre\Sale\Models\SaleLine;
 use Lahatre\Sale\Models\SaleLineSource;
 use Lahatre\Sale\Models\SaleTransition;
 use Lahatre\Tax\Tests\Concerns\InteractsWithTaxTenant;
@@ -45,28 +41,6 @@ beforeEach(function (): void {
     saleStockLot($this->rice, $this->main, 10);
     saleStockLot($this->rice, $this->spare, 10);
 });
-
-/** @return array{remaining: float, blocked: float} */
-function riceAt(StockLocation $warehouse): array
-{
-    return [
-        'remaining' => saleStockInKg(test()->rice, $warehouse),
-        'blocked'   => saleStockInKg(test()->rice, $warehouse, 'blocked'),
-    ];
-}
-
-/** @param list<array{0: StockLocation, 1: int}> $sources */
-function changeHeldSources(Sale $sale, SaleLine $line, array $sources): TestResponse
-{
-    return test()->putJson("/v1/sale/sales/{$sale->id}/sources", [
-        'lines' => [['sale_line_id' => $line->id, 'sources' => array_map(fn (array $source): array => ['stock_location_id' => $source[0]->id, 'quantity' => $source[1]], $sources)]],
-    ]);
-}
-
-function sourceOf(SaleLine $line, StockLocation $warehouse): ?SaleLineSource
-{
-    return SaleLineSource::query()->where('sale_line_id', $line->id)->where('stock_location_id', $warehouse->id)->first();
-}
 
 it('hands a counter sale over at confirmation, from its sources, untracked lines whole', function (): void {
     $water = saleStockedVariant('Water', $this->retail->id, isTracked: false);

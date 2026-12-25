@@ -29,6 +29,7 @@ use Lahatre\Master\Models\Currency;
 use Lahatre\Sale\Models\FulfillmentLine;
 use Lahatre\Sale\Models\Sale;
 use Lahatre\Sale\Models\SaleLine;
+use Lahatre\Sale\Models\SaleLineSource;
 use Lahatre\Shared\Support\ModelFinder;
 use Pest\TestSuite;
 use Symfony\Component\Finder\SplFileInfo;
@@ -239,14 +240,14 @@ function saleWarehouse(string $name, bool $isActive = true): StockLocation
     return $location;
 }
 
-/** A variant sold per kg at the given price level, its stock tracked unless told otherwise. */
-function saleStockedVariant(string $name, string $priceLevelId, int $amount = 1000, bool $isTracked = true): ProductVariant
+/** A variant sold per kg, or in the unit given, at the given price level, its stock tracked unless told otherwise. */
+function saleStockedVariant(string $name, string $priceLevelId, int $amount = 1000, bool $isTracked = true, string $unitCode = 'kg'): ProductVariant
 {
     $organizationId = currentOrganizationId();
     $product = Product::factory()->create(['organization_id' => $organizationId, 'name' => $name]);
     $variant = createCatalogProductVariant(
         ['organization_id' => $organizationId, 'product_id' => $product->id],
-        ['organization_id' => $organizationId, 'unit_group_id' => app(MasterInterface::class)->unit('kg')->group_id],
+        ['organization_id' => $organizationId, 'unit_group_id' => app(MasterInterface::class)->unit($unitCode)->group_id],
     );
     app(InventoryInterface::class)->createItem(
         CatalogItem::query()->findOrFail($variant->id),
@@ -256,18 +257,18 @@ function saleStockedVariant(string $name, string $priceLevelId, int $amount = 10
         'organization_id' => $organizationId,
         'catalog_item_id' => $variant->id,
         'price_level_id'  => $priceLevelId,
-        'unit_id'         => app(MasterInterface::class)->unit('kg')->id,
+        'unit_id'         => app(MasterInterface::class)->unit($unitCode)->id,
         'amount'          => $amount,
     ]);
 
     return $variant;
 }
 
-/** A lot of the variant in the warehouse, the quantity in kg. */
-function saleStockLot(ProductVariant $variant, StockLocation $warehouse, int $kilograms, ?int $totalCost = null): InventoryStock
+/** A lot of the variant in the warehouse, the quantity in kg or in the unit given. */
+function saleStockLot(ProductVariant $variant, StockLocation $warehouse, int $amount, ?int $totalCost = null, string $unitCode = 'kg'): InventoryStock
 {
     $item = InventoryItem::query()->where('itemable_id', $variant->id)->firstOrFail();
-    $quantity = (int) app(MasterInterface::class)->convertUnit((string) $kilograms, 'kg', $item->base_unit_code);
+    $quantity = (int) app(MasterInterface::class)->convertUnit((string) $amount, $unitCode, $item->base_unit_code);
     Currency::query()->firstOrCreate(['code' => 'XOF'], ['symbol' => 'F', 'precision' => 0]);
 
     return InventoryStock::factory()->create([
@@ -295,9 +296,9 @@ function saleStockInKg(ProductVariant $variant, StockLocation $warehouse, string
 }
 
 /**
- * An approved sale to the test's customer at its retail level; each line is [variant, kg, [[warehouse, kg, chosen lot], ...]].
+ * An approved sale to the test's customer at its retail level; each line is [variant, kg, [[warehouse, kg, chosen lot], ...], another unit than kg].
  *
- * @param  list<array{0: ProductVariant, 1: int, 2?: list<array{0: StockLocation, 1: int, 2?: InventoryStock}>}>  $lines
+ * @param  list<array{0: ProductVariant, 1: int, 2?: list<array{0: StockLocation, 1: int, 2?: InventoryStock}>, 3?: string}>  $lines
  */
 function approvedSaleWithSources(string $mode, array $lines): Sale
 {
@@ -306,7 +307,7 @@ function approvedSaleWithSources(string $mode, array $lines): Sale
         'mode'        => $mode,
         'lines'       => pricedSaleLines(array_map(fn (array $line): array => array_filter([
             'catalog_item_id' => $line[0]->id,
-            'unit_code'       => 'kg',
+            'unit_code'       => $line[3] ?? 'kg',
             'quantity'        => $line[1],
             'sources'         => isset($line[2]) ? array_map(fn (array $source): array => ['stock_location_id' => $source[0]->id, 'quantity' => $source[1], 'stock_ids' => isset($source[2]) ? [$source[2]->id] : null], $line[2]) : null,
         ], fn (mixed $value): bool => $value !== null), $lines), test()->retail->id),
@@ -373,4 +374,26 @@ function completedFulfillment(Sale $sale, array $lines): string
     fulfillmentGesture($sale, $fulfillmentId, 'complete')->assertOk();
 
     return $fulfillmentId;
+}
+
+/** @return array{remaining: float, blocked: float} */
+function riceAt(StockLocation $warehouse): array
+{
+    return [
+        'remaining' => saleStockInKg(test()->rice, $warehouse),
+        'blocked'   => saleStockInKg(test()->rice, $warehouse, 'blocked'),
+    ];
+}
+
+/** @param list<array{0: StockLocation, 1: int}> $sources */
+function changeHeldSources(Sale $sale, SaleLine $line, array $sources): TestResponse
+{
+    return test()->putJson("/v1/sale/sales/{$sale->id}/sources", [
+        'lines' => [['sale_line_id' => $line->id, 'sources' => array_map(fn (array $source): array => ['stock_location_id' => $source[0]->id, 'quantity' => $source[1]], $sources)]],
+    ]);
+}
+
+function sourceOf(SaleLine $line, StockLocation $warehouse): ?SaleLineSource
+{
+    return SaleLineSource::query()->where('sale_line_id', $line->id)->where('stock_location_id', $warehouse->id)->first();
 }

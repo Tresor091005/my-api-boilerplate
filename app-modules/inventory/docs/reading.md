@@ -40,6 +40,8 @@ Movement filters support date ranges, type (`in`, `out`, `block`, `release`), bu
 
 `InventoryInterface::movementsOf($transactionIds)` gives another module the movements of its own transactions, one per lot touched and in the order they were recorded, with the cost breakdown each took. The lot (`stock`) and the `item` come with it: the lot's expiration date may have been corrected since the movement kept it, and the item may no longer track its stock or expire.
 
+`InventoryInterface::blockedQuantities($referenceType, $referenceId, $stockIds)` tells how much one reference has blocked of each of these lots, in base units, and leaves out those it holds nothing of. A lot's own `blocked` adds up every reference.
+
 ## HTTP endpoints
 
 All package routes use the `/v1/inventory` prefix. Stocks, movements and transactions answer through [response selection](../../../docs/api/response-selection.md) (`?fields=`, `?include=`); the summary read returns computed rows. The two stock reads give the state of the stock: lots, and totals per item and location:

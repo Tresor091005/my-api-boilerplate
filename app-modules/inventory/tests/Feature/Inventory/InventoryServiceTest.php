@@ -317,6 +317,33 @@ it('movementsOf reads the lots transactions took in order, with the date of each
     expect($this->service->movementsOf([$first->id]))->toBeEmpty();
 });
 
+it('blockedQuantities tells what one reference holds of each lot', function (): void {
+    $item = InventoryItem::factory()->create(['base_unit_code' => $this->unit->code]);
+    $location = InventoryLocation::factory()->create();
+    [$first, $second, $free] = InventoryStock::factory()->count(3)->for($item, 'item')->for($location, 'location')->create([
+        'quantity' => 5, 'remaining' => 5, 'currency_code' => $this->currency->code,
+    ])->all();
+    [$ours, $theirs] = [(string) Str::uuid7(), (string) Str::uuid7()];
+    $block = fn (string $reference, InventoryStock $lot, int $quantity): InventoryTransaction => $this->service->recordTransaction([
+        'idempotency_key'  => (string) Str::uuid7(),
+        'reference_type'   => 'sale_order',
+        'reference_id'     => $reference,
+        'transaction_type' => TransactionType::Block,
+        'movements'        => [['item_id' => $item->id, 'location_id' => $location->id, 'quantity' => $quantity, 'unit_code' => $this->unit->code, 'strategy' => 'manual', 'stock_ids' => [$lot->id]]],
+    ]);
+    $block($ours, $first, 2);
+    $block($ours, $first, 1);
+    $block($ours, $second, 4);
+    $block($theirs, $first, 2);
+
+    expect($this->service->blockedQuantities('sale_order', $ours, [$first->id, $free->id])->all())->toBe([$first->id => 3])
+        ->and($this->service->blockedQuantities('purchase_order', $ours, [$first->id]))->toBeEmpty()
+        ->and($this->service->blockedQuantities('sale_order', $ours, []))->toBeEmpty();
+
+    Sentinel::setTeam($this->otherOrganizationId);
+    expect($this->service->blockedQuantities('sale_order', $ours, [$first->id]))->toBeEmpty();
+});
+
 it('deleteManyItems soft deletes every item with as many queries for many models as for a few', function (): void {
     $countQueries = function (int $modelCount): int {
         $materials = collect(range(1, $modelCount))->map(fn () => $this->createTestMaterial());

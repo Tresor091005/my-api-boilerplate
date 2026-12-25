@@ -243,6 +243,10 @@ purchasing requirements are clear.
 
 ## Already identified in the code
 
+- [ ] A sale blocks goods per lot, not per line. When two lines sell the same item
+  in different units from one warehouse and only one names its lots, the other may
+  be served from them: `change_sources` or that line's fulfillment then runs short.
+  Delivering the line that names its lots first avoids it.
 - [ ] `product`: add category filtering.
 - [ ] `product variant`: define the sales/order integration that will trigger
   Inventory movements.

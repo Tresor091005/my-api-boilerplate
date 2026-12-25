@@ -417,12 +417,21 @@ final class SaleException extends AssertionException
         );
     }
 
-    /** @param list<string> $labels "SKU (unit)" of each line that would count more than it sold */
+    /** @param list<string> $labels "SKU (unit)" of each line that would count more than it sold, or whose returned goods are held */
     public static function returnDeliveredAgain(string $number, array $labels): self
     {
         return new self(
             __('sale::exceptions.return_delivered_again', ['number' => $number, 'items' => self::listed($labels)]),
             ['number' => $number, 'items' => $labels],
+        );
+    }
+
+    /** @param list<string> $labels "SKU (unit)" of each line the return would give more sources than it may have */
+    public static function returnSourcesFull(int $max, array $labels): self
+    {
+        return new self(
+            __('sale::exceptions.return_sources_full', ['max' => $max, 'items' => self::listed($labels)]),
+            ['max' => $max, 'items' => $labels],
         );
     }
 

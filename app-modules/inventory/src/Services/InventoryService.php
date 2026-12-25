@@ -253,6 +253,16 @@ class InventoryService implements InventoryInterface
             ->get();
     }
 
+    public function blockedQuantities(string $referenceType, string $referenceId, array $stockIds): Collection
+    {
+        return InventoryStockBlock::query()
+            ->where('organization_id', currentOrganizationId())
+            ->where('reference_type', $referenceType)
+            ->where('reference_id', $referenceId)
+            ->whereIn('stock_id', $stockIds)
+            ->pluck('quantity', 'stock_id');
+    }
+
     public function averageCosts(string $locationId, string $currencyCode, array $quantities): array
     {
         if ($quantities === []) {

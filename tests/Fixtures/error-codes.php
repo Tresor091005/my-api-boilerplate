@@ -238,6 +238,7 @@ return [
     'sale.return_exceeds_delivered',
     'sale.return_goods_used',
     'sale.return_not_in_status',
+    'sale.return_sources_full',
     'sale.return_warehouses_missing',
     'sale.returns_not_taken',
     'sale.sale_not_active',

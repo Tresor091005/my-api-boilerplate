@@ -32,6 +32,11 @@ final readonly class BillAndHoldFlow implements FulfillmentFlow
         return false;
     }
 
+    public function holdsGoods(): bool
+    {
+        return true;
+    }
+
     public function takesFulfillments(): bool
     {
         return true;

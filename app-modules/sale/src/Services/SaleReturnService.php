@@ -12,12 +12,12 @@ use Lahatre\Inventory\Contracts\InventoryInterface;
 use Lahatre\Inventory\Enums\MovementType;
 use Lahatre\Inventory\Enums\TransactionType;
 use Lahatre\Inventory\Models\InventoryMovement;
+use Lahatre\Inventory\Models\InventoryTransaction;
 use Lahatre\Master\Contracts\MasterInterface;
 use Lahatre\Sale\Data\ReturnOrigin;
 use Lahatre\Sale\Data\SaleReturnData;
 use Lahatre\Sale\Data\SaleReturnLineData;
 use Lahatre\Sale\Enums\FulfillmentStatus;
-use Lahatre\Sale\Enums\SaleMode;
 use Lahatre\Sale\Enums\SaleReturnStatus;
 use Lahatre\Sale\Enums\SaleStatus;
 use Lahatre\Sale\Exceptions\SaleException;
@@ -45,6 +45,7 @@ final readonly class SaleReturnService
     public function __construct(
         private SaleSourceService $saleSourceService,
         private DeliveryCounterService $deliveryCounterService,
+        private HeldReturnService $heldReturnService,
         private CatalogInterface $catalogInterface,
         private InventoryInterface $inventoryInterface,
         private MasterInterface $masterInterface,
@@ -120,9 +121,9 @@ final readonly class SaleReturnService
 
     /**
      * The goods are back: they enter the stock at the cost they left at, in the warehouse each line
-     * names, and the sale owes them again.
+     * names, and the sale owes them again, blocked for it when it keeps what it owes blocked.
      *
-     * @throws SaleException If the sale is not active, the return is not a draft, more comes back than the customer still has, or a warehouse is missing or closed.
+     * @throws SaleException If the sale is not active, the return is not a draft, more comes back than the customer still has, or a warehouse is missing, closed or one too many for its line.
      */
     public function complete(Sale $sale, SaleReturn $return): SaleReturn
     {
@@ -130,10 +131,15 @@ final readonly class SaleReturnService
             $this->assertTakesReturns($sale);
             $return = $this->lockedReturn($sale, $return, SaleReturnStatus::Draft, $organizationId);
             $saleLines = $this->saleLines($sale, $organizationId);
-            $origins = $this->origins($sale, $this->returnLines($return, $organizationId), $saleLines, $organizationId);
+            $lines = $this->returnLines($return, $organizationId);
+            $origins = $this->origins($sale, $lines, $saleLines, $organizationId);
 
-            $return->in_transaction_id = $this->bringIn($return, $this->enteringStock($origins, $saleLines, $organizationId), $organizationId);
+            $in = $this->bringIn($return, $this->enteringStock($sale, $origins, $saleLines, $organizationId), $organizationId);
+            $return->in_transaction_id = $in?->id;
             $this->keepOrigins($return, $origins, $organizationId);
+            if ($in !== null && $sale->mode->flow()->holdsGoods()) {
+                $this->heldReturnService->hold($sale, $return, $lines, $in, $organizationId);
+            }
             $this->deliveryCounterService->uncount($sale, $origins->map(fn (ReturnOrigin $origin): array => [
                 'sale_line_id'      => $origin->line->sale_line_id,
                 'stock_location_id' => $origin->fulfillmentLine->stock_location_id,
@@ -154,7 +160,7 @@ final readonly class SaleReturnService
      * Erases a completed return recorded by mistake: its goods leave the stock again and the sale
      * counts them as delivered, as before.
      *
-     * @throws SaleException If the sale is not active, the return is not completed, its goods were delivered again, left the stock or are blocked, or a warehouse they entered is closed.
+     * @throws SaleException If the sale is not active, the return is not completed, its goods were delivered again, left the stock or are held for something else, or a warehouse they entered is closed.
      */
     public function cancel(Sale $sale, SaleReturn $return, string $reason): SaleReturn
     {
@@ -162,12 +168,10 @@ final readonly class SaleReturnService
             $this->assertTakesReturns($sale);
             $return = $this->lockedReturn($sale, $return, SaleReturnStatus::Completed, $organizationId);
             $lines = $this->returnLines($return, $organizationId);
+            $entered = $this->inventoryInterface->movementsOf(array_filter([$return->in_transaction_id]));
+            $blocked = $this->inventoryInterface->blockedQuantities($sale->getMorphClass(), $sale->id, $entered->pluck('stock_id')->all());
             $this->assertStillOwed($sale, $return, $lines, $organizationId);
-
-            if ($return->in_transaction_id !== null) {
-                $this->assertStillThere($return, $lines, $organizationId);
-                $this->inventoryInterface->reverseTransaction($return->in_transaction_id, ['sale_return_id' => $return->id], []);
-            }
+            $this->assertStillThere($return, $lines, $entered, $blocked, $organizationId);
 
             $rows = SaleReturnLineOrigin::query()
                 ->where('organization_id', $organizationId)
@@ -180,6 +184,13 @@ final readonly class SaleReturnService
                     'quantity'          => $origin->quantity,
                 ]);
             $this->deliveryCounterService->count($sale, $rows->all(), raisesSources: true, organizationId: $organizationId);
+            if ($sale->mode->flow()->holdsGoods()) {
+                $this->heldReturnService->releaseLots($sale, $return, $lines, $entered, $blocked, $organizationId);
+                $this->heldReturnService->releaseSurplus($sale, $return, $lines, $organizationId);
+            }
+            if ($return->in_transaction_id !== null) {
+                $this->inventoryInterface->reverseTransaction($return->in_transaction_id, ['sale_return_id' => $return->id], []);
+            }
 
             $return->status = SaleReturnStatus::Cancelled;
             $return->cancelled_at = now();
@@ -194,7 +205,7 @@ final readonly class SaleReturnService
     /**
      * The lines of a draft, checked as completion will check them again.
      *
-     * @throws SaleException If a warehouse is missing, unavailable or given for an item that tracks no stock, or more comes back than the customer still has.
+     * @throws SaleException If a warehouse is missing, unavailable, one too many for its line or given for an item that tracks no stock, or more comes back than the customer still has.
      *
      * @return Collection<int, SaleReturnLine> not saved
      */
@@ -218,7 +229,7 @@ final readonly class SaleReturnService
             throw SaleException::sourcesOnUntrackedItems($this->labels($untracked, $saleLines));
         }
 
-        $this->enteringStock($this->origins($sale, $lines, $saleLines, $organizationId), $saleLines, $organizationId);
+        $this->enteringStock($sale, $this->origins($sale, $lines, $saleLines, $organizationId), $saleLines, $organizationId);
 
         return $lines;
     }
@@ -335,11 +346,11 @@ final readonly class SaleReturnService
      * @param  Collection<int, ReturnOrigin>  $origins
      * @param  Collection<string, SaleLine>  $saleLines
      *
-     * @throws SaleException If a line does not say which warehouse its goods come back to.
+     * @throws SaleException If a line does not say which warehouse its goods come back to, or names one too many for its sale line.
      *
      * @return Collection<int, ReturnOrigin>
      */
-    private function enteringStock(Collection $origins, Collection $saleLines, string $organizationId): Collection
+    private function enteringStock(Sale $sale, Collection $origins, Collection $saleLines, string $organizationId): Collection
     {
         $tracked = $this->catalogInterface->trackedInventoryItems($organizationId, $saleLines->pluck('catalog_item_id'));
         $entering = $origins->filter(fn (ReturnOrigin $origin): bool => $origin->movement !== null
@@ -348,6 +359,9 @@ final readonly class SaleReturnService
         $missing = $entering->pluck('line')->whereNull('stock_location_id');
         if ($missing->isNotEmpty()) {
             throw SaleException::returnWarehousesMissing($this->labels($missing, $saleLines));
+        }
+        if ($sale->mode->flow()->holdsGoods()) {
+            $this->heldReturnService->assertSourcesFit($sale, $entering->pluck('line'), $organizationId);
         }
 
         return $entering->values();
@@ -361,9 +375,9 @@ final readonly class SaleReturnService
      *
      * @throws SaleException If a warehouse is unavailable.
      *
-     * @return string|null the inventory transaction, null when nothing enters the stock
+     * @return InventoryTransaction|null with its movements, null when nothing enters the stock
      */
-    private function bringIn(SaleReturn $return, Collection $entering, string $organizationId): ?string
+    private function bringIn(SaleReturn $return, Collection $entering, string $organizationId): ?InventoryTransaction
     {
         if ($entering->isEmpty()) {
             return null;
@@ -397,7 +411,7 @@ final readonly class SaleReturnService
                     ...$this->expiration($movement),
                 ];
             })->all(),
-        ], [])->id;
+        ]);
     }
 
     /**
@@ -463,19 +477,20 @@ final readonly class SaleReturnService
     }
 
     /**
-     * The goods a cancelled return takes out again must be where they entered, and free.
+     * The goods a cancelled return takes out again must be where they entered, free or held by the sale.
      *
      * @param  Collection<int, SaleReturnLine>  $lines
+     * @param  Collection<int, InventoryMovement>  $entered  what the return brought in
+     * @param  Collection<string, int>  $blocked  what the sale holds of these lots, keyed by stock id
      *
-     * @throws SaleException If a warehouse they entered is closed, or some left it or were blocked since.
+     * @throws SaleException If a warehouse they entered is closed, or some left it or were blocked for something else since.
      */
-    private function assertStillThere(SaleReturn $return, Collection $lines, string $organizationId): void
+    private function assertStillThere(SaleReturn $return, Collection $lines, Collection $entered, Collection $blocked, string $organizationId): void
     {
-        $entered = $this->inventoryInterface->movementsOf([(string) $return->in_transaction_id]);
         $enteredLines = $lines->whereIn('id', $entered->map(fn (InventoryMovement $movement): string => (string) $movement->metadata['sale_return_line_id']));
         $this->saleSourceService->assertWarehousesActive($enteredLines->map(fn (SaleReturnLine $line): string => (string) $line->stock_location_id), $organizationId);
 
-        if ($entered->contains(fn (InventoryMovement $movement): bool => $movement->stock->remaining < $movement->quantity)) {
+        if ($entered->contains(fn (InventoryMovement $movement): bool => $movement->stock->remaining + $blocked->get($movement->stock_id, 0) < $movement->quantity)) {
             throw SaleException::returnGoodsUsed($return->number);
         }
     }
@@ -483,7 +498,7 @@ final readonly class SaleReturnService
     /** @throws SaleException If the sale is not active or its mode takes no return. */
     private function assertTakesReturns(Sale $sale): void
     {
-        if ($sale->mode !== SaleMode::ProgressBilling) {
+        if (!$sale->mode->flow()->takesFulfillments()) {
             throw SaleException::returnsNotTaken($sale->number, $sale->mode->value);
         }
         if ($sale->status !== SaleStatus::Active) {

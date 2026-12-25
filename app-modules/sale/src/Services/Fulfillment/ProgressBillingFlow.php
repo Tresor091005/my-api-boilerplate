@@ -33,6 +33,11 @@ final readonly class ProgressBillingFlow implements FulfillmentFlow
         return false;
     }
 
+    public function holdsGoods(): bool
+    {
+        return false;
+    }
+
     public function takesFulfillments(): bool
     {
         return true;

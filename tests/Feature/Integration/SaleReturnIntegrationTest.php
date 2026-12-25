@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Testing\TestResponse;
+use Lahatre\Catalog\Models\CatalogItemPrice;
 use Lahatre\Catalog\Models\PriceLevel;
 use Lahatre\Catalog\Models\StockLocation;
 use Lahatre\Customer\Models\Customer;
@@ -13,6 +14,7 @@ use Lahatre\Inventory\Models\InventoryLocation;
 use Lahatre\Inventory\Models\InventoryMovement;
 use Lahatre\Inventory\Models\InventoryStock;
 use Lahatre\Inventory\Models\InventoryTransaction;
+use Lahatre\Master\Contracts\MasterInterface;
 use Lahatre\Sale\Enums\SaleReturnStatus;
 use Lahatre\Sale\Models\Sale;
 use Lahatre\Sale\Models\SaleLine;
@@ -25,7 +27,7 @@ uses(DatabaseTransactions::class, InteractsWithTaxTenant::class);
 
 const SALE_RETURN_PERMISSIONS = [
     'sale_sale.view', 'sale_sale.create', 'sale_sale.update', 'sale_sale.approve', 'sale_sale.confirm', 'sale_sale.cancel',
-    'sale_sale.create_fulfillment', 'sale_sale.prepare_fulfillment', 'sale_sale.complete_fulfillment', 'sale_sale.cancel_fulfillment',
+    'sale_sale.create_fulfillment', 'sale_sale.prepare_fulfillment', 'sale_sale.complete_fulfillment', 'sale_sale.cancel_fulfillment', 'sale_sale.change_sources',
     'sale_sale.create_return', 'sale_sale.update_return', 'sale_sale.delete_return', 'sale_sale.complete_return', 'sale_sale.cancel_return',
 ];
 
@@ -38,6 +40,7 @@ beforeEach(function (): void {
     $this->customer = Customer::factory()->create(['organization_id' => $this->organization->id, 'name' => 'Ada']);
     $this->main = saleWarehouse('Main');
     $this->spare = saleWarehouse('Spare');
+    $this->depot = saleWarehouse('Depot');
     $this->rice = saleStockedVariant('Rice', $this->retail->id);
 });
 
@@ -116,6 +119,44 @@ function returnedSaleState(Sale $sale): array
         'delivered' => $sale->lines()->orderBy('id')->pluck('delivered_quantity')->all(),
         'sources'   => $sources->map->only(['stock_location_id', 'quantity', 'delivered_quantity'])->all(),
         'fully'     => $sale->refresh()->is_fully_delivered,
+    ];
+}
+
+/**
+ * A bill and hold sale of 10 kg, 6 from Main and 4 from Spare; the 6 are delivered.
+ *
+ * @return array{0: Sale, 1: SaleLine, 2: string} the sale, its line and its delivery
+ */
+function heldSaleHalfDelivered(): array
+{
+    saleStockLot(test()->rice, test()->main, 6);
+    saleStockLot(test()->rice, test()->spare, 4);
+    $sale = confirmedSaleWithSources('bill_and_hold', [[test()->rice, 10, [[test()->main, 6], [test()->spare, 4]]]]);
+    $line = lineOf($sale, test()->rice);
+
+    return [$sale, $line, completedFulfillment($sale, [[$line, test()->main, 6]])];
+}
+
+/**
+ * What the sale holds in each warehouse, and the quantity and delivered quantity of its sources, in kg.
+ *
+ * @return array{sources: array<string, array{0: int, 1: int}>, blocked: array<string, float>, free: array<string, float>, delivered: int}
+ */
+function heldSaleState(Sale $sale): array
+{
+    $line = lineOf($sale, test()->rice);
+    $kilograms = fn (int $quantity): int => (int) ($quantity * 10 / $line->quantity);
+    $warehouses = collect(['depot', 'main', 'spare']);
+
+    return [
+        'sources' => $warehouses
+            ->mapWithKeys(fn (string $name): array => [$name => sourceOf($line, test()->{$name})])
+            ->filter()
+            ->map(fn (SaleLineSource $source): array => [$kilograms($source->quantity), $kilograms($source->delivered_quantity)])
+            ->all(),
+        'blocked'   => $warehouses->mapWithKeys(fn (string $name): array => [$name => riceAt(test()->{$name})['blocked']])->all(),
+        'free'      => $warehouses->mapWithKeys(fn (string $name): array => [$name => riceAt(test()->{$name})['remaining']])->all(),
+        'delivered' => $kilograms($line->delivered_quantity),
     ];
 }
 
@@ -363,7 +404,7 @@ it('checks everything again at completion, moving nothing when refused', functio
     expect(returnedSaleState($sale))->toBe($before);
 });
 
-it('takes returns only on an active progress billing sale', function (): void {
+it('takes no return on a counter sale, nor before a sale is confirmed', function (): void {
     saleStockLot($this->rice, $this->main, 10);
     $counter = confirmedSaleWithSources('counter', [[$this->rice, 2, [[$this->main, 2]]]]);
     $approved = approvedSaleWithSources('progress_billing', [[$this->rice, 2]]);
@@ -484,6 +525,293 @@ it('refuses to cancel a return whose goods were delivered again, or are about to
     fulfillmentGesture($sale, $again, 'cancel', ['reason' => 'Never left'])->assertOk();
     returnGesture($sale, $returnId, 'cancel', ['reason' => 'Mistake'])->assertOk();
     expect($sale->refresh()->is_fully_delivered)->toBeTrue();
+});
+
+it('holds the goods that come back for the sale, in the warehouse they come back to', function (string $warehouse, array $sources): void {
+    [$sale, $line] = heldSaleHalfDelivered();
+    $before = heldSaleState($sale);
+
+    $returnId = completedReturn($sale, [[$line, $this->{$warehouse}, 3]]);
+
+    $return = SaleReturn::query()->findOrFail($returnId);
+    $entered = InventoryMovement::query()->where('transaction_id', $return->in_transaction_id)->with('stock')->sole()->stock;
+    expect(heldSaleState($sale)['sources'])->toBe($sources)
+        ->and($entered->remaining)->toBe(0)
+        ->and($entered->blocked)->toBe($entered->quantity)
+        ->and(InventoryTransaction::query()->where('metadata->sale_return_id', $returnId)->where('transaction_type', 'block')->sole()->only(['reference_type', 'reference_id']))
+        ->toBe(['reference_type' => 'sale_sale', 'reference_id' => $sale->id]);
+
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertOk();
+    expect(heldSaleState($sale))->toBe($before);
+
+    completedReturn($sale, [[$line, $this->{$warehouse}, 3]]);
+    foreach ($sources as $name => [$quantity, $delivered]) {
+        if ($quantity > $delivered) {
+            completedFulfillment($sale, [[$line, $this->{$name}, $quantity - $delivered]]);
+        }
+    }
+    expect($sale->refresh()->is_fully_delivered)->toBeTrue()
+        ->and(collect(heldSaleState($sale)['blocked'])->sum())->toBe(0.0);
+})->with([
+    'where they left from'               => ['main', ['main' => [6, 3], 'spare' => [4, 0]]],
+    'another warehouse of the line'      => ['spare', ['main' => [3, 3], 'spare' => [7, 0]]],
+    'a warehouse the line does not have' => ['depot', ['depot' => [3, 0], 'main' => [3, 3], 'spare' => [4, 0]]],
+]);
+
+it('names the lots that come back for a source that names its lots', function (): void {
+    $lot = saleStockLot($this->rice, $this->main, 10);
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 10, [[$this->main, 10, $lot]]]]);
+    $line = lineOf($sale, $this->rice);
+    completedFulfillment($sale, [[$line, $this->main, 10]]);
+
+    $returnId = completedReturn($sale, [[$line, $this->main, 3]]);
+
+    $entered = InventoryMovement::query()->where('transaction_id', SaleReturn::query()->findOrFail($returnId)->in_transaction_id)->sole();
+    expect(sourceOf($line, $this->main)?->stock_ids)->toBe([$lot->id, $entered->stock_id]);
+    completedFulfillment($sale, [[$line, $this->main, 3]]);
+    expect($sale->refresh()->is_fully_delivered)->toBeTrue();
+});
+
+it('keeps what comes back away from the other sales', function (): void {
+    [$sale, $line] = heldSaleHalfDelivered();
+    completedReturn($sale, [[$line, $this->depot, 3]]);
+    $other = confirmedSaleWithSources('progress_billing', [[$this->rice, 1]]);
+    $fulfillmentId = (string) draftFulfillment($other, [[lineOf($other, $this->rice), $this->depot, 1]])->assertCreated()->json('data.id');
+
+    fulfillmentGesture($other, $fulfillmentId, 'ready')->assertUnprocessable();
+});
+
+it('frees, when a return is cancelled, what the sale holds wherever the seller moved it', function (): void {
+    saleStockLot($this->rice, $this->spare, 10);
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 10, [[$this->spare, 10]]]]);
+    $line = lineOf($sale, $this->rice);
+    completedFulfillment($sale, [[$line, $this->spare, 10]]);
+    saleStockLot($this->rice, $this->main, 20);
+    $before = heldSaleState($sale);
+
+    $returnId = completedReturn($sale, [[$line, $this->spare, 3]]);
+    changeHeldSources($sale, $line, [[$this->spare, 7], [$this->main, 3]])->assertNoContent();
+    expect(riceAt($this->main))->toBe(['remaining' => 17.0, 'blocked' => 3.0])
+        ->and(riceAt($this->spare))->toBe(['remaining' => 3.0, 'blocked' => 0.0]);
+
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertOk();
+    expect(heldSaleState($sale))->toBe($before)
+        ->and(riceAt($this->main))->toBe(['remaining' => 20.0, 'blocked' => 0.0])
+        ->and(riceAt($this->spare))->toBe(['remaining' => 0.0, 'blocked' => 0.0]);
+});
+
+it('frees the warehouse of the return, then the one holding the most, closed or not', function (array $moved, array $expected): void {
+    foreach (['main', 'spare', 'depot'] as $name) {
+        saleStockLot($this->rice, $this->{$name}, 10)->forceFill(['created_at' => now()->subYear()])->save();
+    }
+    [$sale, $line] = heldSaleHalfDelivered();
+    $returnId = completedReturn($sale, [[$line, $this->main, 3]]);
+    $entered = InventoryMovement::query()->where('transaction_id', SaleReturn::query()->findOrFail($returnId)->in_transaction_id)->with('stock')->sole()->stock;
+
+    changeHeldSources($sale, $line, array_map(fn (string $name): array => [$this->{$name}, $moved[$name]], array_keys($moved)))->assertNoContent();
+    expect($entered->refresh()->blocked)->toBe(0);
+    InventoryLocation::query()->where('external_id', $this->spare->id)->update(['is_active' => false]);
+
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertOk();
+    expect(heldSaleState($sale)['sources'])->toBe($expected)
+        ->and(heldSaleState($sale)['blocked'])->toBe([
+            'depot' => (float) ($expected['depot'][0] ?? 0),
+            'main'  => 0.0,
+            'spare' => (float) $expected['spare'][0],
+        ])
+        ->and($entered->refresh()->on_hand)->toBe(0);
+})->with([
+    'enough in the warehouse of the return' => [['main' => 6, 'spare' => 4], ['main' => [6, 6], 'spare' => [4, 0]]],
+    'the rest where the most is'            => [['main' => 4, 'spare' => 4, 'depot' => 2], ['depot' => [2, 0], 'main' => [6, 6], 'spare' => [2, 0]]],
+]);
+
+it('spares what a ready fulfillment holds when it frees goods the seller moved', function (): void {
+    saleStockLot($this->rice, $this->main, 10)->forceFill(['created_at' => now()->subYear()])->save();
+    [$sale, $line] = heldSaleHalfDelivered();
+    $returnId = completedReturn($sale, [[$line, $this->main, 3]]);
+    changeHeldSources($sale, $line, [[$this->main, 6], [$this->spare, 4]])->assertNoContent();
+    $ready = (string) draftFulfillment($sale, [[$line, $this->main, 2]])->assertCreated()->json('data.id');
+    fulfillmentGesture($sale, $ready, 'ready')->assertOk();
+
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertOk();
+    expect(heldSaleState($sale)['sources'])->toBe(['main' => [8, 6], 'spare' => [2, 0]])
+        ->and(heldSaleState($sale)['blocked'])->toBe(['depot' => 0.0, 'main' => 2.0, 'spare' => 2.0]);
+    fulfillmentGesture($sale, $ready, 'complete')->assertOk();
+});
+
+it('refuses to cancel a return whose lot a ready fulfillment names, whatever else the warehouse holds', function (): void {
+    saleStockLot($this->rice, $this->main, 10);
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 10, [[$this->main, 10]]]]);
+    $line = lineOf($sale, $this->rice);
+    completedFulfillment($sale, [[$line, $this->main, 6]]);
+    $returnId = completedReturn($sale, [[$line, $this->main, 3]]);
+    $entered = InventoryMovement::query()->where('transaction_id', SaleReturn::query()->findOrFail($returnId)->in_transaction_id)->sole();
+    $ready = (string) $this->postJson("/v1/sale/sales/{$sale->id}/fulfillments?response=resource", ['lines' => [
+        ['sale_line_id' => $line->id, 'stock_location_id' => $this->main->id, 'quantity' => 1, 'stock_ids' => [$entered->stock_id]],
+    ]])->assertCreated()->json('data.id');
+    fulfillmentGesture($sale, $ready, 'ready')->assertOk();
+
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertUnprocessable()->assertJsonPath('code', 'sale.return_delivered_again');
+    fulfillmentGesture($sale, $ready, 'unready')->assertOk();
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertOk();
+});
+
+it('frees goods that are not whole in the unit sold in', function (): void {
+    $water = saleStockedVariant('Water', $this->retail->id, unitCode: 'b-6');
+    saleStockLot($water, $this->main, 6, unitCode: 'b');
+    saleStockLot($water, $this->spare, 2, unitCode: 'b')->forceFill(['created_at' => now()->subYear()])->save();
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$water, 1, [[$this->main, 1]], 'b-6']]);
+    $line = lineOf($sale, $water);
+    completedFulfillment($sale, [[$line, $this->main, 1]]);
+    $returnId = completedReturn($sale, [[$line, $this->spare, 1]]);
+    changeHeldSources($sale, $line, [[$this->spare, 1]])->assertNoContent();
+
+    $bottles = fn (): array => InventoryStock::query()
+        ->where('location_id', $this->spare->inventoryLocation()->firstOrFail()->id)
+        ->orderBy('created_at')
+        ->get()
+        ->map(fn (InventoryStock $lot): array => [$lot->remaining, $lot->blocked])
+        ->all();
+    expect($bottles())->toBe([[0, 2], [2, 4]]);
+
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertOk();
+    expect($bottles())->toBe([[2, 0], [0, 0]])
+        ->and(sourceOf($line, $this->main)?->only(['quantity', 'delivered_quantity']))->toBe(['quantity' => 6, 'delivered_quantity' => 6])
+        ->and(sourceOf($line, $this->spare))->toBeNull();
+});
+
+it('refuses to cancel a return whose goods another line of the sale holds, until its sources change', function (bool $isNamed): void {
+    CatalogItemPrice::factory()->create([
+        'organization_id' => $this->organization->id,
+        'catalog_item_id' => $this->rice->id,
+        'price_level_id'  => $this->retail->id,
+        'unit_id'         => app(MasterInterface::class)->unit('g')->id,
+        'amount'          => 1,
+    ]);
+    saleStockLot($this->rice, $this->main, 10);
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 3, [[$this->main, 3]]], [$this->rice, 2000, [[$this->main, 2000]], 'g']]);
+    [$inKilograms, $inGrams] = $sale->lines()->orderBy('position')->get()->all();
+    completedFulfillment($sale, [[$inKilograms, $this->main, 3]]);
+    $returnId = completedReturn($sale, [[$inKilograms, $this->spare, 3]]);
+    $lotId = InventoryMovement::query()->where('transaction_id', SaleReturn::query()->findOrFail($returnId)->in_transaction_id)->sole()->stock_id;
+    if ($isNamed) {
+        saleStockLot($this->rice, $this->spare, 3)->forceFill(['created_at' => now()->subYear()])->save();
+    }
+    $serveFrom = fn (StockLocation $kilograms, StockLocation $grams, ?string $lotId): TestResponse => $this->putJson("/v1/sale/sales/{$sale->id}/sources", ['lines' => [
+        ['sale_line_id' => $inKilograms->id, 'sources' => [['stock_location_id' => $kilograms->id, 'quantity' => 3]]],
+        ['sale_line_id' => $inGrams->id, 'sources' => [['stock_location_id' => $grams->id, 'quantity' => 2000, 'stock_ids' => $lotId === null ? null : [$lotId]]]],
+    ]])->assertNoContent();
+
+    $isNamed ? $serveFrom($this->spare, $this->spare, $lotId) : $serveFrom($this->main, $this->spare, null);
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertUnprocessable()->assertJsonPath('code', 'sale.return_delivered_again');
+
+    $serveFrom($this->main, $this->main, null);
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertOk();
+    expect(riceAt($this->main))->toBe(['remaining' => 5.0, 'blocked' => 2.0])
+        ->and(riceAt($this->spare))->toBe(['remaining' => $isNamed ? 3.0 : 0.0, 'blocked' => 0.0]);
+})->with([
+    'in a warehouse the returned line left' => [false],
+    'by naming the lot in its warehouse'    => [true],
+]);
+
+it('leaves what a ready fulfillment holds when a return is cancelled', function (): void {
+    [$sale, $line] = heldSaleHalfDelivered();
+    $returnId = completedReturn($sale, [[$line, $this->depot, 3]]);
+    $fromSpare = (string) draftFulfillment($sale, [[$line, $this->spare, 4]])->assertCreated()->json('data.id');
+    fulfillmentGesture($sale, $fromSpare, 'ready')->assertOk();
+
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertOk();
+    expect(heldSaleState($sale)['sources'])->toBe(['main' => [6, 6], 'spare' => [4, 0]])
+        ->and(heldSaleState($sale)['blocked'])->toBe(['depot' => 0.0, 'main' => 0.0, 'spare' => 4.0]);
+    fulfillmentGesture($sale, $fromSpare, 'complete')->assertOk();
+    expect($sale->refresh()->is_fully_delivered)->toBeTrue();
+});
+
+it('refuses to cancel a return whose goods a ready fulfillment holds, until it is a draft again', function (): void {
+    [$sale, $line] = heldSaleHalfDelivered();
+    $returnId = completedReturn($sale, [[$line, $this->depot, 3]]);
+    $fromDepot = (string) draftFulfillment($sale, [[$line, $this->depot, 1]])->assertCreated()->json('data.id');
+    fulfillmentGesture($sale, $fromDepot, 'ready')->assertOk();
+    $before = heldSaleState($sale);
+
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.return_delivered_again')
+        ->assertJsonCount(1, 'context.items');
+    expect(heldSaleState($sale))->toBe($before);
+
+    fulfillmentGesture($sale, $fromDepot, 'unready')->assertOk();
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertOk();
+    expect(heldSaleState($sale)['sources'])->toBe(['main' => [6, 6], 'spare' => [4, 0]]);
+});
+
+it('refuses to cancel a return whose goods the seller let go and another sale took', function (): void {
+    [$sale, $line] = heldSaleHalfDelivered();
+    $returnId = completedReturn($sale, [[$line, $this->depot, 3]]);
+    saleStockLot($this->rice, $this->main, 3);
+    changeHeldSources($sale, $line, [[$this->main, 6], [$this->spare, 4]])->assertNoContent();
+    $other = confirmedSaleWithSources('progress_billing', [[$this->rice, 1]]);
+    completedFulfillment($other, [[lineOf($other, $this->rice), $this->depot, 1]]);
+    $before = heldSaleState($sale);
+
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertUnprocessable()->assertJsonPath('code', 'sale.return_goods_used');
+    expect(heldSaleState($sale))->toBe($before);
+});
+
+it('takes back goods of a delivery that lost some, and leaves the loss as it was when cancelled', function (): void {
+    saleStockLot($this->rice, $this->main, 10);
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 10, [[$this->main, 10]]]]);
+    $line = lineOf($sale, $this->rice);
+    completedWithLosses($sale, [[$line, $this->main, 10]], [[$this->main, 2]])->assertOk();
+    $before = heldSaleState($sale);
+
+    $returnId = completedReturn($sale, [[$line, $this->spare, 3]]);
+    expect($before['sources'])->toBe(['main' => [8, 8]])
+        ->and(heldSaleState($sale)['sources'])->toBe(['main' => [5, 5], 'spare' => [3, 0]]);
+
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertOk();
+    expect(heldSaleState($sale))->toBe($before);
+});
+
+it('holds nothing when the item stopped tracking its stock since the goods left', function (): void {
+    saleStockLot($this->rice, $this->main, 10);
+    $sale = confirmedSaleWithSources('bill_and_hold', [[$this->rice, 10, [[$this->main, 10]]]]);
+    $line = lineOf($sale, $this->rice);
+    completedFulfillment($sale, [[$line, $this->main, 10]]);
+    InventoryItem::query()->where('itemable_id', $this->rice->id)->update(['stock_tracking_enabled' => false]);
+    $before = heldSaleState($sale);
+
+    $returnId = completedReturn($sale, [[$line, null, 3]]);
+    expect(heldSaleState($sale)['sources'])->toBe(['main' => [7, 7]])
+        ->and(collect(heldSaleState($sale)['blocked'])->sum())->toBe(0.0);
+
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertOk();
+    expect(heldSaleState($sale))->toBe($before);
+});
+
+it('refuses a return that would give a line more warehouses than it may have', function (): void {
+    [$sale, $line] = heldSaleHalfDelivered();
+    $draft = (string) draftReturn($sale, [[$line, $this->depot, 1]])->assertCreated()->json('data.id');
+    config()->set('child-limits.sale_line_sources.sale_line_id', 2);
+
+    draftReturn($sale, [[$line, $this->depot, 1]])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'sale.return_sources_full')
+        ->assertJsonPath('context.max', 2);
+    returnGesture($sale, $draft, 'complete')->assertUnprocessable()->assertJsonPath('code', 'sale.return_sources_full');
+    completedReturn($sale, [[$line, $this->spare, 1]]);
+});
+
+it('holds the goods again when a fulfillment is cancelled after its return was', function (): void {
+    [$sale, $line, $deliveryId] = heldSaleHalfDelivered();
+    $returnId = completedReturn($sale, [[$line, $this->depot, 3]]);
+
+    fulfillmentGesture($sale, $deliveryId, 'cancel', ['reason' => 'Never left'])->assertUnprocessable()->assertJsonPath('code', 'sale.fulfillment_returned');
+    returnGesture($sale, $returnId, 'cancel', ['reason' => 'Wrong sale'])->assertOk();
+    fulfillmentGesture($sale, $deliveryId, 'cancel', ['reason' => 'Never left'])->assertOk();
+
+    expect(heldSaleState($sale)['sources'])->toBe(['main' => [6, 0], 'spare' => [4, 0]])
+        ->and(heldSaleState($sale)['blocked'])->toBe(['depot' => 0.0, 'main' => 6.0, 'spare' => 4.0]);
 });
 
 it('refuses to cancel a fulfillment some of whose goods came back, until the return is cancelled', function (): void {

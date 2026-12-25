@@ -32,6 +32,11 @@ final readonly class CounterFlow implements FulfillmentFlow
         return true;
     }
 
+    public function holdsGoods(): bool
+    {
+        return false;
+    }
+
     public function takesFulfillments(): bool
     {
         return false;

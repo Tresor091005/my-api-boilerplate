@@ -295,6 +295,7 @@ interface FulfillmentFlow
     public function acceptsPreferredSources(): bool;        // progress_billing
     public function confirmationTransactionType(): ?TransactionType; // out, block, or null; previewed at validation
     public function deliversAtConfirmation(): bool;         // counter: one completed fulfillment
+    public function holdsGoods(): bool;                     // bill_and_hold: what is not delivered stays blocked
     public function takesFulfillments(): bool;              // bill_and_hold, progress_billing
     public function fulfillmentsTakeFromSources(): bool;    // bill_and_hold: within each source's undelivered part
     public function blockReference(Sale $sale, Fulfillment $fulfillment): ?Model; // null when ready moves nothing

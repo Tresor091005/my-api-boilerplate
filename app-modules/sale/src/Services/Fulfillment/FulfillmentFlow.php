@@ -27,6 +27,9 @@ interface FulfillmentFlow
     /** Whether confirmation hands everything over at once, as one completed fulfillment. */
     public function deliversAtConfirmation(): bool;
 
+    /** Whether the sale keeps what it has not delivered blocked in the stock. */
+    public function holdsGoods(): bool;
+
     /** Whether fulfillments are prepared one by one after confirmation. */
     public function takesFulfillments(): bool;
 

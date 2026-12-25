@@ -114,6 +114,14 @@ interface InventoryInterface
     public function movementsOf(array $transactionIds): Collection;
 
     /**
+     * What a reference has blocked of each lot, in base units; a lot it holds nothing of is left out.
+     *
+     * @param  list<string>  $stockIds
+     * @return Collection<string, int> keyed by stock id
+     */
+    public function blockedQuantities(string $referenceType, string $referenceId, array $stockIds): Collection;
+
+    /**
      * What quantities of items are worth at the average cost of their goods on hand in a location,
      * 0 for an item that has none there. The average is applied to the whole quantity, then rounded
      * down once: a base unit alone may be worth less than a minor unit.

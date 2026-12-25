@@ -185,6 +185,10 @@ lots that came back first, then the warehouse of the return, then the one holdin
 the most. What a ready fulfillment holds is never freed. Then the entry in B is
 reversed.
 
+When the very lots that came back are held by a ready fulfillment, or by another
+line of the sale for the same item, the cancellation is refused: other goods of the
+warehouse are not put in their place.
+
 ## 7. `counter`
 
 A `counter` sale whose goods come back becomes `bill_and_hold`, so no rule is written
@@ -210,6 +214,7 @@ for `counter`.
 | `bill_and_hold`: a warehouse that would be the line's 21st source (a line has 20 at most) | Choose one of the 20 |
 | Cancelling a return whose goods left the stock since, or are blocked for something else | Record a fulfillment of the same quantity: the sale owes them again |
 | Cancelling a return when the sale would then have delivered more than it sold, its ready fulfillments included | Cancel that fulfillment, or take it back to draft, first |
+| Cancelling a return when a ready fulfillment, or another line of the sale, holds the lots that came back | Take that fulfillment back to draft, or change the sources of that line, first |
 | Cancelling a fulfillment some of whose goods came back | Cancel the return first |
 
 Quantities are checked when a draft is written, and again at completion.
@@ -246,7 +251,7 @@ shows its origins: delivery, lot, quantity, cost.
 1. Inventory: read the movements of transactions. Built.
 2. Losses on the way at the real cost of their lots. Built.
 3. Returns in `progress_billing`: draft, completion, cancellation, and the guard on
-   cancelling a fulfillment. Built; the two other modes are refused until steps 4
-   and 5.
-4. Returns in `bill_and_hold`: blocking again, and the sources.
+   cancelling a fulfillment. Built.
+4. Returns in `bill_and_hold`: blocking again, and the sources. Built; `counter` is
+   refused until step 5.
 5. `counter` becoming `bill_and_hold`.
